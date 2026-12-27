@@ -40,7 +40,7 @@ fun glassFill(base: Color): Color = when (GlassLook.level) {
  * The light on a pane: a sheen under what the card holds and a bright rim round it. Put after the
  * card's background. Does nothing with glass off.
  */
-fun Modifier.glassPane(shape: Shape): Modifier = drawWithContent {
+fun Modifier.glassPane(shape: Shape, strength: Float = 1f): Modifier = drawWithContent {
     val level = GlassLook.level
     if (level == 0) {
         drawContent()
@@ -55,9 +55,9 @@ fun Modifier.glassPane(shape: Shape): Modifier = drawWithContent {
     drawOutline(
         outline,
         Brush.linearGradient(
-            0f to Color.White.copy(alpha = sheen[0]),
-            0.5f to Color.White.copy(alpha = sheen[1]),
-            1f to Color.White.copy(alpha = sheen[2]),
+            0f to Color.White.copy(alpha = sheen[0] * strength),
+            0.5f to Color.White.copy(alpha = sheen[1] * strength),
+            1f to Color.White.copy(alpha = sheen[2] * strength),
             start = Offset.Zero, end = Offset(size.width, size.height),
         ),
     )

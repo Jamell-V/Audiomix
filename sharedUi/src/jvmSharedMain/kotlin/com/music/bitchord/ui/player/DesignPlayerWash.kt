@@ -16,6 +16,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import com.music.bitchord.ui.glassGlows
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -54,7 +56,15 @@ internal fun DesignPlayerWash(song: Song, imageUrl: String?, dim: Boolean, modif
     val look by Customize.appLook.collectAsStateWithLifecycle()
     if (look == 4) {
         SideEffect { PlayerInk.color = Color.White; LyricGlow.color = null }
-        PrismMeshBackdrop(imageUrl ?: song.thumbnailUrl, modifier, speed = 0.6f, still = still)
+        // A light touch of the chosen Material colour rising from the controls, and its glass pools
+        // when glass is on. The artwork stays as it is.
+        val tone = com.music.bitchord.ui.components.accentNow
+        val tinted = modifier.drawWithContent {
+            drawContent()
+            drawRect(Brush.verticalGradient(0.35f to tone.copy(alpha = 0f), 1f to tone.copy(alpha = 0.34f)))
+            glassGlows()
+        }
+        PrismMeshBackdrop(imageUrl ?: song.thumbnailUrl, tinted, speed = 0.6f, still = still)
         return
     }
     val d = PlayerDesigns.rememberActive()

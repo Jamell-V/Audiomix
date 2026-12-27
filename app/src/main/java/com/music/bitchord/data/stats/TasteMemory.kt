@@ -23,6 +23,8 @@ object TasteMemory {
     private const val DONE = "done"
     private const val ARTIST_SKIPS = "artist_skips"
     private const val LIMIT = 3000
+    private const val SAVED_IDS = "saved_ids"
+    private const val SAVED_KEYS = "saved_keys"
 
     private var prefs: SharedPreferences? = null
     private val json = Json { ignoreUnknownKeys = true }
@@ -40,6 +42,19 @@ object TasteMemory {
             load(p, ARTIST_SKIPS, artistSkips)
         }
     }
+
+    /** Songs the account has liked or saved, remembered so they are never offered as new. */
+    fun rememberSaved(songs: List<Song>) = synchronized(lock) {
+        val p = prefs ?: return@synchronized
+        if (songs.isEmpty()) return@synchronized
+        val ids = (savedIds() + songs.map { it.videoId }).toList().takeLast(8000).toSet()
+        val keys = (savedKeys() + songs.map(NewToYou::key)).toList().takeLast(8000).toSet()
+        p.edit().putStringSet(SAVED_IDS, ids).putStringSet(SAVED_KEYS, keys).apply()
+        NewToYou.invalidate()
+    }
+
+    fun savedIds(): Set<String> = prefs?.getStringSet(SAVED_IDS, null).orEmpty()
+    fun savedKeys(): Set<String> = prefs?.getStringSet(SAVED_KEYS, null).orEmpty()
 
     /** Turned away within its first half minute. */
     fun skipped(song: Song) = synchronized(lock) {

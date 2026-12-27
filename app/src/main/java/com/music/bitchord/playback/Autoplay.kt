@@ -136,7 +136,7 @@ suspend fun loadAutoplayTracks(
                 val more = kotlinx.coroutines.coroutineScope {
                     hops.map { id -> async { YtMusicRepository.radio(id, preferVideo = videos).getOrNull().orEmpty() } }.awaitAll()
                 }.flatten()
-                fresh = (fresh + com.music.bitchord.data.stats.NewToYou.rank(more, idx))
+                fresh = com.music.bitchord.data.stats.NewToYou.rank(related + more, idx)
                     .filter { it.videoId !in queued && it.videoId != seed }
                     .distinctBy { it.videoId }
             }
@@ -148,7 +148,9 @@ suspend fun loadAutoplayTracks(
         // The station gave nothing new: the artist's other songs, so music never stops.
         val more = YtMusicRepository.search("${seedSong.artist} songs", SearchFilter.SONGS).getOrNull()
             ?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
-        extra = QueueBuilder.extend(existing, more.shuffled(), limit)
+        val idx = runCatching { com.music.bitchord.data.stats.NewToYou.index() }.getOrNull()
+        val order = more.shuffled().sortedBy { idx != null && com.music.bitchord.data.stats.NewToYou.isHeard(it, idx) }
+        extra = QueueBuilder.extend(existing, order, limit)
     }
     if (extra.isEmpty()) return Result.success(emptyList())
 
@@ -203,10 +205,31 @@ suspend fun loadRadioStation(seedSong: Song, limit: Int): Result<List<Song>> {
     val more = kotlinx.coroutines.coroutineScope {
         hops.map { hop -> async { YtMusicRepository.radio(hop.videoId).getOrNull().orEmpty() } }.awaitAll()
     }.flatten()
-    val pool = (first + more).distinctBy { it.videoId }.filter { it.videoId != seed }
+    var pool = (first + more).distinctBy { it.videoId }.filter { it.videoId != seed }
+    // Only songs they don't already have, leaning to their taste; further out if need be.
+    val idx = if (com.music.bitchord.ui.Customize.newOnlyRadio.value == 0) {
+        runCatching { com.music.bitchord.data.stats.NewToYou.index() }.getOrNull()
+    } else {
+        null
+    }
+    if (idx != null) {
+        var fresh = com.music.bitchord.data.stats.NewToYou.rank(first + more, idx).filter { it.videoId != seed }
+        if (fresh.size < limit && fresh.isNotEmpty()) {
+            val further = kotlinx.coroutines.coroutineScope {
+                fresh.shuffled().take(3).map { hop -> async { YtMusicRepository.radio(hop.videoId).getOrNull().orEmpty() } }.awaitAll()
+            }.flatten()
+            fresh = com.music.bitchord.data.stats.NewToYou.rank(first + more + further, idx).filter { it.videoId != seed }
+        }
+        if (fresh.isNotEmpty()) pool = fresh
+    }
     val before = dealtByRadio[seed].orEmpty()
     val (heard, unheard) = pool.partition { it.videoId in before }
-    val picked = QueueBuilder.extend(listOf(seedSong), unheard.shuffled() + heard.shuffled(), limit)
+    // Shuffled every time, with artists they lean to coming up a little sooner.
+    fun mixed(songs: List<Song>) = songs
+        .map { it to kotlin.random.Random.nextDouble() + 0.6 * (idx?.let { i -> com.music.bitchord.data.stats.NewToYou.affinity(it, i) } ?: 0.0) }
+        .sortedByDescending { it.second }
+        .map { it.first }
+    val picked = QueueBuilder.extend(listOf(seedSong), mixed(unheard) + mixed(heard), limit)
     if (picked.isEmpty()) return loadAutoplayTracks(listOf(seedSong), seedSong, limit)
     // Once most of the pool has been dealt, it starts over.
     val now = picked.map { it.videoId }

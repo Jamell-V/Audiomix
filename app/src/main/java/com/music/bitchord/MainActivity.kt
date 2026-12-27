@@ -1636,8 +1636,14 @@ private fun BitChordApp(
         com.music.bitchord.ui.player.VideoBusy.on = true
         try {
             TrackLog.d("Player", "video switch requested for '${song.title}'", song.videoId)
+            var timedOut = false
             val video = try {
-                kotlinx.coroutines.withTimeoutOrNull(9_000) { YtMusicRepository.resolveVideo(song) }
+                // A null answer is "no video"; running out of time is not.
+                val answer = kotlinx.coroutines.withTimeoutOrNull(20_000) {
+                    Result.success(YtMusicRepository.resolveVideo(song))
+                }
+                timedOut = answer == null
+                answer?.getOrNull()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -1646,6 +1652,12 @@ private fun BitChordApp(
             val stillCurrent = c.currentMediaItemIndex == index &&
                 c.currentMediaItem?.mediaId == song.videoId
 
+            if (timedOut) {
+                TrackLog.w("Player", "video search took over 20s", song.videoId)
+                if (stillCurrent) showQueueNotice("Video search is slow. Tap the camera again in a moment.")
+                if (stillCurrent && resumeAfterResolution) c.play()
+                return
+            }
             if (video == null || video.videoId == song.videoId) {
                 TrackLog.w("Player", "video switch found no distinct video", song.videoId)
                 if (song.videoId !in missingVersions) missingVersions += song.videoId

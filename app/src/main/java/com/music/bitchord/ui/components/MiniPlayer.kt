@@ -79,6 +79,7 @@ import com.music.bitchord.ui.player.PlayerPlayPauseGlyph
 import com.music.bitchord.ui.player.rememberPlayerPlayPauseMotion
 import com.music.bitchord.ui.player.AndroidMusicVideo
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.animation.core.animateDpAsState
 import dev.chrisbanes.haze.HazeState
@@ -399,6 +400,8 @@ fun MiniPlayer(
     autoMixArtwork: (@Composable (String?, Modifier) -> Unit)? = null,
     /** 0..1 along the song, for the progress line. */
     progress: () -> Float = { 0f },
+    /** Dragging the progress line moves along the song. */
+    onSeek: (Float) -> Unit = {},
     /** 0 with the tab bar in place, 1 once it has slid away. */
     away: () -> Float = { 0f },
 ) {
@@ -638,7 +641,9 @@ fun MiniPlayer(
                 Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 4.dp).height(40.dp).padding(horizontal = ROW_PADDING_HORIZONTAL),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                WavyProgress(MiniLyrics.playing, MiniLyrics.progress, Modifier.weight(0.7f).padding(start = 22.dp).height(10.dp))
+                ScrubStrip(Modifier.weight(0.7f).padding(start = 22.dp).fillMaxHeight(), controlsLocked, onBlockedControl, onSeek) { held ->
+                    WavyProgress(MiniLyrics.playing, MiniLyrics.progress, Modifier.fillMaxWidth().height(10.dp), held)
+                }
                 Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
             }
         } else {

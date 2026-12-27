@@ -141,9 +141,8 @@ fun PlayerMenuSheet(
                         .heightIn(max = maxHeight)
                         .clip(shape)
                         .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onBackground, 0.035f))
-                        // Prism's menu: the cover as frosted glass behind everything.
-                        .softMovingLight(albumColors)
-                        .frost(s.thumbnailUrl, MaterialTheme.colorScheme.background)
+                        // Audiomix: a solid panel, not glass.
+                        .background(MaterialTheme.colorScheme.background)
                         .pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onDragStart = { drag = 0f },
@@ -217,8 +216,12 @@ fun PlayerMenuSheet(
                     // Audiomix: the actions as grouped cards (menu design 06).
                     val cs = MaterialTheme.colorScheme
                     val lightPage = cs.background.luminance() >= 0.5f
-                    // Glass cards, as Prism's.
-                    val cardColor = if (lightPage) Color.White.copy(alpha = 0.92f) else Color.White.copy(alpha = 0.1f)
+                    // Solid cards, a step up from the panel, in the chosen Material colour.
+                    val cardColor = if (lightPage) {
+                        androidx.compose.ui.graphics.lerp(cs.background, com.music.bitchord.ui.components.accentNow, 0.08f)
+                    } else {
+                        androidx.compose.ui.graphics.lerp(cs.background, Color.White, 0.09f)
+                    }
                     val groupStyle = GroupedMenuStyle(
                         card = cardColor,
                         divider = cs.onBackground.copy(alpha = 0.07f),
@@ -238,27 +241,3 @@ fun PlayerMenuSheet(
     }
 }
 
-/** The playing cover, far out of focus, under a veil of the page's colour. */
-@Composable
-private fun Modifier.frost(url: String?, page: Color): Modifier {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var picture by remember(url) { mutableStateOf<androidx.compose.ui.graphics.ImageBitmap?>(null) }
-    androidx.compose.runtime.LaunchedEffect(url) {
-        if (url == null) return@LaunchedEffect
-        // A few pixels stretched over the sheet: soft on every Android, with no blur pass.
-        val result = coil3.SingletonImageLoader.get(context).execute(
-            coil3.request.ImageRequest.Builder(context).data(url).size(12, 12).allowHardware(false).build(),
-        )
-        val bitmap = (result as? coil3.request.SuccessResult)?.image?.toBitmap() ?: return@LaunchedEffect
-        picture = android.graphics.Bitmap.createScaledBitmap(bitmap, 12, 12, true).asImageBitmap()
-    }
-    return drawBehind {
-        val image = picture ?: return@drawBehind
-        drawImage(
-            image,
-            dstSize = androidx.compose.ui.unit.IntSize(size.width.toInt(), size.height.toInt()),
-            filterQuality = androidx.compose.ui.graphics.FilterQuality.High,
-        )
-        drawRect(page.copy(alpha = 0.72f))
-    }
-}

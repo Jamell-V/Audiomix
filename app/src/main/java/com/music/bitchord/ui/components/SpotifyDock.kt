@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.foundation.layout.offset
@@ -130,6 +133,7 @@ internal fun SpotifyMiniCard(
     dock: PlayerDock?,
     pull: MiniPlayerPull?,
     progress: () -> Float,
+    onSeek: (Float) -> Unit,
 ) {
     val context = LocalContext.current
     val colours = com.music.bitchord.ui.player.rememberArtworkColors(song.thumbnailUrl).colors
@@ -159,17 +163,22 @@ internal fun SpotifyMiniCard(
     }
     val halfFirst = half(edges.first)
     val halfLast = half(edges.second)
+    // Where the finger is on the line, while there is one.
+    var finger by remember { mutableStateOf<() -> Float?>({ null }) }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val tabCentre = maxWidth / (tabCount.coerceAtLeast(1) * 2)
+    val startEdge = (tabCentre - halfFirst - 10.dp).coerceAtLeast(8.dp)
+    val endEdge = (tabCentre - halfLast - 10.dp).coerceAtLeast(8.dp)
     Box(
         Modifier
-            .padding(start = (tabCentre - halfFirst - 10.dp).coerceAtLeast(8.dp), end = (tabCentre - halfLast - 10.dp).coerceAtLeast(8.dp))
+            // Room above the card for a thumb on the line.
+            .padding(start = startEdge, end = endEdge, top = SCRUB_ABOVE)
             .fillMaxWidth()
             .miniPlayerGestures(pull = pull, onNext = onNext, onPrevious = onPrevious, locked = controlsLocked, onBlocked = onBlockedControl)
             // The progress line rests on the card's top edge, along its straight part only.
             .drawWithContent {
                 drawContent()
-                meteorProgress(progress().coerceIn(0f, 1f), line, ink.copy(alpha = 0.10f))
+                meteorProgress((finger() ?: progress()).coerceIn(0f, 1f), line, ink.copy(alpha = 0.10f), finger() != null)
             }
             .clip(RoundedCornerShape(18.dp))
             // The big player's own colours: the cover, blurred, under a soft veil; fainter at the foot.
@@ -207,8 +216,15 @@ internal fun SpotifyMiniCard(
         Box(Modifier.offset(x = (-8).dp)) { DockButton({ if (controlsLocked) onBlockedControl() else onNext() }) { Icon(com.music.bitchord.ui.icons.PrismGlyphs.Next, "Next", tint = ink, modifier = Modifier.size(26.dp)) } }
         }
     }
+    // Over the line, as wide as the line: the straight part of the card's top edge.
+    ScrubStrip(
+        Modifier.align(Alignment.TopCenter).padding(start = startEdge + 18.dp, end = endEdge + 18.dp).fillMaxWidth().height(SCRUB_ABOVE + 12.dp),
+        controlsLocked, onBlockedControl, onSeek,
+    ) { held -> SideEffect { finger = held } }
     }
 }
+
+private val SCRUB_ABOVE = 12.dp
 
 /** The playing cover's liveliest colour, kept bright enough on dark and deep enough on light. */
 private fun meteorColour(colours: List<Color>, light: Boolean): Color {
@@ -231,7 +247,7 @@ private class PathSpot(val along: Float, val x: Float, val y: Float, val nx: Flo
  * Audiomix: progress sitting on the card's top edge, from where the left corner ends to
  * where the right one begins, with a small head.
  */
-private fun DrawScope.meteorProgress(progress: Float, colour: Color, track: Color) {
+private fun DrawScope.meteorProgress(progress: Float, colour: Color, track: Color, held: Boolean = false) {
     val corner = 18.dp.toPx()
     val width = 2.5.dp.toPx()
     val y = -width / 2f
@@ -239,7 +255,7 @@ private fun DrawScope.meteorProgress(progress: Float, colour: Color, track: Colo
     drawLine(track, Offset(corner, y), Offset(end, y), width, StrokeCap.Round)
     val head = corner + (end - corner) * progress
     if (head > corner + 1f) drawLine(colour, Offset(corner, y), Offset(head, y), width, StrokeCap.Round)
-    drawCircle(colour, 2.6.dp.toPx(), Offset(head, y))
+    drawCircle(colour, (if (held) 6f else 3.2f).dp.toPx(), Offset(head, y))
 }
 
 /** One line of the mini player: shown whole when it fits; only a longer one scrolls, fading at its sides. */

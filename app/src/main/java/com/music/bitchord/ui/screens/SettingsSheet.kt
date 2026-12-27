@@ -537,13 +537,27 @@ fun SettingsScreen(
     ) {
         SettingsPageTitle(section?.label ?: "Settings")
         if (section == null) {
-            SearchField(
-                query = searchQuery,
-                onQueryChange = { searchQuery = it },
-                onSubmit = {},
-                placeholder = stringResource(R.string.settings_search_hint),
-                modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp),
-            )
+            // A tall, fully round search bar with a fine edge.
+            val pill = androidx.compose.foundation.shape.CircleShape
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
+                    .height(56.dp)
+                    .clip(pill)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), pill)
+                    .padding(horizontal = 10.dp),
+            ) {
+                androidx.compose.runtime.CompositionLocalProvider(com.music.bitchord.ui.components.LocalSearchFieldOnSurface provides true) {
+                    SearchField(
+                        query = searchQuery,
+                        onQueryChange = { searchQuery = it },
+                        onSubmit = {},
+                        placeholder = stringResource(R.string.settings_search_hint),
+                    )
+                }
+            }
         }
         if (section != null && !searching) SettingsPagePreview(section = section)
 

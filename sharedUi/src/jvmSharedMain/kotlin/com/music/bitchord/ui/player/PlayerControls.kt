@@ -668,7 +668,7 @@ internal fun TransportRow(
                 )
             }
         } else {
-            // A ring in two greens round the button, over a faint disc.
+            // A ring in two shades of the chosen Material colour, over a faint disc.
             Box(
                 Modifier
                     .size(if (compact) 60.dp else 76.dp)
@@ -676,7 +676,12 @@ internal fun TransportRow(
                     .background(PlayerInk.color.copy(alpha = 0.10f))
                     .border(
                         3.dp,
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1FA67A), Color(0xFF9BE89A))),
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.lerp(com.music.bitchord.ui.components.PrismViolet, Color.White, 0.15f),
+                                androidx.compose.ui.graphics.lerp(com.music.bitchord.ui.components.PrismViolet, Color.White, 0.6f),
+                            ),
+                        ),
                         CircleShape,
                     ),
                 contentAlignment = Alignment.Center,

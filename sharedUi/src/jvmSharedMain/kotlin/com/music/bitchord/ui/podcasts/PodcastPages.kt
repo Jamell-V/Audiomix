@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.podcasts
 
 import com.music.bitchord.ui.appear
+import com.music.bitchord.ui.softTop
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.async
@@ -409,7 +410,8 @@ internal fun Page(title: String, tint: Color = Color.Transparent, content: andro
                 Icon(com.music.bitchord.ui.icons.PrismGlyphs.ArrowBack, "Back", tint = ink())
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
+        val state = androidx.compose.foundation.lazy.rememberLazyListState()
+        LazyColumn(Modifier.fillMaxSize().softTop(state), state = state, contentPadding = PaddingValues(bottom = 130.dp)) {
             item { Text(title, color = ink(), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) }
             content()
         }

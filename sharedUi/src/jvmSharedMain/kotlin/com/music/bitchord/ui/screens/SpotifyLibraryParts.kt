@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -199,6 +200,7 @@ private fun LibraryChips() {
             maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = size.clip(RoundedCornerShape(50))
                 .background(if (on) ink else ink.copy(alpha = 0.07f))
+                .glassPane(RoundedCornerShape(50))
                 .clickable { SpotifyLibraryState.chip.value = if (on) -1 else i }
                 .padding(vertical = 8.dp),
         )

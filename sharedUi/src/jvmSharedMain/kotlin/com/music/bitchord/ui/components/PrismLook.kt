@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.spring
@@ -28,5 +29,5 @@ fun Modifier.prismChip(on: Boolean): Modifier {
         if (on) PrismViolet else if (light) Color(0xFFDDE1ED) else Color(0xFF292D38),
         spring(stiffness = 500f), label = "chip",
     )
-    return clip(CircleShape).background(fill)
+    return clip(CircleShape).background(com.music.bitchord.ui.glassFill(fill)).then(Modifier.glassPane(CircleShape))
 }

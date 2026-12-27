@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.ui.glassGlows
 import com.music.bitchord.ui.components.tabSwipe
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.ui.input.pointer.pointerInput
@@ -439,6 +440,10 @@ class MainActivity : AppCompatActivity() {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
                 AppSettings.setOnboardingComplete()
+                if (it == "homeglass") {
+                    AppSettings.setLiquidGlass(true)
+                    AppSettings.setCustom("glass_style", 1)
+                }
             }
         }
         setContent {
@@ -476,6 +481,7 @@ class MainActivity : AppCompatActivity() {
                 val paintBackdrop: ContentDrawScope.() -> Unit = remember {
                     {
                         drawRect(liveBackground.value)
+                        glassGlows()
                         drawContent()
                     }
                 }
@@ -5512,6 +5518,20 @@ private fun BitChordApp(
         // covers the window: on a tablet the page is only the left half of the
         // row, and a story laid out inside it would run alongside the player
         // instead of over it.
+        // Audiomix: the story on made-up listening, for the update pictures.
+        com.music.bitchord.data.ShotMode.request?.takeIf { it.startsWith("story") }?.let { shot ->
+            com.music.bitchord.ui.replay.WrappedStories(
+                summary = remember { com.music.bitchord.ui.replay.storySample() },
+                start = when (shot) {
+                    "storygenres" -> com.music.bitchord.ui.replay.ReplayStoryPage.GENRES
+                    "storyend" -> com.music.bitchord.ui.replay.ReplayStoryPage.SUMMARY
+                    else -> com.music.bitchord.ui.replay.ReplayStoryPage.MINUTES
+                },
+                onClose = {},
+                onShare = {},
+                still = true,
+            )
+        }
         replayStory?.let { start ->
             // Only once the numbers asked for have arrived, so it never opens on the wrong period.
             replay.summary?.takeUnless { it.isEmpty }?.takeIf { it.period == replay.period }?.let { summary ->

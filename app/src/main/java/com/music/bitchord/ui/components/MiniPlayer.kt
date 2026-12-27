@@ -515,7 +515,7 @@ fun MiniPlayer(
             // Audiomix: the page's own background, so the player and the bar read as one.
             .then(
                 if (dm < 0) {
-                    val shade = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f)
+                    val shade = MaterialTheme.colorScheme.onBackground.copy(alpha = if (glass) 0f else 0.055f)
                     // No line: the top curves down at both sides, shaded softly into the bar below.
                     Modifier.then(if (glass) Modifier else Modifier.barFloor(0.dp))
                         .drawBehind { drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(shade, Color.Transparent))) }

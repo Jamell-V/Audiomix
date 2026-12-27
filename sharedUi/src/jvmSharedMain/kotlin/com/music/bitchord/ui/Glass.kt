@@ -1,0 +1,86 @@
+package com.music.bitchord.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.dp
+import com.music.bitchord.ui.components.accentNow
+
+/** Audiomix: the chosen glass for the whole app. 0 off, 1 clear, 2 frosted, 3 liquid. */
+object GlassLook {
+    var level by mutableStateOf(0)
+}
+
+/** How solid a card's own colour stays on glass. */
+fun glassFill(base: Color): Color = when (GlassLook.level) {
+    1 -> base.copy(alpha = base.alpha * 0.38f)
+    2 -> base.copy(alpha = base.alpha * 0.66f)
+    3 -> base.copy(alpha = base.alpha * 0.50f)
+    else -> base
+}
+
+/**
+ * The light on a pane: a sheen under what the card holds and a bright rim round it. Put after the
+ * card's background. Does nothing with glass off.
+ */
+fun Modifier.glassPane(shape: Shape): Modifier = drawWithContent {
+    val level = GlassLook.level
+    if (level == 0) {
+        drawContent()
+        return@drawWithContent
+    }
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val sheen = when (level) {
+        1 -> listOf(0.16f, 0.02f, 0.06f)
+        2 -> listOf(0.22f, 0.14f, 0.16f)
+        else -> listOf(0.40f, 0.03f, 0.18f)
+    }
+    drawOutline(
+        outline,
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = sheen[0]),
+            0.5f to Color.White.copy(alpha = sheen[1]),
+            1f to Color.White.copy(alpha = sheen[2]),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        ),
+    )
+    drawContent()
+    val edge = when (level) { 1 -> 0.55f; 2 -> 0.40f; else -> 0.85f }
+    drawOutline(
+        outline,
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = edge),
+            0.45f to Color.White.copy(alpha = 0.06f),
+            1f to accentNow.copy(alpha = edge * 0.45f),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        ),
+        style = Stroke(if (level == 3) 1.6.dp.toPx() else 1.dp.toPx()),
+    )
+}
+
+/** Soft pools of the Material colour on the page, so there is something for the glass to show. */
+fun DrawScope.glassGlows() {
+    val level = GlassLook.level
+    if (level == 0) return
+    val strength = if (level == 2) 0.20f else 0.28f
+    fun pool(x: Float, y: Float, r: Float, a: Float) {
+        val at = Offset(size.width * x, size.height * y)
+        val radius = size.width * r
+        drawCircle(
+            Brush.radialGradient(listOf(accentNow.copy(alpha = a), accentNow.copy(alpha = 0f)), center = at, radius = radius),
+            radius, at,
+        )
+    }
+    pool(0.05f, 0.10f, 0.85f, strength)
+    pool(1.0f, 0.42f, 0.80f, strength * 0.75f)
+    pool(0.15f, 0.82f, 0.95f, strength * 0.9f)
+}

@@ -341,7 +341,8 @@ internal fun SpotifyBottomBar(
     Row(
         modifier
             .fillMaxWidth()
-            .then(if (onPage) Modifier.barFloor(if (joined) 0.dp else 14.dp) else Modifier)
+            // On glass the tabs have no floor of their own: they and the mini player are one pane.
+            .then(if (onPage && !glassBarOn()) Modifier.barFloor(if (joined) 0.dp else 14.dp) else Modifier)
             .background(
                 when {
                     onPage -> Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))

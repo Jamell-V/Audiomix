@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.heightIn
@@ -85,6 +86,7 @@ internal fun HomeFilterChips() {
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(if (on) ink else ink.copy(alpha = 0.07f))
+                    .glassPane(RoundedCornerShape(50))
                     .clickable { HomeFilter.chosen.value = if (on && i != 0) 0 else i }
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             )
@@ -121,6 +123,7 @@ internal fun HomeQuickGrid(
                     ),
                 )
                 .border(1.dp, Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) 0.9f else 0.08f), com.music.bitchord.ui.appCorner(10))
+                .glassPane(com.music.bitchord.ui.appCorner(10))
                 .clickable(onClick = onClick),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -288,6 +291,7 @@ private fun DjTile(modifier: Modifier, onClick: () -> Unit) {
                     ),
                 )
                 .border(1.dp, Color.White.copy(alpha = if (MaterialTheme.colorScheme.background.luminance() > 0.5f) 0.9f else 0.08f), com.music.bitchord.ui.appCorner(10))
+                .glassPane(com.music.bitchord.ui.appCorner(10))
                 .clickable(onClick = onClick),
         verticalAlignment = Alignment.CenterVertically,
     ) {

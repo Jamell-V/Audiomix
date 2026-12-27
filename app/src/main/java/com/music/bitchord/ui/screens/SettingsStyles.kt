@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.ui.draw.drawBehind
+import com.music.bitchord.ui.glassGlows
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.prismPage
 import android.os.Build
 import androidx.compose.foundation.background
@@ -131,7 +134,8 @@ private fun isDarkBg() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 /** A plain white card on the grey page, as Prism's Settings has it. */
 @Composable
 internal fun Modifier.settingsGlassCard(shape: RoundedCornerShape): Modifier =
-    clip(shape).background(if (isDarkBg()) Color(0xFF1C1C1F) else Color.White)
+    clip(shape).background(com.music.bitchord.ui.glassFill(if (isDarkBg()) Color(0xFF1C1C1F) else Color.White))
+        .then(Modifier.glassPane(shape))
 
 /** Every white card in Settings: generously round, on every page. */
 internal val SETTINGS_CARD = RoundedCornerShape(30.dp)
@@ -139,7 +143,7 @@ internal val SETTINGS_CARD = RoundedCornerShape(30.dp)
 /** Behind the whole of Settings: one soft grey, so the white cards stand out. */
 @Composable
 internal fun SettingsGlassBackdrop(modifier: Modifier = Modifier) {
-    Box(modifier.background(if (isDarkBg()) Color(0xFF0E0E10) else Color(0xFFEFEEEB)))
+    Box(modifier.background(if (isDarkBg()) Color(0xFF0E0E10) else Color(0xFFEFEEEB)).drawBehind { glassGlows() })
 }
 
 /** The main page's list of pages, in glass cards. */

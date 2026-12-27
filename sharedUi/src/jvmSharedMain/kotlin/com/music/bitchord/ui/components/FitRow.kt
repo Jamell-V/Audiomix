@@ -31,6 +31,8 @@ fun FitRow(
     chip: @Composable (index: Int, size: Modifier, style: TextStyle) -> Unit,
 ) {
     val measurer = rememberTextMeasurer()
+    // In the app's own font, like the words round it.
+    @Suppress("NAME_SHADOWING") val style = androidx.compose.material3.LocalTextStyle.current.merge(style)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val density = LocalDensity.current
         val words = labels.map { measurer.measure(it, style, maxLines = 1, softWrap = false).size.width.toFloat() }

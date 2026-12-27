@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
@@ -98,6 +99,7 @@ private fun HomeLyricsCard() {
             .animateContentSize(tween(340, easing = FastOutSlowInEasing))
             // The same curve as the tiles above (58 dp high), at every "corners" setting.
             .clip(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
+            .glassPane(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             // Barely there, like the tiles above: a faint wash with a different colour to each side.
             .drawBehind {
                 drawRect(ink.copy(alpha = 0.04f))

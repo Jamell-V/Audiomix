@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
 import com.music.bitchord.ui.artCorner
 import com.music.bitchord.ui.home.AddRequest
@@ -1335,7 +1336,7 @@ private fun QuickGrid(cards: List<Card>, onClick: (Card) -> Unit) {
                     com.music.bitchord.ui.podcasts.WarmWhileShown(card.song?.videoId ?: card.item.videoId)
                     Row(
                         Modifier.weight(1f).height(58.dp)
-                            .clip(shape).background(face)
+                            .clip(shape).background(face).glassPane(shape)
                             .clickable { onClick(card) }
                             .padding(5.dp),
                         verticalAlignment = Alignment.CenterVertically,

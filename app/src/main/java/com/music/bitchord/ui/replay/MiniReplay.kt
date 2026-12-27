@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
@@ -141,7 +142,7 @@ fun LibraryReplayAndStreaks(onOpenReplay: () -> Unit) {
 private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Row(
-        Modifier.fillMaxWidth().clip(CARD).background(richFace()).clickable(onClick = onOpen).padding(16.dp),
+        Modifier.fillMaxWidth().clip(CARD).background(richFace()).glassPane(CARD).clickable(onClick = onOpen).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ReplayBadge()
@@ -245,7 +246,7 @@ private fun StreakCard(days: Map<LocalDate, Long>, hours: List<Long>) {
     val top = week.maxOf { days[it] ?: 0L }.coerceAtLeast(COUNTED_MS)
 
     Column(
-        Modifier.fillMaxWidth().clip(CARD).background(cardFace())
+        Modifier.fillMaxWidth().clip(CARD).background(cardFace()).glassPane(CARD)
             .clickable { more = !more }
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
             .padding(18.dp),
@@ -389,7 +390,7 @@ fun MiniReplayScreen(
         }
         item {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(CARD).background(cardFace())
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(CARD).background(cardFace()).glassPane(CARD)
                     .clickable(onClick = onOpenHistory).padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -416,7 +417,7 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
     val minutes by animateIntAsState(if (shown) (s?.minutes ?: 0L).toInt() else 0, tween(900, easing = FastOutSlowInEasing), label = "minutes")
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace())
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace()).glassPane(CARD)
             .drawBehind {
                 // Two slow lights drifting behind the covers.
                 drawCircle(glow.copy(alpha = 0.10f), size.width * 0.42f, Offset(size.width * (0.16f + 0.04f * float), size.height * 0.2f))
@@ -483,7 +484,7 @@ private fun Figure(value: Int, label: String, modifier: Modifier) {
     LaunchedEffect(Unit) { shown = true }
     val n by animateIntAsState(if (shown) value else 0, tween(1100, easing = FastOutSlowInEasing), label = "figure")
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(cardFace()).padding(vertical = 16.dp, horizontal = 6.dp),
+        modifier.clip(RoundedCornerShape(24.dp)).background(cardFace()).glassPane(RoundedCornerShape(24.dp)).padding(vertical = 16.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("%,d".format(n), color = MaterialTheme.colorScheme.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)

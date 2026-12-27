@@ -155,41 +155,22 @@ private val GROUP_CORNER = 26.dp
 private val GROUP_INSET = 14.dp
 
 /**
- * One rounded card in a grouped menu: the rows inside draw no background of
- * their own, and the hairlines between them are drawn here, inset to line up
- * under the labels. There is no line under the last row.
+ * One rounded card in a grouped menu. The rows inside draw nothing of their
+ * own, so no line or edge comes between them; on glass the card is faded as the
+ * Library's cards are.
  */
 @Composable
 fun GroupedMenuCard(content: @Composable () -> Unit) {
     val g = LocalGroupedMenu.current ?: return
-    val dividerYs = remember { ArrayList<Float>() }
-    val density = LocalDensity.current
-    val insetPx = with(density) { (GROUP_INSET + 58.dp).toPx() }
-    Layout(
-        content = content,
-        modifier = Modifier
+    Column(
+        Modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .clip(RoundedCornerShape(GROUP_CORNER))
-            .background(g.card).glassPane(RoundedCornerShape(GROUP_CORNER))
-            .drawBehind {
-                dividerYs.forEach { y ->
-                    // No lines between rows.
-                }
-            },
-    ) { measurables, constraints ->
-        val placeables = measurables.map { it.measure(constraints.copy(minWidth = constraints.maxWidth)) }
-        val height = placeables.sumOf { it.height }
-        layout(constraints.maxWidth, height) {
-            dividerYs.clear()
-            var y = 0
-            placeables.forEachIndexed { index, placeable ->
-                placeable.placeRelative(0, y)
-                y += placeable.height
-                if (index < placeables.lastIndex) dividerYs.add(y.toFloat())
-            }
-        }
-    }
+            .background(g.card)
+            .glassPane(RoundedCornerShape(GROUP_CORNER), strength = 0.4f)
+            .padding(vertical = 4.dp),
+    ) { content() }
 }
 
 /**
@@ -621,7 +602,9 @@ fun IosMenuRow(
             .fillMaxWidth()
             .padding(horizontal = if (grouped != null) 0.dp else 8.dp)
             .clip(com.music.bitchord.ui.appCorner(22))
-            .background(wash).glassPane(com.music.bitchord.ui.appCorner(22))
+            .background(wash)
+            // On a grouped card the card alone is glass: a pane on each row drew a line round it.
+            .then(if (grouped != null) Modifier else Modifier.glassPane(com.music.bitchord.ui.appCorner(22)))
             .then(
                 if (onClick != null) {
                     Modifier.clickable(

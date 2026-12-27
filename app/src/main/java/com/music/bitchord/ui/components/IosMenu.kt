@@ -232,8 +232,6 @@ fun GroupedMenuQuickCircles(content: @Composable RowScope.() -> Unit) {
 fun RowScope.GroupedMenuQuickCircle(
     icon: ImageVector,
     label: String,
-    /** Stays filled, for an action already done. */
-    on: Boolean = false,
     /** Draws a ring round the circle while something is under way; 0 spins until a length is known. */
     ring: Float? = null,
     /** Opening a picker waits a beat, so the tap is seen before the page changes. */
@@ -249,8 +247,9 @@ fun RowScope.GroupedMenuQuickCircle(
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val (lit, flash) = rememberTapFlash()
-    val filled = pressed || lit || on
-    val fill by animateColorAsState(if (filled) accent else rest, tween(if (filled) 60 else 260), label = "circleFill")
+    // Lights only while touched, then eases back; [on] keeps its own icon and word.
+    val filled = pressed || lit
+    val fill by animateColorAsState(if (filled) accent else rest, tween(if (filled) 60 else 320), label = "circleFill")
     val glyph by animateColorAsState(if (!filled) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White, tween(60), label = "circleGlyph")
     val dip by animateFloatAsState(if (pressed || lit) 0.89f else 1f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "circleSize")
     val arc by animateFloatAsState(ring ?: 0f, tween(400), label = "circleRing")
@@ -855,7 +854,7 @@ private fun rememberTapFlash(): Pair<Boolean, () -> Unit> {
     LaunchedEffect(taps) {
         if (taps > 0) {
             lit = true
-            delay(420)
+            delay(220)
             lit = false
         }
     }

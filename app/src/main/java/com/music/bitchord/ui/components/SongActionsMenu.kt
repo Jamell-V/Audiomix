@@ -492,7 +492,7 @@ fun SongActionsMenu(
                     Toast.makeText(context, R.string.menu_report_copied, Toast.LENGTH_SHORT).show()
                 }
                 GroupedMenuQuickCircles {
-                    GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio), on = "radio" in done) { radio() }
+                    GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio)) { radio() }
                     DownloadCircle(song, isOffline, onDownload)
                     GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist), opens = true) { onAddToPlaylist() }
                     if (showSleepTimer) {
@@ -632,7 +632,6 @@ private fun RowScope.DownloadCircle(song: Song, isOffline: Boolean, onDownload: 
             is DownloadState.Failed -> stringResource(R.string.retry)
             null -> if (done) "Saved" else stringResource(R.string.menu_download)
         },
-        on = done,
         ring = when (state) {
             is DownloadState.Running -> state.fraction
             DownloadState.Queued -> 0f

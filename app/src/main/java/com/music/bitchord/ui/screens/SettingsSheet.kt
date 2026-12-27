@@ -1194,6 +1194,25 @@ fun SettingsScreen(
                     }
                 }
             }
+            if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Liquid glass") {
+                row("Liquid glass", "glass", "frosted", "clear", "blur", "transparent") {
+                    val style = pick("glass_style")
+                    SettingsRow(
+                        icon = Icons.Rounded.Brightness4,
+                        title = "Liquid glass",
+                        subtitle = if (liquidGlassSupported) "For the mini player, tabs and top buttons" else "Needs Android 12 or newer",
+                    )
+                    if (liquidGlassSupported) SegmentedControl(
+                        options = listOf("Off", "Clear", "Frosted", "Liquid"),
+                        selectedIndex = if (!liquidGlass) 0 else when (style) { 3 -> 1; 1 -> 2; else -> 3 },
+                        onSelect = {
+                            if (it > 0) AppSettings.setCustom("glass_style", when (it) { 1 -> 3; 2 -> 1; else -> 0 })
+                            AppSettings.setLiquidGlass(it > 0)
+                        },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+            }
             if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Theme") {
                 row(GONE, "Theme", "theme", "prism", "preset", "look", "style", "colour") {
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Theme", subtitle = "A whole look in one tap")

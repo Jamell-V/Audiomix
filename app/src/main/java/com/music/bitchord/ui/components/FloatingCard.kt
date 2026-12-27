@@ -41,6 +41,7 @@ internal fun FloatingCard(away: () -> Float = { 0f }, content: @Composable Colum
     val tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.07f)
     val shape = RoundedCornerShape(28.dp)
     val shift = remember { mutableFloatStateOf(0f) }
+    val glass = glassBarOn()
     CompositionLocalProvider(LocalCardShift provides shift) {
     Column(
         Modifier
@@ -52,12 +53,19 @@ internal fun FloatingCard(away: () -> Float = { 0f }, content: @Composable Colum
             }
             .windowInsetsPadding(floatingBarInsets)
             .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
-            .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.22f))
-            .clip(shape)
-            .drawWithContent {
-                drawContent()
-                drawRect(tint)
-            },
+            .then(
+                if (glass) {
+                    Modifier.liquidGlass(shape).clip(shape)
+                } else {
+                    Modifier
+                        .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.22f))
+                        .clip(shape)
+                        .drawWithContent {
+                            drawContent()
+                            drawRect(tint)
+                        }
+                },
+            ),
         content = content,
     )
     }

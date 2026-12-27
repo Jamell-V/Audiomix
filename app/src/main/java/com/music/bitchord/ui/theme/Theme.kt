@@ -349,10 +349,10 @@ fun BitChordTheme(
     }
     // Audiomix: Material 3's colours in the app's blue on the default look.
     if (appLook == 4 && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme)
-    // Audiomix: the chosen Material colour, over the whole app; blue is the look as it was.
+    // Audiomix: the chosen Material colour, over the whole app, blue like the others.
     val tone by com.music.bitchord.ui.Customize.materialColour.collectAsState()
     val picked = MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
-    if (tone > 0 && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme).toned(picked, darkTheme)
+    if ((tone > 0 || appLook == 4) && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme).toned(picked, darkTheme)
     androidx.compose.runtime.SideEffect { com.music.bitchord.ui.components.accentNow = picked.accent }
     MaterialTheme(
         colorScheme = scheme,
@@ -465,7 +465,11 @@ fun designColorScheme(p: com.music.bitchord.ui.DesignPalette): androidx.compose.
 class MaterialTone(val name: String, val accent: Color, val light: List<Long>, val dark: List<Long>)
 
 val MATERIAL_TONES = listOf(
-    MaterialTone("Blue", Color(0xFF3B5BA8), emptyList(), emptyList()),
+    MaterialTone(
+        "Blue", Color(0xFF3B5BA8),
+        listOf(0xFFF2F4FC, 0xFFE7EBF8, 0xFFDBE1F4, 0xFF3B5BA8, 0xFFFFFFFF, 0xFFDBE1FF, 0xFF001A4D),
+        listOf(0xFF0F131C, 0xFF191E2A, 0xFF252B3A, 0xFFB3C5FF, 0xFF0A2A6B, 0xFF22417F, 0xFFDBE1FF),
+    ),
     MaterialTone(
         "Green", Color(0xFF2E6A45),
         listOf(0xFFF1F8F0, 0xFFE4EFE4, 0xFFD6E8D9, 0xFF2E6A45, 0xFFFFFFFF, 0xFFC3EFD0, 0xFF0A3A20),

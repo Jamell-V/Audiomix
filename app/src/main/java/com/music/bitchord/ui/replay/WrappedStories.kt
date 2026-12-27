@@ -337,7 +337,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
     val chapters = mutableListOf<List<Page>>()
 
     // The minutes, tallied.
-    chapters += buildList {
+    chapters += buildList<Page> {
         val song = any()
         val head = dice.oneOf("You listened a lot $thisSpan", "The music barely stopped", "Your speaker earned its rest", "That was a lot of listening", "Time well spent", "You and the play button: close friends")
         val sub = dice.oneOf("We kept a tally.", "We were counting.", "Here comes the number.", "Take a guess.", "Hold on to something.")
@@ -353,7 +353,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         )
     }
 
-    if (s.genres.isNotEmpty()) chapters += buildList {
+    if (s.genres.isNotEmpty()) chapters += buildList<Page> {
         val song = any()
         val n = s.genres.size
         val head = dice.oneOf("You jumped between $n genres", "$n genres, one pair of ears", "Your taste took $n turns", "You visited $n sounds", "$n flavours of music")
@@ -367,7 +367,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
     }
 
     // Sound status.
-    chapters += buildList {
+    chapters += buildList<Page> {
         val song = any()
         val status = soundStatus(s)
         val line = dice.oneOf("You and your music had chemistry", "There was a spark", "This looks serious", "Your music has been talking about you", "Something is going on between you and these songs")
@@ -377,7 +377,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
     }
 
     // The countdown to your top song.
-    if (songs.isNotEmpty()) chapters += buildList {
+    if (songs.isNotEmpty()) chapters += buildList<Page> {
         val kept = grouped(s.distinctSongs.toLong())
         val head = dice.oneOf("$kept songs kept you company", "$kept songs came by", "You played $kept different songs", "$kept songs, and a favourite")
         val sub = dice.oneOf("But one rose above them all. Cue the countdown.", "Only one can wear the crown.", "Let's count down to the big one.", "You might know which one won.")
@@ -408,7 +408,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
     }
 
     // The crate of albums.
-    if (s.albums.isNotEmpty()) chapters += buildList {
+    if (s.albums.isNotEmpty()) chapters += buildList<Page> {
         val first = s.albums.first()
         val song = songOf(first.subtitle) ?: top
         add(Page(5_000f, song, ReplayStoryPage.ALBUMS) { t -> Crate(s.distinctAlbums, first.artworkUrl, t) })
@@ -428,7 +428,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
 
     // When you listen.
     s.peakHour?.let { hour ->
-        chapters += buildList {
+        chapters += buildList<Page> {
             val song = any()
             val head = dice.oneOf("We booked you a one way ticket to your listening hour", "There's one hour that's all yours", "Your music has a favourite time", "Guess when you press play most")
             val sub = dice.oneOf("Window seat, you're welcome.", "Check the clock.", "Right on time.", "Not a minute late.")
@@ -438,7 +438,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
     }
 
     // The artists, sealed in a trading card pack.
-    if (s.artists.isNotEmpty()) chapters += buildList {
+    if (s.artists.isNotEmpty()) chapters += buildList<Page> {
         val a1 = s.artists.first()
         add(Page(6_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS) { t -> CardPack(s.distinctArtists, t) })
         val stack = s.artists.take(5).drop(1).reversed()
@@ -463,7 +463,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val head = dice.oneOf("Your $span in numbers", "The count", "By the numbers", "Add it all up")
         val tiles = listOf("songs" to s.distinctSongs, "artists" to s.distinctArtists, "albums" to s.distinctAlbums, "plays" to s.totalPlays)
         val extra = sprinkle()
-        chapters += listOf(
+        chapters += listOf<Page>(
             if (dice.nextBoolean()) Page(7_000f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> Numbers(s, t) }
             else Page(7_000f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> Coins(head, tiles, t) },
         )
@@ -472,7 +472,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val song = any()
         val head = dice.oneOf("One day stood out", "Your biggest day", "Remember this one?", "The day you couldn't stop")
         val extra = sprinkle()
-        chapters += listOf(
+        chapters += listOf<Page>(
             if (dice.nextBoolean()) Page(6_500f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> BigDay(day, s.busiestDayMs, t) }
             else Page(6_500f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> CalendarDay(head, day, s.busiestDayMs / 60_000, t) },
         )
@@ -482,7 +482,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val parts = listOf("Morning" to (5..11), "Afternoon" to (12..16), "Evening" to (17..20), "Night" to (21..28))
             .map { (part, range) -> part to range.sumOf { s.hourOfDay.getOrNull(it % 24) ?: 0L } }
         val head = dice.oneOf("Around the clock", "Your day in music", "Sun up to lights out", "When the songs played")
-        chapters += listOf(
+        chapters += listOf<Page>(
             if (dice.nextBoolean()) Page(7_500f, song, ReplayStoryPage.HABITS) { t -> DayParts(s.hourOfDay, t) }
             else Page(7_500f, song, ReplayStoryPage.HABITS) { t -> Donut(head, parts, t) },
         )

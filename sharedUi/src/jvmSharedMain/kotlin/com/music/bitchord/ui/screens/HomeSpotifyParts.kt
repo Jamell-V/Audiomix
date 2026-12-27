@@ -115,7 +115,6 @@ internal fun HomeQuickGrid(
     fun Tile(modifier: Modifier, title: String, onClick: () -> Unit, art: @Composable () -> Unit) {
         Row(
             modifier.heightIn(min = 58.dp)
-                .shadow(7.dp, com.music.bitchord.ui.appCorner(10))
                 .softRaise(com.music.bitchord.ui.appCorner(10))
                 .clip(com.music.bitchord.ui.appCorner(10))
                 .background(
@@ -284,7 +283,6 @@ private fun DjTile(modifier: Modifier, onClick: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onBackground
     Row(
         modifier.heightIn(min = 58.dp)
-                .shadow(7.dp, com.music.bitchord.ui.appCorner(10))
                 .softRaise(com.music.bitchord.ui.appCorner(10))
                 .clip(com.music.bitchord.ui.appCorner(10))
                 .background(

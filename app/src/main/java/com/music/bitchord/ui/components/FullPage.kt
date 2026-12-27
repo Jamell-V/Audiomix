@@ -118,6 +118,8 @@ internal fun PageAlert(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    /** Accepted as Material's dialog takes it; a page wears the app's own background. */
+    @Suppress("UNUSED_PARAMETER") containerColor: Color = Color.Unspecified,
 ) {
     FullPage(onDismissRequest) {
         Column(

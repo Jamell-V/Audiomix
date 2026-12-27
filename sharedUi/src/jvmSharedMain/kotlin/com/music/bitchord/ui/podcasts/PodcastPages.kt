@@ -688,11 +688,16 @@ fun NewEpisodes(mixBooks: Boolean = false) {
     val pool = (chart + famous).distinctBy { it.id }.shuffled(kotlin.random.Random(round * 57 + 11))
     val shows = (mine.shuffled(kotlin.random.Random(round)).take(1) + Freshness.pick(pool, 4) { "n:${it.id}" }).distinctBy { it.id }
     val latest by produceState(emptyList<Pair<PodcastShow, PodcastEpisode>>(), shows.map { it.id }) {
-        value = shows.mapNotNull { show -> Podcasts.feed(show)?.episodes?.firstOrNull()?.let { show to it } }
+        // Of each show, the newest episode not shown before; never the one in the large card.
+        value = shows.mapNotNull { show ->
+            Podcasts.feed(show)?.episodes
+                ?.firstOrNull { it.audio != spotlit && !Freshness.seen("e:" + it.audio) }
+                ?.let { Freshness.mark("e:" + it.audio); show to it }
+        }
     }
     val books = if (!mixBooks) emptyList() else Freshness.pick(
         famousBooks("All audiobooks").shuffled(kotlin.random.Random(round * 13 + 5)), 2, 2,
-    ) { "nb:${it.title}" }
+    ) { "bk:${it.title}" }
     if (latest.isEmpty()) return
     Column {
         Head("New episodes")
@@ -712,6 +717,9 @@ fun NewEpisodes(mixBooks: Boolean = false) {
 /** What a large preview card shows for an episode or an audiobook. */
 internal class Spoken(val song: Song, val line: String, val about: String, val open: () -> Unit)
 
+/** The episode in Home's large card, so the list under it does not show it again. */
+private var spotlit: String? = null
+
 /** One new episode to hear a little of: your own show's when you have one. */
 @Composable
 internal fun spotlightEpisode(): Spoken? {
@@ -721,8 +729,12 @@ internal fun spotlightEpisode(): Spoken? {
     val shows = (mine + top).distinctBy { it.id }
     val found by produceState<Pair<PodcastShow, PodcastEpisode>?>(null, round, shows.isEmpty()) {
         // A few are tried, as some feeds will not answer.
-        for (show in shows.shuffled(kotlin.random.Random(round * 19 + 3)).take(4)) {
-            val episode = Podcasts.feed(show)?.episodes?.firstOrNull() ?: continue
+        // Shows not yet in this card come first, and never an episode that was shown before.
+        for (show in shows.shuffled(kotlin.random.Random(round * 19 + 3)).sortedBy { Freshness.seen("sp:" + it.id) }.take(8)) {
+            val episode = Podcasts.feed(show)?.episodes?.firstOrNull { !Freshness.seen("e:" + it.audio) } ?: continue
+            Freshness.mark("sp:" + show.id)
+            Freshness.mark("e:" + episode.audio)
+            spotlit = episode.audio
             value = show to episode
             break
         }
@@ -739,7 +751,9 @@ internal fun spotlightEpisode(): Spoken? {
 @Composable
 internal fun spotlightBook(): Spoken? {
     val round = Freshness.round
-    val book = androidx.compose.runtime.remember(round) { famousBooks("All audiobooks").shuffled(kotlin.random.Random(round * 23 + 9)).firstOrNull() } ?: return null
+    val book = androidx.compose.runtime.remember(round) {
+        Freshness.pick(famousBooks("All audiobooks").shuffled(kotlin.random.Random(round * 23 + 9)), 1, 1) { "bk:${it.title}" }.firstOrNull()
+    } ?: return null
     val art = com.music.bitchord.ui.components.officialArt(null, "${book.title} by ${book.author}", "", "audiobook")
     val found by produceState<Triple<PodcastShow, PodcastEpisode, String>?>(null, book.title, art) {
         if (art == null) return@produceState

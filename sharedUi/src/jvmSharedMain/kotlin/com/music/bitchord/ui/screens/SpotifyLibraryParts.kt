@@ -82,7 +82,7 @@ private fun isArtist(item: ShelfItem) = item.browseId?.startsWith("UC") == true
 /** One row of the library: the item, what kind it is, and its line under the name. */
 private class LibraryEntry(val item: ShelfItem, val kind: Int, val line: String, val icon: ImageVector? = null, val open: (() -> Unit)? = null)
 
-private const val TOP_ARTISTS = 10
+private const val TOP_ARTISTS = 5
 /** A folder on this phone: no chip of its own. */
 private const val FOLDER = -2
 
@@ -129,7 +129,7 @@ internal fun LazyListScope.spotifyLibrary(
             LibraryEntry(item, kind, listOfNotNull(kinds[kind], item.subtitle.takeIf { it.isNotBlank() && !it.equals(kinds[kind], true) }).joinToString(" \u2022 "))
         }
     }.distinctBy { it.item.browseId ?: it.item.videoId ?: it.item.title }
-    // Only the ten artists listened to most, after everything else.
+    // Only the five artists listened to most, after everything else.
     val rank = topArtists.withIndex().associate { it.value.lowercase() to it.index }
     val (artists, others) = saved.partition { it.kind == 3 }
     // One row an artist: the one that counts your songs, never a second one counting subscribers.
@@ -151,9 +151,8 @@ internal fun LazyListScope.spotifyLibrary(
         "Your likes" to mine,
         "On this phone" to folderEntries + phone,
         "Playlists" to others.filter { it.kind == 0 },
-        "Albums" to others.filter { it.kind == 2 },
         "Podcasts" to others.filter { it.kind == 1 },
-        "Artists" to topTen,
+        "Top artists" to topTen,
         "More" to if (chip < 0) more else emptyList(),
     ).map { (name, list) -> name to if (chip < 0) list else list.filter { it.kind == chip } }
         .filter { it.second.isNotEmpty() }
@@ -226,23 +225,25 @@ private fun LibraryHeader(onNewPlaylist: () -> Unit) {
 private fun LibraryChips() {
     val chip by SpotifyLibraryState.chip.collectAsState()
     val ink = MaterialTheme.colorScheme.onBackground
-    // All of them on one row, each whole.
+    // All of them on one row, each whole. Albums have no chip of their own.
+    val shown = listOf(0, 1, 3)
     com.music.bitchord.ui.components.FitRow(
-        SpotifyLibraryState.chips,
+        shown.map { SpotifyLibraryState.chips[it] },
         androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
         modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 10.dp),
         padding = 14.dp,
         fill = true,
     ) { i, size, style ->
-        val on = chip == i
+        val kind = shown[i]
+        val on = chip == kind
         Text(
-            SpotifyLibraryState.chips[i],
+            SpotifyLibraryState.chips[kind],
             color = if (on) MaterialTheme.colorScheme.background else ink, style = style,
             maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = size.clip(RoundedCornerShape(50))
                 .background(if (on) ink else ink.copy(alpha = 0.07f))
                 .glassPane(RoundedCornerShape(50))
-                .clickable { SpotifyLibraryState.chip.value = if (on) -1 else i }
+                .clickable { SpotifyLibraryState.chip.value = if (on) -1 else kind }
                 .padding(vertical = 8.dp),
         )
     }

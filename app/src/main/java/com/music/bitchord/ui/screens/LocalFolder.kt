@@ -825,7 +825,7 @@ internal fun LocalFolderSelectionBar(
             .fillMaxWidth()
             .height(48.dp)
             .shadow(10.dp, shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant, shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant, shape).glassPane(shape)
             .padding(horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

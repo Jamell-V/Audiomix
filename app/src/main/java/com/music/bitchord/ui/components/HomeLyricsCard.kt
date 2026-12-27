@@ -62,7 +62,10 @@ import com.music.bitchord.ui.Customize
 /** Audiomix: Home's lyrics card, as handed to the page. */
 internal val HomeLyrics: @Composable () -> Unit = { HomeLyricsCard() }
 
-private val CARD_HEIGHT = 132.dp
+/** Open, the card stands exactly as tall as the joined mini player and navigation bar. */
+private val BAR_HEIGHT = 128.dp
+/** Room above the first line and under the last: half of what is left for the words. */
+private val CARD_HEIGHT = 80.dp
 
 /**
  * The playing song's words in one card: the sung line large and bright, lighting up as it goes,
@@ -115,7 +118,8 @@ private fun HomeLyricsCard() {
                 glow(colors[2], 0.5f + 0.25f * cos(drift + 2.4f), 0.5f + 0.5f * sin(drift + 2.4f))
             }
             .clickable { MiniLyrics.open() }
-            .padding(horizontal = 22.dp, vertical = 16.dp),
+            .then(if (lines != null) Modifier.height(BAR_HEIGHT) else Modifier)
+            .padding(horizontal = 22.dp, vertical = if (lines != null) 10.dp else 16.dp),
     ) {
         Text(
             "${song.title} \u2022 ${song.artist}", color = ink.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1,
@@ -131,7 +135,7 @@ private fun HomeLyricsCard() {
             // The words fade in as the card opens to hold them.
             val shown = remember(song.videoId) { Animatable(0f) }
             LaunchedEffect(shown) { shown.animateTo(1f, tween(420, delayMillis = 90)) }
-            Words(lines, Modifier.graphicsLayer { alpha = shown.value }.padding(top = 4.dp).fillMaxWidth().height(CARD_HEIGHT))
+            Words(lines, Modifier.graphicsLayer { alpha = shown.value }.padding(top = 4.dp).fillMaxWidth().weight(1f))
         }
     }
 }
@@ -168,10 +172,10 @@ private fun Words(lines: List<LyricLine>, modifier: Modifier) {
                 drawRect(
                     Brush.verticalGradient(
                         0f to Color.Transparent,
-                        0.10f to Color.Black.copy(alpha = 0.18f),
-                        0.27f to Color.Black,
-                        0.73f to Color.Black,
-                        0.90f to Color.Black.copy(alpha = 0.18f),
+                        0.05f to Color.Black.copy(alpha = 0.18f),
+                        0.16f to Color.Black,
+                        0.84f to Color.Black,
+                        0.95f to Color.Black.copy(alpha = 0.18f),
                         1f to Color.Transparent,
                     ),
                     blendMode = BlendMode.DstIn,
@@ -191,7 +195,7 @@ private fun Words(lines: List<LyricLine>, modifier: Modifier) {
                 val soft by animateDpAsState(if (on) 0.dp else if (kotlin.math.abs(i - current) == 1) 2.dp else 3.5.dp, label = "lineBlur")
                 val turned = Modifier.fillMaxWidth().padding(vertical = 5.dp)
                     .blur(soft, BlurredEdgeTreatment.Unbounded).graphicsLayer { this.alpha = alpha }
-                val style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold)
+                val style = TextStyle(fontSize = 16.sp, lineHeight = 21.sp, fontWeight = FontWeight.ExtraBold)
                 when {
                     line.isGap -> {
                         val until = lines.getOrNull(i + 1)?.timeMs ?: line.endMs

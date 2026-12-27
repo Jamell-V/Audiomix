@@ -121,7 +121,7 @@ fun Spinner(kind: OrionShape, color: Color, size: Dp, modifier: Modifier = Modif
     val turn by rememberInfiniteTransition(label = "spin").animateFloat(
         0f, 360f, infiniteRepeatable(tween(periodMs, easing = LinearEasing), RepeatMode.Restart), label = "spinTurn",
     )
-    Box(modifier.size(size).graphicsLayer { rotationZ = turn }.background(color, PolyShape(kind)))
+    Box(modifier.size(size).graphicsLayer { rotationZ = turn }.background(color, PolyShape(kind)).glassPane(PolyShape(kind)))
 }
 
 /** Squash-on-press with a springy return, for cards, rows and tiles. */

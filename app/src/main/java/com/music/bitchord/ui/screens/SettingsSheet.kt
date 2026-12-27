@@ -4096,7 +4096,7 @@ private fun ThemePresets() {
                         .clip(com.music.bitchord.ui.appCorner(18))
                         .background(androidx.compose.ui.graphics.Brush.linearGradient(p.swatch)).glassPane(com.music.bitchord.ui.appCorner(18))
                         .then(
-                            if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, com.music.bitchord.ui.appCorner(18))
+                            if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, com.music.bitchord.ui.appCorner(18)).glassPane(com.music.bitchord.ui.appCorner(18))
                             else Modifier,
                         )
                         .clickable {
@@ -4436,7 +4436,7 @@ private fun YearCardStyles(selected: Int, onSelect: (Int) -> Unit) {
                             if (on) 3.dp else 1.dp,
                             if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
                             com.music.bitchord.ui.appCorner(14),
-                        )
+                        ).glassPane(com.music.bitchord.ui.appCorner(14))
                         .clickable { onSelect(i) },
                 )
                 Text(
@@ -4530,7 +4530,7 @@ private fun GlassStylePicker(selected: Int, onSelect: (Int) -> Unit) {
                             if (on) 3.dp else 1.dp,
                             if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
                             com.music.bitchord.ui.appCorner(18),
-                        )
+                        ).glassPane(com.music.bitchord.ui.appCorner(18))
                         .clickable { onSelect(i) },
                 ) {
                     Box(
@@ -4580,7 +4580,7 @@ private fun WidgetProgressGrid(selected: Int, onSelect: (Int) -> Unit) {
                                     if (on) 2.dp else 1.dp,
                                     if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
                                     com.music.bitchord.ui.appCorner(22),
-                                )
+                                ).glassPane(com.music.bitchord.ui.appCorner(22))
                                 .clickable { onSelect(index) }
                                 .padding(horizontal = 16.dp),
                         ) {
@@ -4665,7 +4665,7 @@ private fun FlowBarPicker() {
                         if (on) com.music.bitchord.ui.components.accentNow.copy(alpha = 0.18f)
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
                     ).glassPane(shape)
-                    .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape)
+                    .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape).glassPane(shape)
                     .clickable { choose(style) }
                     .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {

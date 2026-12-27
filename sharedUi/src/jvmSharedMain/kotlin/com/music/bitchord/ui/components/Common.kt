@@ -1001,7 +1001,7 @@ fun PillTextField(
         modifier = modifier
             .fillMaxWidth()
             .height(40.dp)
-            .background(container, com.music.bitchord.ui.appCorner(11))
+            .background(container, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
             .padding(horizontal = 12.dp),
         contentAlignment = Alignment.CenterStart,
     ) {

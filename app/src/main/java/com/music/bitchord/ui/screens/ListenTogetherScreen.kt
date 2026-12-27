@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.icons.SfIcons
 import android.content.Intent
@@ -825,7 +826,7 @@ private fun CodeCell(
                     .background(
                         MaterialTheme.colorScheme.primary.copy(alpha = alpha),
                         RoundedCornerShape(1.dp),
-                    ),
+                    ).glassPane(RoundedCornerShape(1.dp)),
             )
         }
     }
@@ -1006,7 +1007,7 @@ private fun PartyAvatar(url: String?, size: Dp = ICON_SIZE) {
             model = url,
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape).glassOver(CircleShape),
         )
     } else {
         Icon(
@@ -1038,7 +1039,7 @@ private fun MemberRow(member: PartyMember, isYou: Boolean, canKick: Boolean = fa
                 AsyncImage(
                     model = member.avatarUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(32.dp).clip(CircleShape),
+                    modifier = Modifier.size(32.dp).clip(CircleShape).glassOver(CircleShape),
                 )
             } else {
                 Text(

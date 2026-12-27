@@ -988,7 +988,7 @@ fun DesignTransport(
         }
         Box(
             Modifier.size(76.dp).clip(shape).background(bg).glassPane(shape)
-                .then(if (style == 1) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), shape) else Modifier)
+                .then(if (style == 1) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), shape).glassPane(shape) else Modifier)
                 .clickable(onClick = onPlayPause),
             contentAlignment = Alignment.Center,
         ) {

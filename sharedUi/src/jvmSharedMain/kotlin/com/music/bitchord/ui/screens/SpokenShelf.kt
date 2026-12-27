@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -78,7 +79,7 @@ internal fun SpokenShelf(heading: String, query: String, count: Int, onPlay: (Li
             ) {
                 AsyncImage(
                     song.thumbnailUrl.artworkAt(226), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(80.dp).clip(com.music.bitchord.ui.appCorner(6)),
+                    modifier = Modifier.size(80.dp).clip(com.music.bitchord.ui.appCorner(6)).glassOver(com.music.bitchord.ui.appCorner(6)),
                 )
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(song.title, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.Bold)

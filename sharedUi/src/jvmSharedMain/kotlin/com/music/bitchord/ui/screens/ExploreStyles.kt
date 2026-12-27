@@ -133,7 +133,7 @@ private fun NeonNight(item: MoodGenre, a: Color, modifier: Modifier) {
             .shadow(10.dp, shape, ambientColor = a, spotColor = a)
             .clip(shape).background(Color(0xFF171722)).glassPane(shape).border(1.5.dp, a, shape),
     ) {
-        Cover(item.thumbnailUrl, Modifier.align(Alignment.TopEnd).padding(14.dp).size(62.dp).clip(CircleShape).border(3.dp, a, CircleShape))
+        Cover(item.thumbnailUrl, Modifier.align(Alignment.TopEnd).padding(14.dp).size(62.dp).clip(CircleShape).glassOver(CircleShape).border(3.dp, a, CircleShape))
         Box(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, end = 12.dp, bottom = 14.dp)) {
             FitText(item.title, 21.sp, Color.White, FontWeight.Black, 1, Modifier.fillMaxWidth())
         }
@@ -163,7 +163,7 @@ private fun AuroraGlass(item: MoodGenre, a: Color, modifier: Modifier) {
 @Composable
 private fun SoftPastel(item: MoodGenre, a: Color, modifier: Modifier) {
     Box(modifier.aspectRatio(1.4f).clip(com.music.bitchord.ui.appCorner(28)).background(lerp(a, Color.White, 0.72f)).glassPane(com.music.bitchord.ui.appCorner(28))) {
-        Cover(item.thumbnailUrl, Modifier.padding(14.dp).size(54.dp).clip(CircleShape).border(4.dp, Color.White, CircleShape))
+        Cover(item.thumbnailUrl, Modifier.padding(14.dp).size(54.dp).clip(CircleShape).glassOver(CircleShape).border(4.dp, Color.White, CircleShape))
         Box(Modifier.align(Alignment.TopEnd).padding(14.dp).clip(CircleShape).background(Ink).glassPane(CircleShape).padding(horizontal = 11.dp, vertical = 5.dp)) {
             Text("▶ Play", color = Color.White, fontWeight = FontWeight.Black, fontSize = 12.sp, maxLines = 1)
         }
@@ -288,7 +288,7 @@ private fun DrawnCard(item: MoodGenre, style: Int, moodColour: Color, modifier: 
     when (style) {
         7 -> Box(modifier.aspectRatio(1.25f).clip(com.music.bitchord.ui.appCorner(24)).background(card).glassPane(com.music.bitchord.ui.appCorner(24)).padding(14.dp)) {
             Box(Modifier.size(44.dp).clip(com.music.bitchord.ui.appCorner(15)).background(accent.copy(alpha = 0.16f)).glassPane(com.music.bitchord.ui.appCorner(15)), contentAlignment = Alignment.Center) { Mark(accent, 24.dp) }
-            Cover(item.thumbnailUrl, Modifier.align(Alignment.TopEnd).size(38.dp).clip(CircleShape))
+            Cover(item.thumbnailUrl, Modifier.align(Alignment.TopEnd).size(38.dp).clip(CircleShape).glassOver(CircleShape))
             FitText(item.title, 18.sp, fg, FontWeight.Bold, 1, Modifier.align(Alignment.BottomStart).fillMaxWidth())
         }
         8 -> Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
@@ -316,7 +316,7 @@ private fun DrawnCard(item: MoodGenre, style: Int, moodColour: Color, modifier: 
             Mark(accent, 26.dp)
             Spacer(Modifier.width(14.dp))
             FitText(item.title, 17.sp, fg, FontWeight.SemiBold, 1, Modifier.weight(1f))
-            Cover(item.thumbnailUrl, Modifier.size(40.dp).clip(com.music.bitchord.ui.appCorner(12)))
+            Cover(item.thumbnailUrl, Modifier.size(40.dp).clip(com.music.bitchord.ui.appCorner(12)).glassOver(com.music.bitchord.ui.appCorner(12)))
             Spacer(Modifier.width(8.dp))
             androidx.compose.material3.Icon(com.music.bitchord.ui.AudiomixGlyphs.glyph("chevron"), null, tint = mute, modifier = Modifier.size(18.dp))
         }

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.async
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -271,7 +272,7 @@ private fun CategoryTile(category: PodcastCategory, modifier: Modifier) {
         value = showsOf(category).let { it.getOrNull(category.title.length % 3) ?: it.firstOrNull() }?.art
     }
     Box(modifier.height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8)).clickable { PodcastNav.open(PodcastPage.Category(category)) }) {
-        if (cover != null) Cover(cover, null, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp).size(60.dp).rotate(18f).clip(artCorner(4)), 226)
+        if (cover != null) Cover(cover, null, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp).size(60.dp).rotate(18f).clip(artCorner(4)).glassOver(artCorner(4)), 226)
         Text(category.title, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(10.dp).fillMaxWidth(0.86f))
     }
 }
@@ -281,7 +282,7 @@ private fun Pill(label: String, onClick: () -> Unit) {
     Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
         Text(
             label, color = ink(), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-            modifier = Modifier.clip(CircleShape).border(1.5.dp, ink().copy(alpha = 0.35f), CircleShape).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
+            modifier = Modifier.clip(CircleShape).border(1.5.dp, ink().copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 10.dp),
         )
     }
 }
@@ -337,7 +338,7 @@ private fun EpisodeItem(show: String, art: String?, song: Song, about: String, l
 @Composable
 private fun Ring(modifier: Modifier = Modifier, on: Boolean = false, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
-        modifier.size(38.dp).clip(CircleShape).border(1.5.dp, if (on) Green else ink().copy(alpha = 0.35f), CircleShape).clickable(onClick = onClick),
+        modifier.size(38.dp).clip(CircleShape).border(1.5.dp, if (on) Green else ink().copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) { content() }
 }
@@ -466,13 +467,13 @@ private fun ShowPage(show: PodcastShow) {
                 val episodes = feed.second?.episodes.orEmpty()
                 // The small cover: the newest episode, a tap away.
                 Box(
-                    Modifier.size(width = 34.dp, height = 44.dp).clip(RoundedCornerShape(8.dp)).border(1.5.dp, ink().copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    Modifier.size(width = 34.dp, height = 44.dp).clip(RoundedCornerShape(8.dp)).border(1.5.dp, ink().copy(alpha = 0.45f), RoundedCornerShape(8.dp)).glassPane(RoundedCornerShape(8.dp))
                         .clickable { episodes.firstOrNull()?.let { PodcastNav.start(episodes.map { e -> e.song(show) }, 0) } },
                 ) { Cover(episodes.firstOrNull()?.art ?: show.art, null, Modifier.fillMaxSize(), 226) }
                 Spacer(Modifier.width(16.dp))
                 Text(
                     if (following) "Following" else "Follow", color = ink(), fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).border(1.5.dp, ink().copy(alpha = if (following) 0.6f else 0.35f), CircleShape)
+                    modifier = Modifier.clip(CircleShape).border(1.5.dp, ink().copy(alpha = if (following) 0.6f else 0.35f), CircleShape).glassPane(CircleShape)
                         .clickable { Loved.toggle(show) }.padding(horizontal = 22.dp, vertical = 9.dp),
                 )
                 Spacer(Modifier.width(14.dp))

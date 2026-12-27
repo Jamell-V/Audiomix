@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import coil3.toBitmap
 import coil3.request.allowHardware
@@ -200,7 +201,7 @@ fun PlayerMenuSheet(
                                 model = s.thumbnailUrl,
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.size(58.dp).clip(com.music.bitchord.ui.appCorner(12)),
+                                modifier = Modifier.size(58.dp).clip(com.music.bitchord.ui.appCorner(12)).glassOver(com.music.bitchord.ui.appCorner(12)),
                             )
                             Spacer(Modifier.width(14.dp))
                             Column(Modifier.weight(1f)) {

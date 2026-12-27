@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -160,7 +161,7 @@ internal fun GlowingAvatar(
                 contentDescription = null,
                 modifier = Modifier
                     .size(size)
-                    .clip(CircleShape)
+                    .clip(CircleShape).glassOver(CircleShape)
                     .border(2.dp, Color.White.copy(alpha = 0.12f), CircleShape),
             )
         } else {
@@ -401,7 +402,7 @@ private fun PartySheetAvatar(url: String?, size: Dp = 40.dp) {
         AsyncImage(
             model = url,
             contentDescription = null,
-            modifier = Modifier.size(size).clip(CircleShape),
+            modifier = Modifier.size(size).clip(CircleShape).glassOver(CircleShape),
         )
     } else {
         Box(
@@ -506,7 +507,7 @@ internal fun MemberAvatarStack(
                     AsyncImage(
                         model = avatar,
                         contentDescription = null,
-                        modifier = Modifier.size(faceSize).clip(CircleShape),
+                        modifier = Modifier.size(faceSize).clip(CircleShape).glassOver(CircleShape),
                     )
                 } else {
                     Text(

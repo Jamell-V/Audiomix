@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import androidx.compose.ui.text.font.FontWeight
 import com.music.bitchord.ui.prismPage
 import androidx.compose.runtime.getValue
@@ -589,7 +590,7 @@ private fun TopResultCard(
                 model = song.thumbnailUrl?.artworkAt(ROW_ART_PX),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.trackArtSize(72.dp, song.isVideo).clip(com.music.bitchord.ui.artCorner(10)),
+                modifier = Modifier.trackArtSize(72.dp, song.isVideo).clip(com.music.bitchord.ui.artCorner(10)).glassOver(com.music.bitchord.ui.artCorner(10)),
             )
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {

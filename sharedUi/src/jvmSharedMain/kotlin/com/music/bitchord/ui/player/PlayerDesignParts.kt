@@ -165,9 +165,9 @@ internal fun PlayerDesignTransport(
             }
             6 -> {
                 val base = if (darkInk) lerp(p.page, Color.White, 0.25f) else lerp(p.page, Color.White, 0.05f)
-                skip(pv, previousEnabled, 22.dp, onPrevious, Modifier.shadow(8.dp, CircleShape).size(60.dp).background(base, CircleShape))
+                skip(pv, previousEnabled, 22.dp, onPrevious, Modifier.shadow(8.dp, CircleShape).size(60.dp).background(base, CircleShape).glassPane(CircleShape))
                 middle(base, ac, CircleShape, 84.dp, Modifier.shadow(10.dp, CircleShape, clip = false))
-                skip(nx, nextEnabled, 22.dp, onNext, Modifier.shadow(8.dp, CircleShape).size(60.dp).background(base, CircleShape))
+                skip(nx, nextEnabled, 22.dp, onNext, Modifier.shadow(8.dp, CircleShape).size(60.dp).background(base, CircleShape).glassPane(CircleShape))
             }
             7 -> {
                 skip(pv, previousEnabled, 22.dp, onPrevious, Modifier.padding(end = 10.dp))

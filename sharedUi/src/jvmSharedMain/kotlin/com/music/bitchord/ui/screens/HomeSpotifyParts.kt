@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.softRaise
 import androidx.compose.ui.graphics.luminance
@@ -227,7 +228,7 @@ private fun MixCard(cover: String?, band: Color, label: String, who: String, onC
     val ink = MaterialTheme.colorScheme.onBackground
     val side = com.music.bitchord.ui.components.fittedWidth(150.dp)
     Column(Modifier.width(side).clickable(onClick = onClick)) {
-        Box(Modifier.size(side).clip(com.music.bitchord.ui.artCorner(6)).background(band)) {
+        Box(Modifier.size(side).clip(com.music.bitchord.ui.artCorner(6)).background(band).glassOver(com.music.bitchord.ui.artCorner(6))) {
             if (cover != null) AsyncImage(cover, label, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             // The mix's name in a centred pill.
             Text(

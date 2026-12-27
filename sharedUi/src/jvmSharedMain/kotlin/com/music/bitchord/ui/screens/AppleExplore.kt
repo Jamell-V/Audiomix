@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 
 import androidx.compose.foundation.background
@@ -399,7 +400,7 @@ private fun DiscoverSomethingNew(onPick: (String) -> Unit) {
                 LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
                 Box(
                     Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
-                        .background(glassTint(Color(t.color))).glassPane(com.music.bitchord.ui.appCorner(10)).clickable { onPick(t.query) },
+                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10)).clickable { onPick(t.query) },
                 ) {
                     if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))

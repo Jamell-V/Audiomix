@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassOver
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -59,7 +60,7 @@ fun GridPair(
         entries.forEach { e ->
             Column(Modifier.weight(1f).longPressMenuClickable(onClick = e.onClick, onLongClick = e.onLongClick)) {
                 val shape = if (e.round) CircleShape else appCorner(8)
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).shadow(3.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant)) {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).shadow(3.dp, shape).clip(shape).background(MaterialTheme.colorScheme.surfaceVariant).glassOver(shape)) {
                     Cover(cardArt(e.art, e.title, e.subtitle), null, Modifier.fillMaxSize())
                     if (e.marked) Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.4f)))
                 }

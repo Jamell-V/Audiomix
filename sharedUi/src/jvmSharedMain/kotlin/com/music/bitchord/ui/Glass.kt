@@ -75,6 +75,34 @@ fun Modifier.glassPane(shape: Shape, strength: Float = 1f): Modifier = drawWithC
     )
 }
 
+/** The same light laid over a picture, so cards filled with art are glass too. Does nothing with glass off. */
+fun Modifier.glassOver(shape: Shape): Modifier = drawWithContent {
+    drawContent()
+    val level = GlassLook.level
+    if (level == 0) return@drawWithContent
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val shine = when (level) { 1 -> 0.20f; 2 -> 0.26f; else -> 0.34f }
+    drawOutline(
+        outline,
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = shine),
+            0.45f to Color.White.copy(alpha = if (level == 2) 0.10f else 0.02f),
+            1f to Color.White.copy(alpha = shine * 0.4f),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        ),
+    )
+    drawOutline(
+        outline,
+        Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.7f),
+            0.45f to Color.White.copy(alpha = 0.08f),
+            1f to Color.White.copy(alpha = 0.35f),
+            start = Offset.Zero, end = Offset(size.width, size.height),
+        ),
+        style = Stroke(1.dp.toPx()),
+    )
+}
+
 /**
  * A barely-there shadow that lifts a card off the page. Drawn only outside the card, so a see-through
  * (glass) card is not dirtied by it. Put before the clip.
@@ -87,12 +115,12 @@ fun Modifier.softRaise(shape: Shape): Modifier = drawBehind {
         else -> 0f
     }
     clipPath(card, ClipOp.Difference) {
-        // Three hair-thin rings, 3 dp at the widest, so shadows never meet between two tiles.
-        for (i in 1..3) {
+        // Two hair-thin rings, 2 dp at the widest, so shadows never meet between two tiles.
+        for (i in 1..2) {
             val spread = i.dp.toPx()
             drawRoundRect(
-                Color.Black.copy(alpha = 0.010f),
-                topLeft = Offset(-spread, -spread + 1.dp.toPx()),
+                Color.Black.copy(alpha = 0.007f),
+                topLeft = Offset(-spread, -spread + 0.5.dp.toPx()),
                 size = Size(size.width + spread * 2, size.height + spread * 2),
                 cornerRadius = CornerRadius(corner + spread),
             )

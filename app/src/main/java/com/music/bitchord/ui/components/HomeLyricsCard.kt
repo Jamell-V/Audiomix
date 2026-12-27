@@ -96,9 +96,10 @@ private fun HomeLyricsCard() {
     }
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            // The shadow goes outside the size animation, which would cut it off square.
+            .softRaise(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             // Grows and shrinks gently as words come and go.
             .animateContentSize(tween(340, easing = FastOutSlowInEasing))
-            .softRaise(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             // The same curve as the tiles above (58 dp high), at every "corners" setting.
             .clip(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             .glassPane(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))

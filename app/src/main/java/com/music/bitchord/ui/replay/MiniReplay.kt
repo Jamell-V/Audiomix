@@ -76,6 +76,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.model.artworkAt
@@ -338,33 +342,38 @@ fun MiniReplayScreen(
     val s = summary?.takeIf { it.period == period }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        // One row that slides sideways, running off the edge of the screen.
+        // All five periods in one row, sized so that no word is ever cut.
         item {
-            val row = rememberScrollState()
-            var at by remember { mutableStateOf(IntArray(ReplayPeriod.entries.size)) }
-            // The chosen period is brought into view.
-            LaunchedEffect(period, at) { row.animateScrollTo((at[period.ordinal] - 160).coerceAtLeast(0), tween(450, easing = FastOutSlowInEasing)) }
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(row).padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                ReplayPeriod.entries.forEach { p ->
-                    val on = p == period
-                    val face by animateColorAsState(
-                        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, tween(350), label = "chip",
-                    )
-                    val word by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, tween(350), label = "chipWord")
-                    val round by animateDpAsState(if (on) 20.dp else 12.dp, spring(dampingRatio = 0.6f, stiffness = 300f), label = "chipShape")
-                    Text(
-                        p.chip, color = word, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
-                        modifier = Modifier
-                            .onGloballyPositioned { c ->
-                                val x = c.positionInParent().x.toInt()
-                                if (at[p.ordinal] != x) at = at.copyOf().also { it[p.ordinal] = x }
-                            }
-                            .clip(RoundedCornerShape(round)).background(face).glassPane(RoundedCornerShape(round))
-                            .clickable { period = p }.padding(horizontal = 16.dp, vertical = 10.dp),
-                    )
+            val measurer = rememberTextMeasurer()
+            val density = LocalDensity.current
+            val style = LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+            BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                val words = ReplayPeriod.entries.map { p ->
+                    with(density) { measurer.measure(p.chip, style, maxLines = 1, softWrap = false).size.width.toDp() }
+                }
+                val gap = 6.dp
+                val side = 6.dp
+                // The words shrink together on a narrow screen or with large phone text.
+                val room = maxWidth - gap * (words.size - 1) - side * 2 * words.size
+                val fit = (room.value / words.sumOf { it.value.toDouble() }.toFloat()).coerceAtMost(1f) * 0.97f
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    ReplayPeriod.entries.forEachIndexed { i, p ->
+                        val on = p == period
+                        val face by animateColorAsState(
+                            if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, tween(350), label = "chip",
+                        )
+                        val word by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, tween(350), label = "chipWord")
+                        val round by animateDpAsState(if (on) 20.dp else 12.dp, spring(dampingRatio = 0.6f, stiffness = 300f), label = "chipShape")
+                        Box(
+                            // Longer words get wider chips.
+                            Modifier.weight(words[i].value * fit + side.value * 2)
+                                .clip(RoundedCornerShape(round)).background(face).glassPane(RoundedCornerShape(round))
+                                .clickable { period = p }.padding(vertical = 10.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(p.chip, color = word, style = style, fontSize = 14.sp * fit, maxLines = 1, softWrap = false)
+                        }
+                    }
                 }
             }
         }

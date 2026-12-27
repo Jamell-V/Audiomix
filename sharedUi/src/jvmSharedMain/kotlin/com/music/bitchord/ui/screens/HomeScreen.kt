@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.title
 import com.music.bitchord.ui.inText
 import com.music.bitchord.ui.components.trackArtSize
@@ -1379,7 +1380,8 @@ internal fun ShelfCard(
                         .aspectRatio(1f)
                         .clip(com.music.bitchord.ui.coverShape(12.dp))
                         .thumbnailBorder(com.music.bitchord.ui.artCorner(12))
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .glassOver(com.music.bitchord.ui.coverShape(12.dp)),
                 ) {
                     if (item.thumbnailUrl.isNullOrBlank()) {
                         // Audiomix: a playlist with no cover gets a soft tile and a big mark of its own.

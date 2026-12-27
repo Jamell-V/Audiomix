@@ -4772,6 +4772,17 @@ class PlaybackService : MediaLibraryService() {
      * A refused address (an HTTP status) is not this case and recovers as before.
      */
     private fun retryDroppedConnection(error: PlaybackException, mediaId: String, position: Long): Boolean {
+        // Audiomix: offline, a song that isn't on the phone gives way to one that is.
+        val exo = player
+        if (exo != null && AudioCache.isOffline() && !com.music.bitchord.download.OfflineAhead.has(mediaId)) {
+            val next = (exo.currentMediaItemIndex + 1 until exo.mediaItemCount)
+                .firstOrNull { com.music.bitchord.download.OfflineAhead.has(exo.getMediaItemAt(it).mediaId) }
+            if (next != null) {
+                exo.seekTo(next, 0L)
+                exo.prepare()
+                return true
+            }
+        }
         val dropped = error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED ||
             error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
         if (!dropped) return false
@@ -6683,7 +6694,7 @@ class PlaybackService : MediaLibraryService() {
         if (!localPath.isNullOrBlank()) {
             return true
         }
-        if (AudioCache.isOffline() && Downloads.verifiedSavedUri(mediaId) != null) {
+        if (AudioCache.isOffline() && com.music.bitchord.download.OfflineAhead.has(mediaId)) {
             return true
         }
         return false
@@ -7246,6 +7257,11 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
+        com.music.bitchord.download.OfflineAhead.comingUp(
+            this,
+            (player.currentMediaItemIndex.coerceAtLeast(0) until player.mediaItemCount).take(10)
+                .map { player.getMediaItemAt(it).toSong() },
+        )
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.

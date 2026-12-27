@@ -193,8 +193,6 @@ fun SongActionsMenu(
     resolvingLinks: Boolean = false,
     /** Queue rows already belong to the queue, so hide its insertion actions. */
     fromQueue: Boolean = false,
-    /** Audiomix: opens a Settings page from the menu's shortcuts; null hides them. */
-    onOpenSettings: ((com.music.bitchord.ui.screens.SettingsCategory) -> Unit)? = null,
     /** Sing mode: removes the lead vocal. Null outside the player. */
     onSing: (() -> Unit)? = null,
     /** True while the lead vocal is taken out, so the row can say so. */
@@ -562,10 +560,6 @@ fun SongActionsMenu(
                 SheetTrackHeader(song, subtitleColor = palette.onBackgroundVariant)
                 PrismPanes {
                     rows()
-                    onOpenSettings?.let { open ->
-                        IosMenuSeparator()
-                        SettingsShortcuts(open)
-                    }
                 }
             }
         }
@@ -1205,29 +1199,3 @@ internal fun SheetHeading(text: String) {
 
 /** Audiomix keeps the song menu clean: cache removal, sleep timer, Automix overview and lyrics offset are not listed. */
 private const val SHOW_PLAYER_EXTRAS = false
-
-/** Audiomix: small shortcuts at the foot of the song menu into the Settings that matter while listening. */
-@Composable
-private fun SettingsShortcuts(open: (com.music.bitchord.ui.screens.SettingsCategory) -> Unit) {
-    val colors = iosMenuColors()
-    val items = listOf(
-        Triple("Lyrics", "lyrics", com.music.bitchord.ui.screens.SettingsCategory.COVERS_LYRICS),
-        Triple("Downloads", "download", com.music.bitchord.ui.screens.SettingsCategory.DOWNLOADS),
-    )
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
-    ) {
-        items.forEach { (label, glyph, cat) ->
-            androidx.compose.foundation.layout.Column(
-                Modifier.weight(1f).clip(androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
-                    .clickable { open(cat) }.padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Icon(com.music.bitchord.ui.AmxGlyphs.icon(glyph), null, tint = colors.secondaryLabel, modifier = Modifier.size(19.dp))
-                Spacer(Modifier.height(4.dp))
-                Text(label, color = colors.secondaryLabel, fontSize = 11.sp, maxLines = 1)
-            }
-        }
-    }
-}

@@ -5155,10 +5155,6 @@ private fun BitChordApp(
                     songActions = null
                     scope.launch { controller?.playSongs(tagged, 0) }
                 },
-                onOpenSettings = { cat ->
-                    songActions = null
-                    navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(cat))
-                },
                 song = song,
                 fromQueue = fromQueue,
                 signedIn = signedIn,

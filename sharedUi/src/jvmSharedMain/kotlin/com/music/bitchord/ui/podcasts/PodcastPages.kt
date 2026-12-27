@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.async
@@ -286,7 +287,7 @@ internal fun FramedCover(url: String?, label: String?, modifier: Modifier, px: I
 @Composable
 internal fun ShowRow(shows: List<PodcastShow>) {
     androidx.compose.runtime.LaunchedEffect(shows) { shows.forEach { runCatching { Podcasts.feed(it) } } }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(Modifier.appear().fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         shows.forEach { show ->
             Column(Modifier.weight(1f).clickable { PodcastNav.open(PodcastPage.Show(show)) }) {
                 FramedCover(show.art, show.title, Modifier.fillMaxWidth().aspectRatio(1f), 544)
@@ -408,7 +409,7 @@ internal fun Page(title: String, tint: Color = Color.Transparent, content: andro
                 Icon(com.music.bitchord.ui.icons.PrismGlyphs.ArrowBack, "Back", tint = ink())
             }
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
             item { Text(title, color = ink(), fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 4.dp)) }
             content()
         }
@@ -461,7 +462,7 @@ private fun ShowPage(show: PodcastShow) {
         Box(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp).size(40.dp).clip(CircleShape).background(ink().copy(alpha = 0.08f)).glassPane(CircleShape).clickable { PodcastNav.back() }, contentAlignment = Alignment.Center) {
             Icon(com.music.bitchord.ui.icons.PrismGlyphs.ArrowBack, "Back", tint = ink())
         }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 180.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 130.dp)) {
         item {
             Row(
                 Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink().copy(alpha = 0.08f)).glassPane(RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),

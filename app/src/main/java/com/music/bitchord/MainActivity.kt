@@ -7014,8 +7014,8 @@ private fun pageBottomRoom(playing: Boolean, scrolledAway: Boolean): androidx.co
         return androidx.compose.foundation.layout.WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 12.dp
     }
     // Audiomix: with the bar folding away on scroll, the end of a page needs only a little room.
-    if (autoHide == 1) return if (playing) 100.dp else 56.dp
-    return if (playing) 176.dp else 112.dp
+    if (autoHide == 1) return if (playing) 72.dp else 32.dp
+    return if (playing) 148.dp else 88.dp
 }
 
 /** A tab's first page has no buttons above it, so it starts just under the status bar. */

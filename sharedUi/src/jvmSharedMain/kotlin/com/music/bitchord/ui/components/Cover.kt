@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.ui.glassOver
+import com.music.bitchord.ui.appear
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -59,7 +60,7 @@ fun cardArt(url: String?, title: String, subtitle: String): String? {
 fun Cover(url: String?, label: String?, modifier: Modifier = Modifier, px: Int = 544) {
     var bars by remember(url) { mutableStateOf(false) }
     // Every cover takes the glass shine; its card or corner gives it the edge.
-    Box(modifier.clipToBounds().glassOver(androidx.compose.ui.graphics.RectangleShape, rim = false)) {
+    Box(modifier.appear(rise = false).clipToBounds().glassOver(androidx.compose.ui.graphics.RectangleShape, rim = false)) {
         AsyncImage(
             url.artworkAt(px), label, contentScale = ContentScale.Crop,
             onSuccess = {
@@ -68,5 +69,16 @@ fun Cover(url: String?, label: String?, modifier: Modifier = Modifier, px: Int =
             },
             modifier = Modifier.fillMaxSize().scale(if (bars) 4f / 3f else 1f),
         )
+    }
+}
+
+/** Audiomix: covers are fetched into the cache before their page is opened. */
+object CoverWarm {
+    @Volatile var load: ((String) -> Unit)? = null
+    private val seen = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+
+    fun warm(urls: List<String?>) {
+        val go = load ?: return
+        urls.forEach { url -> url.artworkAt(544)?.let { if (seen.add(it)) go(it) } }
     }
 }

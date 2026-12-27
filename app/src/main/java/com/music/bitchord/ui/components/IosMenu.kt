@@ -171,7 +171,7 @@ fun GroupedMenuCard(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .clip(RoundedCornerShape(GROUP_CORNER))
-            .background(g.card)
+            .background(g.card).glassPane(RoundedCornerShape(GROUP_CORNER))
             .drawBehind {
                 dividerYs.forEach { y ->
                     // No lines between rows.
@@ -272,7 +272,7 @@ fun RowScope.GroupedMenuQuickCircle(
                 .size(56.dp)
                 .graphicsLayer { scaleX = dip; scaleY = dip }
                 .clip(CircleShape)
-                .background(fill),
+                .background(fill).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (ring != null) {
@@ -380,7 +380,7 @@ fun Modifier.iosMenuPanel(
     } else if (backdropFrost) {
         shadowed.menuBackdropFrost(backdrop, shape, fill)
     } else {
-        shadowed.clip(shape).background(fill)
+        shadowed.clip(shape).background(fill).glassPane(shape)
     }
     // Audiomix: a soft wash of the accent down from the top and a glassy rim
     // that is bright on the top edge, so the panel reads as a lit pane of glass.
@@ -562,7 +562,7 @@ fun RowScope.IosMenuQuickAction(
     ) {
         val circle = menuHue(hue)
         Box(
-            Modifier.size(46.dp).clip(CircleShape).background(circle.copy(alpha = if (pressed) 0.36f else 0.22f)),
+            Modifier.size(46.dp).clip(CircleShape).background(circle.copy(alpha = if (pressed) 0.36f else 0.22f)).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(imageVector = icon, contentDescription = null, tint = tint ?: circle, modifier = Modifier.size(23.dp))
@@ -621,7 +621,7 @@ fun IosMenuRow(
             .fillMaxWidth()
             .padding(horizontal = if (grouped != null) 0.dp else 8.dp)
             .clip(com.music.bitchord.ui.appCorner(22))
-            .background(wash)
+            .background(wash).glassPane(com.music.bitchord.ui.appCorner(22))
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
@@ -836,7 +836,7 @@ fun <T : Any> IosMenuPopover(
                     .padding(top = 10.dp, bottom = 12.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)))
+                Box(Modifier.size(36.dp, 4.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.3f)).glassPane(CircleShape))
             }
             Column(
                 Modifier

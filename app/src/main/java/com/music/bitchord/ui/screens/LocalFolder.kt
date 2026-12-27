@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -428,7 +429,7 @@ private fun NewPlaylistRow(palette: ArtworkPalette, onClick: () -> Unit) {
             modifier = Modifier
                 .size(52.dp)
                 .clip(shape)
-                .background(palette.accent.copy(alpha = 0.16f)),
+                .background(palette.accent.copy(alpha = 0.16f)).glassPane(shape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -504,7 +505,7 @@ private fun SongGridCard(
     Column(
         modifier = Modifier
             .clip(CARD_SHAPE)
-            .background(selectionFill(selected))
+            .background(selectionFill(selected)).glassPane(CARD_SHAPE)
             .longPressMenuClickable(onClick = onClick, onLongClick = onLongPress)
             .padding(4.dp),
     ) {
@@ -685,7 +686,7 @@ private fun AlbumGridCard(
     Column(
         modifier = Modifier
             .clip(CARD_SHAPE)
-            .background(selectionFill(selected))
+            .background(selectionFill(selected)).glassPane(CARD_SHAPE)
             .longPressMenuClickable(onClick = { onClick(group.copy(thumbnailUrl = art)) }, onLongClick = onLongPress)
             .padding(4.dp),
     ) {

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -141,116 +142,33 @@ fun LibraryScreen(
             modifier = Modifier.fillMaxSize(),
             contentPadding = contentPadding,
         ) {
-            // Audiomix: Spotify's Your Library, on the default look.
-            if (com.music.bitchord.ui.Customize.appLook.value == 4 && signedIn && state is UiState.Success) {
-                spotifyLibrary(
-                    shelves = state.data.shelves,
-                    likedCount = state.data.likedSongs.size,
-                    links = links,
-                    deviceItems = deviceItems,
-                    replay = replay,
-                    topArtists = topArtists,
-                    chip = libChip,
-                    grid = libGrid,
-                    onItemClick = onShelfItemClick,
-                    onItemLongPress = onShelfItemLongPress,
-                    onNewPlaylist = onNewPlaylist,
-                )
-                return@LazyColumn
-            }
-            if (showTitle) {
-                item {
-                    Text(
-                        text = stringResource(Res.string.library),
-                        style = MaterialTheme.typography.displayLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
-                    )
-                }
-            }
-            item(key = "replay") { replay() }
-            if (links.isNotEmpty()) {
-                item(key = "links") { LibraryLinkList(links = links, onClick = onShelfItemClick) }
-            }
-            if (deviceItems.isNotEmpty()) {
-                item(key = "shelf:$onDevice") {
-                    val onDeviceShelf = HomeShelf(title = onDevice, items = deviceItems)
-                    LibraryGridShelf(
-                        shelf = onDeviceShelf,
-                        onItemClick = onShelfItemClick,
-                        onItemLongPress = onShelfItemLongPress,
-                        onShowAll = { onShowAll(onDeviceShelf) },
-                    )
-                }
-            }
+            // One Library only, from the first moment: while the account is still loading, or if it
+            // cannot be read, the same page shows what is already on the phone.
+            val page = (state as? UiState.Success)?.data?.takeIf { signedIn }
+            spotifyLibrary(
+                shelves = page?.shelves.orEmpty(),
+                likedCount = page?.likedSongs?.size ?: 0,
+                links = links,
+                deviceItems = deviceItems,
+                replay = replay,
+                topArtists = topArtists,
+                chip = libChip,
+                grid = libGrid,
+                onItemClick = onShelfItemClick,
+                onItemLongPress = onShelfItemLongPress,
+                onNewPlaylist = onNewPlaylist,
+            )
             if (!signedIn) {
-                item(key = "shelf:$PLAYLISTS") {
-                    val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
-                    PlaylistShelf(
-                        shelf = emptyPlaylists,
-                        onItemClick = onShelfItemClick,
-                        onItemLongPress = onShelfItemLongPress,
-                        onNewPlaylist = onNewPlaylist,
-                        onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                        onShowAll = { onShowAll(emptyPlaylists) },
-                    )
-                }
-                item {
+                item(key = "sign-in") {
                     MessageState(
                         message = stringResource(Res.string.library_sign_in_description),
                         actionLabel = stringResource(Res.string.sign_in),
                         onAction = onSignIn,
                     )
                 }
-                return@LazyColumn
-            }
-            when (state) {
-                is UiState.Loading -> librarySkeleton()
-                is UiState.Error -> item {
+            } else if (state is UiState.Error) {
+                item(key = "error") {
                     MessageState(state.message, actionLabel = stringResource(Res.string.retry), onAction = onRetry)
-                }
-                is UiState.Success -> {
-                    // A fresh account has no Playlists shelf at all, and that
-                    // is exactly the account most in need of the button that
-                    // makes one — so the row is drawn either way, empty but
-                    // for the tile that creates the first playlist.
-                    val shelves = state.data.shelves
-                    if (shelves.none { it.title == PLAYLISTS }) {
-                        item(key = "shelf:$PLAYLISTS") {
-                            val emptyPlaylists = HomeShelf(PLAYLISTS, emptyList())
-                            PlaylistShelf(
-                                shelf = emptyPlaylists,
-                                onItemClick = onShelfItemClick,
-                                onItemLongPress = onShelfItemLongPress,
-                                onNewPlaylist = onNewPlaylist,
-                                onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                onShowAll = { onShowAll(emptyPlaylists) },
-                            )
-                        }
-                    }
-                    shelves.forEach { shelf ->
-                        item(key = "shelf:${shelf.title}") {
-                            if (shelf.title == PLAYLISTS) {
-                                val pinnedFirst = shelf.pinnedFirst(pinnedPlaylists)
-                                PlaylistShelf(
-                                    shelf = pinnedFirst,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onNewPlaylist = onNewPlaylist,
-                                    onImportSpotifyPlaylist = onImportSpotifyPlaylist,
-                                    onShowAll = { onShowAll(pinnedFirst) },
-                                    pinnedPlaylists = pinnedPlaylists,
-                                )
-                            } else {
-                                LibraryGridShelf(
-                                    shelf = shelf,
-                                    onItemClick = onShelfItemClick,
-                                    onItemLongPress = onShelfItemLongPress,
-                                    onShowAll = { onShowAll(shelf) },
-                                )
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -549,7 +467,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
     @Composable
     fun glyph(link: LibraryLink, box: androidx.compose.ui.unit.Dp) {
         Box(
-            Modifier.size(box).clip(shape).background(p.accent.copy(alpha = if (p.dark) 0.28f else 0.16f)),
+            Modifier.size(box).clip(shape).background(p.accent.copy(alpha = if (p.dark) 0.28f else 0.16f)).glassPane(shape),
             contentAlignment = Alignment.Center,
         ) {
             if (link.logo != null) {
@@ -573,7 +491,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { link ->
                         Column(
-                            Modifier.weight(1f).clip(com.music.bitchord.ui.appCorner(20)).background(p.card)
+                            Modifier.weight(1f).clip(com.music.bitchord.ui.appCorner(20)).background(p.card).glassPane(com.music.bitchord.ui.appCorner(20))
                                 .clickable { onClick(link.item) }.padding(14.dp),
                         ) {
                             glyph(link, 40.dp)
@@ -587,7 +505,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
         }
         else -> Column(
             Modifier.padding(top = 4.dp, bottom = 22.dp).then(
-                if (arrangement == 1) Modifier.padding(horizontal = PAGE_GUTTER).clip(com.music.bitchord.ui.appCorner(22)).background(p.card).padding(vertical = 6.dp)
+                if (arrangement == 1) Modifier.padding(horizontal = PAGE_GUTTER).clip(com.music.bitchord.ui.appCorner(22)).background(p.card).glassPane(com.music.bitchord.ui.appCorner(22)).padding(vertical = 6.dp)
                 else Modifier,
             ),
         ) {

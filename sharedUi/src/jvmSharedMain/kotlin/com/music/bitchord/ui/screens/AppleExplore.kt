@@ -255,7 +255,7 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
                 .rotate(8f)
                 .shadow(10.dp, com.music.bitchord.ui.appCorner(8))
                 .clip(com.music.bitchord.ui.appCorner(8))
-                .background(Color.White.copy(alpha = 0.18f)),
+                .background(Color.White.copy(alpha = 0.18f)).glassPane(com.music.bitchord.ui.appCorner(8)),
         ) {
             if (cover != null) {
                 AsyncImage(cover, t.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())

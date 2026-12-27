@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -129,7 +130,7 @@ fun HistoryScreen(
                                 contentDescription = null,
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(com.music.bitchord.ui.artCorner(10))
-                                    .background(MaterialTheme.colorScheme.surfaceVariant),
+                                    .background(MaterialTheme.colorScheme.surfaceVariant).glassPane(com.music.bitchord.ui.artCorner(10)),
                             )
                             Text(
                                 song.title, maxLines = 2, overflow = TextOverflow.Ellipsis,

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.async
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.border
@@ -238,7 +239,7 @@ internal fun Head(title: String, modifier: Modifier = Modifier) {
 /** A show's or book's art held within its card, so the rounded corners never cut it. */
 @Composable
 internal fun FramedCover(url: String?, label: String?, modifier: Modifier, px: Int = 544, inset: androidx.compose.ui.unit.Dp = 6.dp) {
-    Box(modifier.clip(artCorner(8)).background(ink().copy(alpha = 0.07f)).padding(inset)) {
+    Box(modifier.clip(artCorner(8)).background(ink().copy(alpha = 0.07f)).glassPane(artCorner(8)).padding(inset)) {
         // The whole picture, square-cornered and clear of the frame's curve: nothing of it is cut.
         coil3.compose.AsyncImage(
             url.artworkAt(px), label, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
@@ -269,7 +270,7 @@ private fun CategoryTile(category: PodcastCategory, modifier: Modifier) {
         // A different show on each tile, where charts overlap.
         value = showsOf(category).let { it.getOrNull(category.title.length % 3) ?: it.firstOrNull() }?.art
     }
-    Box(modifier.height(96.dp).clip(appCorner(8)).background(Color(category.color)).clickable { PodcastNav.open(PodcastPage.Category(category)) }) {
+    Box(modifier.height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8)).clickable { PodcastNav.open(PodcastPage.Category(category)) }) {
         if (cover != null) Cover(cover, null, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp).size(60.dp).rotate(18f).clip(artCorner(4)), 226)
         Text(category.title, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(10.dp).fillMaxWidth(0.86f))
     }
@@ -324,7 +325,7 @@ private fun EpisodeItem(show: String, art: String?, song: Song, about: String, l
                 Icon(if (saved) com.music.bitchord.ui.icons.PrismGlyphs.Check else com.music.bitchord.ui.components.ThickIcons.Add, "Add episode", tint = if (saved) Green else ink(), modifier = Modifier.size(22.dp))
             }
             Spacer(Modifier.width(12.dp))
-            Box(Modifier.size(40.dp).clip(CircleShape).background(ink()).clickable { if (current) PodcastNav.toggle?.invoke() else onPlay() }, contentAlignment = Alignment.Center) {
+            Box(Modifier.size(40.dp).clip(CircleShape).background(ink()).glassPane(CircleShape).clickable { if (current) PodcastNav.toggle?.invoke() else onPlay() }, contentAlignment = Alignment.Center) {
                 if (busy) Busy(20.dp, MaterialTheme.colorScheme.background)
                 else Icon(if (sounding) com.music.bitchord.ui.icons.PrismGlyphs.Pause else com.music.bitchord.ui.icons.PrismGlyphs.Play, if (sounding) "Pause" else "Play", tint = MaterialTheme.colorScheme.background)
             }
@@ -422,13 +423,13 @@ private fun ShowPage(show: PodcastShow) {
     // Rating and categories, where the directory publishes them.
     val facts by produceState<com.music.bitchord.data.ShowFacts?>(null, show.id) { if (!book) value = Podcasts.facts(show) }
     Column(Modifier.fillMaxSize().windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets())) {
-        Box(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp).size(40.dp).clip(CircleShape).background(ink().copy(alpha = 0.08f)).clickable { PodcastNav.back() }, contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(start = 12.dp, top = 8.dp, bottom = 8.dp).size(40.dp).clip(CircleShape).background(ink().copy(alpha = 0.08f)).glassPane(CircleShape).clickable { PodcastNav.back() }, contentAlignment = Alignment.Center) {
             Icon(com.music.bitchord.ui.icons.PrismGlyphs.ArrowBack, "Back", tint = ink())
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 180.dp)) {
         item {
             Row(
-                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink().copy(alpha = 0.08f)).padding(horizontal = 14.dp, vertical = 12.dp),
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(ink().copy(alpha = 0.08f)).glassPane(RoundedCornerShape(14.dp)).padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(com.music.bitchord.ui.icons.PrismGlyphs.Search, null, tint = ink(), modifier = Modifier.size(22.dp))

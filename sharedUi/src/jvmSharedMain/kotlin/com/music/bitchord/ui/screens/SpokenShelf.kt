@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -70,7 +71,7 @@ internal fun SpokenShelf(heading: String, query: String, count: Int, onPlay: (Li
                 Modifier.fillMaxWidth()
                     .shadow(6.dp, shape)
                     .clip(shape)
-                    .background(Color(SpokenColours[index % SpokenColours.size]))
+                    .background(Color(SpokenColours[index % SpokenColours.size])).glassPane(shape)
                     .clickable { onPlay(songs, index) }
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,

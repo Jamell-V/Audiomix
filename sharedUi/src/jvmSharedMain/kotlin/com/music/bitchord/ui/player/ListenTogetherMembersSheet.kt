@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -85,7 +86,7 @@ private fun MemberDrawerRow(member: PartyMember, isYou: Boolean) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (isYou) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = if (isYou) 0.10f else 0.05f)).glassPane(ROW_SHAPE)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -93,7 +94,7 @@ private fun MemberDrawerRow(member: PartyMember, isYou: Boolean) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f)),
+                .background(Color.White.copy(alpha = 0.08f)).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             if (member.avatarUrl != null) {
@@ -151,7 +152,7 @@ private fun ManageRow(code: String?, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = 0.05f))
+            .background(Color.White.copy(alpha = 0.05f)).glassPane(ROW_SHAPE)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -166,7 +167,7 @@ private fun ManageRow(code: String?, onClick: () -> Unit) {
             modifier = Modifier
                 .size(40.dp)
                 .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f)),
+                .background(Color.White.copy(alpha = 0.08f)).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

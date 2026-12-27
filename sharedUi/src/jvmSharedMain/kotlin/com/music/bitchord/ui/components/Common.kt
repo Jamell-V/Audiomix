@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.ui.LocalPullToRefreshEnabled
 import com.music.bitchord.ui.AppUiHost
@@ -771,7 +772,7 @@ fun SearchPlayingBars(modifier: Modifier = Modifier) {
         modifier = modifier
             .size(24.dp)
             .clip(com.music.bitchord.ui.appCorner(6))
-            .background(Color.Black.copy(alpha = 0.52f)),
+            .background(Color.Black.copy(alpha = 0.52f)).glassPane(com.music.bitchord.ui.appCorner(6)),
         contentAlignment = Alignment.Center,
     ) {
         Canvas(Modifier.size(width = 13.dp, height = 14.dp)) {
@@ -916,7 +917,7 @@ fun SignInBanner(
             Row(
                 Modifier
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(Color.White).glassPane(CircleShape)
                     .padding(start = 16.dp, end = 20.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

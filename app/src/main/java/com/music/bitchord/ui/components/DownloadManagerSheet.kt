@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandHorizontally
@@ -327,7 +328,7 @@ private fun DownloadManagerRow(
                     modifier = Modifier
                         .size(ART_SIZE)
                         .clip(com.music.bitchord.ui.appCorner(8))
-                        .background(Color.Black.copy(alpha = 0.45f)),
+                        .background(Color.Black.copy(alpha = 0.45f)).glassPane(com.music.bitchord.ui.appCorner(8)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(

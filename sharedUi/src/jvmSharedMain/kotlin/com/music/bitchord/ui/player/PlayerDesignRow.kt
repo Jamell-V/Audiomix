@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.components.onHold
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -106,7 +107,7 @@ internal fun DesignActionRow(
         }
         // Two-button row: one wide pill split in two, lyrics and up next.
         5 -> Row(
-            Modifier.fillMaxWidth(0.9f).height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)),
+            Modifier.fillMaxWidth(0.9f).height(48.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f)).glassPane(CircleShape),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Half(BitChordIcons.ChatQuote, "Lyrics", ink, onToggleLyrics, Modifier.weight(1f))
@@ -143,7 +144,7 @@ private fun Modifier.tap(haptic: Haptic, onClick: () -> Unit): Modifier {
 @Composable
 private fun Chip(icon: ImageVector, label: String, ink: Color, fill: Color, onClick: () -> Unit, haptic: Haptic = Haptic.Tap) {
     Row(
-        Modifier.clip(CircleShape).background(fill).tap(haptic, onClick).padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.clip(CircleShape).background(fill).glassPane(CircleShape).tap(haptic, onClick).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         BusyIcon(icon, null, ink, 18.dp)
@@ -170,7 +171,7 @@ private fun Bare(icon: ImageVector, label: String, ink: Color, onClick: () -> Un
 @Composable
 private fun Circle(icon: ImageVector, label: String, ink: Color, onClick: () -> Unit, haptic: Haptic = Haptic.Tap) {
     Box(
-        Modifier.size(52.dp).clip(CircleShape).background(PlayerInk.color.copy(alpha = 0.09f))
+        Modifier.size(52.dp).clip(CircleShape).background(PlayerInk.color.copy(alpha = 0.09f)).glassPane(CircleShape)
             .border(1.dp, PlayerInk.color.copy(alpha = 0.10f), CircleShape).tap(haptic, onClick),
         contentAlignment = Alignment.Center,
     ) {

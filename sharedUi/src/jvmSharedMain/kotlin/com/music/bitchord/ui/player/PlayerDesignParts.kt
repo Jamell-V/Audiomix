@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -112,7 +113,7 @@ internal fun PlayerDesignTransport(
     @Composable
     fun middle(bg: Color, fg: Color, shape: Shape, size: Dp, extra: Modifier = Modifier, glyph: Dp = size * 0.42f) {
         Box(
-            Modifier.then(extra).size(size).clip(shape).background(bg).clickable(onClick = onPlayPause),
+            Modifier.then(extra).size(size).clip(shape).background(bg).glassPane(shape).clickable(onClick = onPlayPause),
             contentAlignment = Alignment.Center,
         ) {
             if (isLoading) CircularProgressIndicator(color = fg, strokeWidth = 3.dp, modifier = Modifier.size(size * 0.36f))
@@ -153,7 +154,7 @@ internal fun PlayerDesignTransport(
                 skip(nx, nextEnabled, 32.dp, onNext)
             }
             5 -> Row(
-                Modifier.clip(RoundedCornerShape(40.dp)).background(if (darkInk) Color.White.copy(alpha = 0.6f) else ink.copy(alpha = 0.1f))
+                Modifier.clip(RoundedCornerShape(40.dp)).background(if (darkInk) Color.White.copy(alpha = 0.6f) else ink.copy(alpha = 0.1f)).glassPane(RoundedCornerShape(40.dp))
                     .border(1.dp, ink.copy(alpha = 0.1f), RoundedCornerShape(40.dp)).padding(8.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -179,15 +180,15 @@ internal fun PlayerDesignTransport(
                 skip(nx, nextEnabled, 22.dp, onNext)
             }
             9 -> {
-                skip(pv, previousEnabled, 26.dp, onPrevious, Modifier.size(62.dp).clip(com.music.bitchord.ui.appCorner(18)).background(ink.copy(alpha = 0.08f)))
+                skip(pv, previousEnabled, 26.dp, onPrevious, Modifier.size(62.dp).clip(com.music.bitchord.ui.appCorner(18)).background(ink.copy(alpha = 0.08f)).glassPane(com.music.bitchord.ui.appCorner(18)))
                 middle(ac, onColour(ac, ink), com.music.bitchord.ui.appCorner(20), 78.dp)
-                skip(nx, nextEnabled, 26.dp, onNext, Modifier.size(62.dp).clip(com.music.bitchord.ui.appCorner(18)).background(ink.copy(alpha = 0.08f)))
+                skip(nx, nextEnabled, 26.dp, onNext, Modifier.size(62.dp).clip(com.music.bitchord.ui.appCorner(18)).background(ink.copy(alpha = 0.08f)).glassPane(com.music.bitchord.ui.appCorner(18)))
             }
             else -> {
                 skip(pv, previousEnabled, 30.dp, onPrevious)
                 val fg = if (darkInk) p.page else Color(0xFF1E1A17)
                 Row(
-                    Modifier.clip(com.music.bitchord.ui.appCorner(32)).background(ink).clickable(onClick = onPlayPause).padding(horizontal = 26.dp, vertical = 16.dp),
+                    Modifier.clip(com.music.bitchord.ui.appCorner(32)).background(ink).glassPane(com.music.bitchord.ui.appCorner(32)).clickable(onClick = onPlayPause).padding(horizontal = 26.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Icon(playerGlyph(if (isPlaying) "pause" else "play"), null, tint = fg, modifier = Modifier.size(20.dp))

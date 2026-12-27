@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.foundation.combinedClickable
 import com.music.bitchord.ui.title
@@ -124,14 +125,14 @@ private fun art(p: DesignPalette, i: Int) = Brush.linearGradient(listOf(p.covers
 /** A cover: the real artwork where there is one, the palette's soft gradient where there is not. */
 @Composable
 private fun Cover(url: String?, p: DesignPalette, i: Int, size: Dp, shape: Shape, modifier: Modifier = Modifier) {
-    Box(modifier.size(size).clip(shape).background(art(p, i))) {
+    Box(modifier.size(size).clip(shape).background(art(p, i)).glassPane(shape)) {
         if (url != null) AsyncImage(url, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
     }
 }
 
 private fun Modifier.card(p: DesignPalette, r: Dp = 26.dp): Modifier {
     val shadowCol = if (p.dark) Color.Black.copy(alpha = 0.35f) else Color(0xFF5A3C23).copy(alpha = 0.10f)
-    return this.shadow(14.dp, RoundedCornerShape(r), ambientColor = shadowCol, spotColor = shadowCol).clip(RoundedCornerShape(r)).background(p.card)
+    return this.shadow(14.dp, RoundedCornerShape(r), ambientColor = shadowCol, spotColor = shadowCol).clip(RoundedCornerShape(r)).background(p.card).glassPane(RoundedCornerShape(r))
 }
 
 @Composable
@@ -236,7 +237,7 @@ private fun Title(d: ActiveDesign, text: String, serif: Boolean = false, caps: B
 
 @Composable
 private fun PlayButton(bg: Color, fg: Color, size: Dp, playing: Boolean, onClick: () -> Unit) {
-    Box(Modifier.size(size).clip(CircleShape).background(bg).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(bg).glassPane(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(size * 0.36f)) {
             if (playing) {
                 val w = this.size.width * 0.3f
@@ -268,8 +269,8 @@ private fun Progress(d: ActiveDesign, data: DesignHomeData, track: Color, fill: 
     LaunchedEffect(data.isPlaying) { while (data.isPlaying) { kotlinx.coroutines.delay(1000); tick++ } }
     val tk = tick
     val f = (data.player?.progress?.invoke() ?: 0f).coerceIn(0f, 1f)
-    Box(Modifier.fillMaxWidth().height(height).clip(CircleShape).background(track)) {
-        Box(Modifier.fillMaxWidth(f).height(height).clip(CircleShape).background(fill))
+    Box(Modifier.fillMaxWidth().height(height).clip(CircleShape).background(track).glassPane(CircleShape)) {
+        Box(Modifier.fillMaxWidth(f).height(height).clip(CircleShape).background(fill).glassPane(CircleShape))
     }
 }
 
@@ -356,7 +357,7 @@ private fun Vinyl(url: String?, p: DesignPalette, size: Dp, spinning: Boolean) {
             while (r > this.size.minDimension * 0.2f) { drawCircle(Color(0xFF2C2825), r, style = Stroke(0.8f)); r -= 3.2f }
         }
         Cover(url, p, 3, size * 0.38f, CircleShape)
-        Box(Modifier.size(size * 0.05f).clip(CircleShape).background(Color(0xFF1D1A18)))
+        Box(Modifier.size(size * 0.05f).clip(CircleShape).background(Color(0xFF1D1A18)).glassPane(CircleShape))
     }
 }
 
@@ -386,7 +387,7 @@ private fun MiniContinue(d: ActiveDesign, data: DesignHomeData) {
     val p = d.palette
     val s = data.current ?: data.picks.firstOrNull() ?: return
     Row(
-        Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(22)).background(p.accent.copy(alpha = 0.09f))
+        Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(22)).background(p.accent.copy(alpha = 0.09f)).glassPane(com.music.bitchord.ui.appCorner(22))
             .border(1.dp, p.accent.copy(alpha = 0.16f), com.music.bitchord.ui.appCorner(22)).clickable { data.onOpenPlayer?.invoke() }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -452,7 +453,7 @@ private fun YearCard(d: ActiveDesign, data: DesignHomeData, variant: Int) {
 private fun Bars(values: List<Long>, color: Color, h: Dp) {
     val max = (values.maxOrNull() ?: 1L).coerceAtLeast(1L)
     Row(Modifier.fillMaxWidth().height(h), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.Bottom) {
-        values.forEach { v -> Box(Modifier.weight(1f).fillMaxHeight((v.toFloat() / max).coerceIn(0.08f, 1f)).clip(com.music.bitchord.ui.appCorner(4)).background(color)) }
+        values.forEach { v -> Box(Modifier.weight(1f).fillMaxHeight((v.toFloat() / max).coerceIn(0.08f, 1f)).clip(com.music.bitchord.ui.appCorner(4)).background(color).glassPane(com.music.bitchord.ui.appCorner(4))) }
     }
 }
 
@@ -521,7 +522,7 @@ private fun Fact(d: ActiveDesign, data: DesignHomeData) {
     var at by remember { androidx.compose.runtime.mutableIntStateOf(FactCursor.take()) }
     LaunchedEffect(facts.size) { while (true) { kotlinx.coroutines.delay(9000); at = FactCursor.take() } }
     Column(Modifier.padding(horizontal = 18.dp, vertical = 6.dp).fillMaxWidth().card(p, 24.dp).clickable { at = FactCursor.take() }.padding(horizontal = 18.dp, vertical = 16.dp)) {
-        Box(Modifier.clip(CircleShape).background(p.accent.copy(alpha = 0.13f)).padding(horizontal = 15.dp, vertical = 7.dp)) { T("Did you know", p.accent, 13.sp, FontWeight.Bold) }
+        Box(Modifier.clip(CircleShape).background(p.accent.copy(alpha = 0.13f)).glassPane(CircleShape).padding(horizontal = 15.dp, vertical = 7.dp)) { T("Did you know", p.accent, 13.sp, FontWeight.Bold) }
         T(facts[((at % facts.size) + facts.size) % facts.size], p.fg, 15.sp, FontWeight.Medium, lines = 6, modifier = Modifier.padding(top = 10.dp))
     }
 }
@@ -554,7 +555,7 @@ private fun Artists(d: ActiveDesign, data: DesignHomeData, size: Dp = 74.dp, rin
             val w = com.music.bitchord.ui.components.fittedWidth(if (arch) 110.dp else size)
             val open = Modifier.clickable { a.browseId?.let { id -> data.onOpenArtist?.invoke(id, a.name) } }
             if (arch) {
-                Box(Modifier.width(w).height(w * 1.36f).clip(RoundedCornerShape(topStart = w / 2, topEnd = w / 2, bottomStart = 18.dp, bottomEnd = 18.dp)).background(art(p, i + 1)).then(open)) {
+                Box(Modifier.width(w).height(w * 1.36f).clip(RoundedCornerShape(topStart = w / 2, topEnd = w / 2, bottomStart = 18.dp, bottomEnd = 18.dp)).background(art(p, i + 1)).glassPane(RoundedCornerShape(topStart = w / 2, topEnd = w / 2, bottomStart = 18.dp, bottomEnd = 18.dp)).then(open)) {
                     if (a.cover != null) AsyncImage(a.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.45f))))
                     T(a.name, Color.White, 12.5.sp, FontWeight.Bold, modifier = Modifier.align(Alignment.BottomStart).padding(10.dp))
@@ -622,7 +623,7 @@ private fun Moods(d: ActiveDesign, data: DesignHomeData, tiles: Boolean = false)
             g.take(4).chunked(2).forEachIndexed { r, pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEachIndexed { c, name ->
-                        Box(Modifier.weight(1f).height(86.dp).clip(com.music.bitchord.ui.appCorner(22)).background(art(p, r * 2 + c)).clickable { moodTap(data, name) }.padding(14.dp), contentAlignment = Alignment.BottomStart) {
+                        Box(Modifier.weight(1f).height(86.dp).clip(com.music.bitchord.ui.appCorner(22)).background(art(p, r * 2 + c)).glassPane(com.music.bitchord.ui.appCorner(22)).clickable { moodTap(data, name) }.padding(14.dp), contentAlignment = Alignment.BottomStart) {
                             T(name, Color.White, 15.sp, FontWeight.Bold)
                         }
                     }
@@ -849,7 +850,7 @@ private fun Bento(d: ActiveDesign, data: DesignHomeData) {
     val s = data.current ?: data.picks.firstOrNull()
     Column(Modifier.padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.height(186.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Column(Modifier.weight(1f).fillMaxHeight().clip(com.music.bitchord.ui.appCorner(26)).background(art(p, 0)).clickable { data.onOpenYear?.invoke() }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
+            Column(Modifier.weight(1f).fillMaxHeight().clip(com.music.bitchord.ui.appCorner(26)).background(art(p, 0)).glassPane(com.music.bitchord.ui.appCorner(26)).clickable { data.onOpenYear?.invoke() }.padding(16.dp), verticalArrangement = Arrangement.SpaceBetween) {
                 T("THIS YEAR", Color.White.copy(alpha = 0.85f), 11.sp, FontWeight.SemiBold, spacing = 1.2.sp)
                 Column { T(minutesText(y?.minutes ?: 0), Color.White, 30.sp, FontWeight.Bold); T("minutes", Color.White.copy(alpha = 0.85f), 12.sp) }
             }
@@ -986,7 +987,7 @@ fun DesignTransport(
             else -> Triple(Color.Transparent, Color.White, CircleShape)
         }
         Box(
-            Modifier.size(76.dp).clip(shape).background(bg)
+            Modifier.size(76.dp).clip(shape).background(bg).glassPane(shape)
                 .then(if (style == 1) Modifier.border(1.dp, Color.White.copy(alpha = 0.35f), shape) else Modifier)
                 .clickable(onClick = onPlayPause),
             contentAlignment = Alignment.Center,

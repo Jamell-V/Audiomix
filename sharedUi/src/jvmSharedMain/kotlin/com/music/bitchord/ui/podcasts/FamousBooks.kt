@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import kotlinx.coroutines.sync.withPermit
@@ -101,13 +102,13 @@ internal fun BookCard(book: Book, modifier: Modifier = Modifier) {
         },
     ) {
         Box(
-            Modifier.coverShape().clip(appCorner(8)).background(Color(0xFF1E3264)),
+            Modifier.coverShape().clip(appCorner(8)).background(Color(0xFF1E3264)).glassPane(appCorner(8)),
             contentAlignment = Alignment.Center,
         ) {
             // The title stands in until, or unless, the cover is found.
             if (art == null) Text(book.title, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(10.dp))
             else FramedCover(art, book.title, Modifier.coverShape())
-            if (state == "Opening\u2026") Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xB3000000)), contentAlignment = Alignment.Center) {
+            if (state == "Opening\u2026") Box(Modifier.size(44.dp).clip(androidx.compose.foundation.shape.CircleShape).background(Color(0xB3000000)).glassPane(androidx.compose.foundation.shape.CircleShape), contentAlignment = Alignment.Center) {
                 Busy(24.dp, Color.White)
             }
         }

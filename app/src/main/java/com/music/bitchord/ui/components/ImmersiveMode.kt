@@ -3,6 +3,7 @@ package com.music.bitchord.ui.components
 // Audiomix: immersive mode, after Prism Music's (GPL-3.0, https://github.com/yigder/Prism): the
 // cover fills the screen and the words play over it a line at a time, as in a lyric video.
 
+import com.music.bitchord.ui.glassPane
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedContent
@@ -195,7 +196,7 @@ fun ImmersivePlayer(
                 Row(Modifier.glass(CircleShape).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Glyph(PrismGlyphs.Previous, "Previous") { poke++; onPrevious() }
                     Box(
-                        Modifier.size(56.dp).clip(CircleShape).background(Color.White).clickable { poke++; onPlayPause() },
+                        Modifier.size(56.dp).clip(CircleShape).background(Color.White).glassPane(CircleShape).clickable { poke++; onPlayPause() },
                         contentAlignment = Alignment.Center,
                     ) { Icon(if (isPlaying) PrismGlyphs.Pause else PrismGlyphs.Play, if (isPlaying) "Pause" else "Play", Modifier.size(26.dp), tint = Color.Black) }
                     Glyph(PrismGlyphs.Next, "Next") { poke++; onNext() }

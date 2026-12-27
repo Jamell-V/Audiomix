@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.title
 import com.music.bitchord.ui.inText
 import androidx.compose.animation.core.LinearEasing
@@ -142,7 +143,7 @@ internal fun StatShell(
                 .weight(1f)
                 .fillMaxWidth()
                 .clip(panel)
-                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = a), accent.copy(alpha = a * 0.35f))))
+                .background(Brush.linearGradient(listOf(Color.White.copy(alpha = a), accent.copy(alpha = a * 0.35f)))).glassPane(panel)
                 .glassSheen(glass == 1, opacity)
                 .border(if (liquid == 1) 1.5.dp else 1.dp, if (liquid == 1) Brush.linearGradient(listOf(Color.White.copy(alpha = 0.95f), Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0.6f))) else Brush.linearGradient(listOf(Color.Black.copy(alpha = 0.09f), Color.Black.copy(alpha = 0.09f))), panel)
                 .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
@@ -198,7 +199,7 @@ private fun SongsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                             .height(rowH)
                             .fillMaxWidth()
                             .clip(com.music.bitchord.ui.appCorner(20))
-                            .background(Color.White.copy(alpha = 0.26f))
+                            .background(Color.White.copy(alpha = 0.26f)).glassPane(com.music.bitchord.ui.appCorner(20))
                             .then(
                                 if (playIt != null && s.song != null) Modifier.clickable { playIt(songs, songs.indexOf(s.song).coerceAtLeast(0)) } else Modifier,
                             )
@@ -231,7 +232,7 @@ private fun SongsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                         Spacer(Modifier.width(10.dp))
                         Box(
                             Modifier.clip(CircleShape)
-                                .background(if (i == 0) accent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f))
+                                .background(if (i == 0) accent.copy(alpha = 0.22f) else Color.Black.copy(alpha = 0.10f)).glassPane(CircleShape)
                                 .padding(horizontal = 12.dp, vertical = 6.dp),
                         ) {
                             Text("${s.plays}\u00D7", color = if (i == 0) accent else InkSoft, fontWeight = FontWeight.Black, fontSize = (subSp * 1.15f).sp, maxLines = 1)
@@ -254,7 +255,7 @@ private fun ArtistsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                         .weight(1f)
                         .fillMaxHeight()
                         .clip(com.music.bitchord.ui.appCorner(22))
-                        .background(Color.White.copy(alpha = 0.22f))
+                        .background(Color.White.copy(alpha = 0.22f)).glassPane(com.music.bitchord.ui.appCorner(22))
                         .then(
                             com.music.bitchord.ui.StatActions.openArtist.let { open ->
                                 if (open != null && a.browseId != null) Modifier.clickable { open(a.browseId, a.name) } else Modifier
@@ -272,7 +273,7 @@ private fun ArtistsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                             )
                             Box(
                                 Modifier.align(Alignment.BottomEnd).clip(CircleShape)
-                                    .background(Color.White)
+                                    .background(Color.White).glassPane(CircleShape)
                                     .padding(horizontal = 6.dp, vertical = 3.dp),
                             ) {
                                 Text("#${i + 1}", color = Ink, fontWeight = FontWeight.Black, fontSize = (11f * k).sp)
@@ -305,7 +306,7 @@ private fun WeekCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                 }
                 Spacer(Modifier.width(8.dp))
                 Column(
-                    Modifier.clip(com.music.bitchord.ui.appCorner(16)).background(accent.copy(alpha = 0.18f)).padding(horizontal = 12.dp, vertical = 6.dp),
+                    Modifier.clip(com.music.bitchord.ui.appCorner(16)).background(accent.copy(alpha = 0.18f)).glassPane(com.music.bitchord.ui.appCorner(16)).padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.End,
                 ) {
                     Text(mins(peak), color = accent, fontWeight = FontWeight.Black, fontSize = (20f * k).sp)
@@ -386,7 +387,7 @@ private fun GenresCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                 g.forEachIndexed { i, e ->
                     Row(
                         Modifier.clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.08f))
+                            .background(Color.Black.copy(alpha = 0.08f)).glassPane(CircleShape)
                             .then(
                                 data.artistList.firstOrNull { it.name == e.first }?.let { ar ->
                                     com.music.bitchord.ui.StatActions.openArtist?.let { open ->
@@ -440,7 +441,7 @@ private fun HoursCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
             Spacer(Modifier.height(6.dp))
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    Modifier.clip(CircleShape).background(accent.copy(alpha = 0.18f)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    Modifier.clip(CircleShape).background(accent.copy(alpha = 0.18f)).glassPane(CircleShape).padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
                     Text("☀  $vibe", color = accent, fontWeight = FontWeight.Black, fontSize = (16f * k).sp, maxLines = 1)
                 }
@@ -516,7 +517,7 @@ private fun YearMainCard(data: YearInMusic, onClick: () -> Unit, k: Float) {
                     if (value == null) continue
                     Row(
                         Modifier.weight(1f).fillMaxHeight().clip(com.music.bitchord.ui.appCorner(18))
-                            .background(Color.White.copy(alpha = 0.28f))
+                            .background(Color.White.copy(alpha = 0.28f)).glassPane(com.music.bitchord.ui.appCorner(18))
                             .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {

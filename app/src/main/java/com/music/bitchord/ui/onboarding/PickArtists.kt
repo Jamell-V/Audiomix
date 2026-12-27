@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.onboarding
 
+import com.music.bitchord.ui.glassPane
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -194,7 +195,7 @@ private fun Picking(chosen: MutableList<String>, onDone: () -> Unit) {
             modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 14.dp),
         )
         Row(
-            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(Soft).padding(horizontal = 16.dp, vertical = 13.dp),
+            Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(CircleShape).background(Soft).glassPane(CircleShape).padding(horizontal = 16.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(com.music.bitchord.ui.icons.PrismGlyphs.Search, null, tint = Ink.copy(alpha = 0.55f), modifier = Modifier.size(20.dp))
@@ -212,7 +213,7 @@ private fun Picking(chosen: MutableList<String>, onDone: () -> Unit) {
                 val fill by animateColorAsState(if (on) Blue else Soft, label = "kind")
                 Text(
                     name ?: "All", color = if (on) Color.White else Ink, fontSize = 14.sp, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).background(fill).clickable { kind = name; typed = "" }.padding(horizontal = 18.dp, vertical = 10.dp),
+                    modifier = Modifier.clip(CircleShape).background(fill).glassPane(CircleShape).clickable { kind = name; typed = "" }.padding(horizontal = 18.dp, vertical = 10.dp),
                 )
             }
         }
@@ -252,7 +253,7 @@ private fun Picking(chosen: MutableList<String>, onDone: () -> Unit) {
                     Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.White.copy(alpha = 0f), Color.White))).padding(16.dp),
                 ) {
                     Box(
-                        Modifier.fillMaxWidth().clip(CircleShape).background(Blue).clickable(onClick = onDone).padding(vertical = 16.dp),
+                        Modifier.fillMaxWidth().clip(CircleShape).background(Blue).glassPane(CircleShape).clickable(onClick = onDone).padding(vertical = 16.dp),
                         contentAlignment = Alignment.Center,
                     ) { Text("Continue", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                 }
@@ -281,11 +282,11 @@ private fun Face(name: String, on: Boolean, modifier: Modifier, tap: () -> Unit)
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(1f).scale(pop)) {
-            Box(Modifier.fillMaxSize().clip(CircleShape).background(Soft)) {
+            Box(Modifier.fillMaxSize().clip(CircleShape).background(Soft).glassPane(CircleShape)) {
                 AsyncImage(faces[name]?.thumbnailUrl.artworkAt(360), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
             androidx.compose.animation.AnimatedVisibility(on, enter = fadeIn() + androidx.compose.animation.scaleIn(), exit = fadeOut() + androidx.compose.animation.scaleOut(), modifier = Modifier.align(Alignment.TopEnd)) {
-                Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White).padding(2.dp).clip(CircleShape).background(Green), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(30.dp).clip(CircleShape).background(Color.White).glassPane(CircleShape).padding(2.dp).clip(CircleShape).background(Green).glassPane(CircleShape), contentAlignment = Alignment.Center) {
                     Icon(com.music.bitchord.ui.icons.PrismGlyphs.Check, "Chosen", tint = Color.White, modifier = Modifier.size(18.dp))
                 }
             }
@@ -321,7 +322,7 @@ private fun Tuning(chosen: List<String>, done: () -> Unit) {
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 round.forEach { name ->
-                    AsyncImage(faces[name]?.thumbnailUrl.artworkAt(240), null, Modifier.size(96.dp).clip(CircleShape).background(Soft), contentScale = ContentScale.Crop)
+                    AsyncImage(faces[name]?.thumbnailUrl.artworkAt(240), null, Modifier.size(96.dp).clip(CircleShape).background(Soft).glassPane(CircleShape), contentScale = ContentScale.Crop)
                 }
             }
         }

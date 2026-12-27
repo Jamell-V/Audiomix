@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import coil3.toBitmap
 import coil3.request.allowHardware
 import androidx.compose.ui.graphics.asImageBitmap
@@ -84,7 +85,7 @@ private fun MenuCircleButton(
             .size(48.dp)
             .graphicsLayer { scaleX = dip; scaleY = dip }
             .clip(CircleShape)
-            .background(fill)
+            .background(fill).glassPane(CircleShape)
             .clickable(interactionSource = interaction, indication = null) {
                 haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -157,7 +158,7 @@ fun PlayerMenuSheet(
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
                         .clip(shape)
-                        .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onBackground, 0.035f))
+                        .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onBackground, 0.035f)).glassPane(shape)
                         // Audiomix: a solid panel, not glass.
                         .background(MaterialTheme.colorScheme.background)
                         .pointerInput(Unit) {
@@ -189,7 +190,7 @@ fun PlayerMenuSheet(
                                 .width(44.dp)
                                 .height(5.dp)
                                 .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)),
+                                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)).glassPane(CircleShape),
                         )
                         Row(
                             Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 4.dp, bottom = 14.dp),

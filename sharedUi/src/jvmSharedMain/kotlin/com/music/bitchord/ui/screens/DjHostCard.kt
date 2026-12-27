@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -72,7 +73,7 @@ fun DjHostCard(
             .fillMaxWidth()
             .height(250.dp)
             .clip(shape)
-            .background(Brush.verticalGradient(listOf(Color(0xFF0E62C9), Color(0xFF0A4FA8))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0E62C9), Color(0xFF0A4FA8)))).glassPane(shape)
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -80,7 +81,7 @@ fun DjHostCard(
             modifier = Modifier
                 .padding(16.dp)
                 .clip(com.music.bitchord.ui.appCorner(6))
-                .background(Color(0xFF062B63))
+                .background(Color(0xFF062B63)).glassPane(com.music.bitchord.ui.appCorner(6))
                 .padding(horizontal = 8.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Bold,
@@ -136,7 +137,7 @@ fun DjHostCard(
                     scaleX = s; scaleY = s
                 }
                 .clip(CircleShape)
-                .background(Color.White)
+                .background(Color.White).glassPane(CircleShape)
                 .clickable(onClick = if (on) onMic else onClick),
             contentAlignment = Alignment.Center,
         ) {

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.scaleOut
@@ -325,7 +326,7 @@ private fun DeckHeader(deck: MixDeck, sweep: State<Float>, modifier: Modifier = 
                 modifier = Modifier
                     .size(46.dp)
                     .clip(com.music.bitchord.ui.appCorner(6))
-                    .background(Color.White.copy(alpha = 0.08f)),
+                    .background(Color.White.copy(alpha = 0.08f)).glassPane(com.music.bitchord.ui.appCorner(6)),
             )
         }
         Spacer(Modifier.width(12.dp))
@@ -400,7 +401,7 @@ private fun DeckNumbers(deck: MixDeck) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .clip(com.music.bitchord.ui.appCorner(4))
-                        .background(camelot.color)
+                        .background(camelot.color).glassPane(com.music.bitchord.ui.appCorner(4))
                         .padding(horizontal = 5.dp, vertical = 1.dp),
                 )
                 Spacer(Modifier.width(8.dp))
@@ -435,7 +436,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                 .width(panelWidth)
                 .height(DecksHeight - 20.dp)
                 .clip(com.music.bitchord.ui.appCorner(14))
-                .background(PanelColor.copy(alpha = 0.85f)),
+                .background(PanelColor.copy(alpha = 0.85f)).glassPane(com.music.bitchord.ui.appCorner(14)),
         )
         Canvas(Modifier.fillMaxSize()) {
             val deckHeight = DeckHeight.toPx()
@@ -460,7 +461,7 @@ private fun MixDecks(view: MixTransitionView, progress: State<Float>, live: Bool
                 .align(Alignment.BottomCenter)
                 .offset(x = width * ((BoxStart + BoxEnd) / 2f) - width / 2)
                 .clip(com.music.bitchord.ui.appCorner(14))
-                .background(ChipColor)
+                .background(ChipColor).glassPane(com.music.bitchord.ui.appCorner(14))
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,

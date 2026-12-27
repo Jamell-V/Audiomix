@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Animatable
@@ -2395,7 +2396,7 @@ internal fun LyricsPanel(
                     Box(
                         modifier = Modifier
                             .clip(com.music.bitchord.ui.appCorner(6))
-                            .background(Color.White.copy(alpha = 0.14f))
+                            .background(Color.White.copy(alpha = 0.14f)).glassPane(com.music.bitchord.ui.appCorner(6))
                             .padding(horizontal = 11.dp, vertical = 4.dp),
                     ) {
                         Text(

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -150,7 +151,7 @@ fun SpotifyImportAlert(
                         .fillMaxWidth()
                         .heightIn(max = 200.dp)
                         .clip(com.music.bitchord.ui.appCorner(10))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant).glassPane(com.music.bitchord.ui.appCorner(10))
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -213,7 +214,7 @@ fun SpotifyImportAlert(
                                 .background(
                                     if (selected) MaterialTheme.colorScheme.primary
                                     else MaterialTheme.colorScheme.surfaceVariant,
-                                )
+                                ).glassPane(RoundedCornerShape(percent = 50))
                                 .clickable(enabled = !working) {
                                     selectedLanguage = lang
                                 }
@@ -261,7 +262,7 @@ fun SpotifyImportAlert(
                                     .background(
                                         if (selected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.surfaceVariant,
-                                    )
+                                    ).glassPane(RoundedCornerShape(percent = 50))
                                     .clickable(enabled = !working) { privacy = option }
                                     .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center,

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
@@ -620,7 +621,7 @@ internal fun TransportRow(
                 modifier = Modifier.size(44.dp).clip(CircleShape).clickable(enabled = previousEnabled, onClick = onPrevious),
             )
             Box(
-                Modifier.size(68.dp).clip(CircleShape).background(PlayerInk.color).clickable(onClick = onPlayPause),
+                Modifier.size(68.dp).clip(CircleShape).background(PlayerInk.color).glassPane(CircleShape).clickable(onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isLoading) {
@@ -678,7 +679,7 @@ internal fun TransportRow(
                 Modifier
                     .size(if (compact) 60.dp else 76.dp)
                     .clip(CircleShape)
-                    .background(PlayerInk.color.copy(alpha = 0.10f))
+                    .background(PlayerInk.color.copy(alpha = 0.10f)).glassPane(CircleShape)
                     .border(
                         3.dp,
                         androidx.compose.ui.graphics.Brush.linearGradient(
@@ -823,7 +824,7 @@ internal fun PlayerActionRow(
                 .playerRowHold()
                 .width(190.dp)
                 .clip(capShape)
-                .background(capFill)
+                .background(capFill).glassPane(capShape)
                 .border(1.dp, capEdge, capShape)
                 .padding(vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(18.dp, Alignment.CenterHorizontally),
@@ -862,7 +863,7 @@ internal fun PlayerActionRow(
         Modifier
             .fillMaxWidth(if (queueOpen) 0.84f else 0.62f)
             .clip(capShape)
-            .background(capFill)
+            .background(capFill).glassPane(capShape)
             .border(1.dp, capEdge, capShape)
             .padding(vertical = 4.dp),
     ) {

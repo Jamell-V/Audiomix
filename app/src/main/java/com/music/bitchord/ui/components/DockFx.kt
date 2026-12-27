@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset
 import androidx.compose.animation.core.LinearEasing
@@ -135,7 +136,7 @@ internal fun MergedBottomBar(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surface)
+            .background(MaterialTheme.colorScheme.surface).glassPane(shape)
             .border(0.5.dp, Color.White.copy(alpha = 0.10f), shape),
     ) {
         tabs.forEachIndexed { index, tab ->

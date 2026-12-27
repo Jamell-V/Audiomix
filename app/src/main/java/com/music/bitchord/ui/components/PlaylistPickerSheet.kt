@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -663,7 +664,7 @@ private fun PrivacyPill(
                 } else {
                     MaterialTheme.colorScheme.surfaceVariant
                 },
-            )
+            ).glassPane(RoundedCornerShape(percent = 50))
             .clickable(onClick = onClick)
             .padding(start = 11.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
         verticalAlignment = Alignment.CenterVertically,

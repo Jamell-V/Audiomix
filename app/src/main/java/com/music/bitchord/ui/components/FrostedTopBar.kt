@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -465,7 +466,7 @@ private fun AccessoryPill(content: @Composable () -> Unit) {
             .fillMaxWidth()
             .height(TOP_CONTROL_SIZE)
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant),
+            .background(MaterialTheme.colorScheme.surfaceVariant).glassPane(shape),
     ) {
         CompositionLocalProvider(LocalSearchFieldOnSurface provides true, content = content)
     }
@@ -504,7 +505,7 @@ private fun artworkPageSurface(
     val useLiquidGlass = LocalLiquidGlassEnabled.current && isGlassSupported()
 
     // Audiomix: Material's tonal button, no glass and no rim.
-    if (com.music.bitchord.ui.Customize.appLook.value == 4) return Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh)
+    if (com.music.bitchord.ui.Customize.appLook.value == 4) return Modifier.clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHigh).glassPane(shape)
 
     return Modifier
         .clip(shape)

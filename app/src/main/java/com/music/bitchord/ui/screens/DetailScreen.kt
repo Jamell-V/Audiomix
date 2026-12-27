@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.async
@@ -580,7 +581,7 @@ fun DetailScreen(
                             leading = onFilter?.let { sort ->
                                 {
                                     Row(
-                                        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer)
+                                        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer).glassPane(CircleShape)
                                             .clickable(onClick = sort).padding(horizontal = 14.dp, vertical = 8.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
@@ -1101,7 +1102,7 @@ private fun DetailSearchField(
             .weight(1f)
             .height(48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).glassPane(CircleShape)
             .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1158,7 +1159,7 @@ private fun DetailSearchField(
         Spacer(Modifier.width(8.dp))
         Box(
             Modifier.size(if (inRow != null) 42.dp else 46.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f))
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).glassPane(CircleShape)
                 .clickable(onClick = onFilter),
             contentAlignment = Alignment.Center,
         ) {
@@ -1483,7 +1484,7 @@ private fun SuggestedSongRow(
             modifier = Modifier
                 .size(36.dp)
                 .clip(CircleShape)
-                .background(palette.accent.copy(alpha = 0.16f))
+                .background(palette.accent.copy(alpha = 0.16f)).glassPane(CircleShape)
                 .clickable(onClick = onAdd),
             contentAlignment = Alignment.Center,
         ) {

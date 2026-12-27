@@ -233,6 +233,7 @@ object AudioCache {
         cache = SimpleCache(dir, evictor, databaseProvider)
         // Set here, before the first song is drawn.
         com.music.bitchord.download.LikedSaves.install(appContext)
+        com.music.bitchord.download.OfflineAhead.install(appContext)
         com.music.bitchord.ui.podcasts.SongWarm.want = ::want
         com.music.bitchord.ui.podcasts.SongWarm.gone = ::unwant
         // Everything below walks the cache's keys: on a large library that is
@@ -1216,6 +1217,7 @@ object AudioCache {
             null
         } else {
             Downloads.verifiedSavedUri(id)?.let(Uri::parse) ?: com.music.bitchord.download.LikedSaves.uriOf(id)
+                ?: com.music.bitchord.download.OfflineAhead.uriOf(id)
         }
         if (copy == null) onKeptCopy.remove(id) else onKeptCopy[id] = copy
         return copy

@@ -4304,6 +4304,7 @@ fun NowPlayingScreen(
                                                 fontFamily = if (playerDesign.serif) androidx.compose.ui.text.font.FontFamily.Serif else MaterialTheme.typography.titleLarge.fontFamily,
                                             ) else MaterialTheme.typography.titleLarge.copy(
                                                 fontSize = 20.sp,
+                                                lineHeight = 26.sp,
                                             ),
                                             color = PlayerInk.color,
                                             enabled = scrolling,
@@ -4332,10 +4333,12 @@ fun NowPlayingScreen(
                                             }.clickable {
                                                 val first = credits.firstOrNull { song.artist.startsWith(it.name, ignoreCase = true) } ?: credits.firstOrNull()
                                                 onOpenArtist(first?.browseId ?: song.artistId, first?.name ?: song.artist)
-                                            }.padding(vertical = 3.dp),
+                                            }.padding(vertical = 1.dp),
+                                            // Audiomix: smaller than the title, so both fit the row uncut.
                                             style = MaterialTheme.typography.titleLarge.copy(
                                                 fontWeight = FontWeight.W500,
-                                                fontSize = 20.sp,
+                                                fontSize = 17.sp,
+                                                lineHeight = 22.sp,
                                             ),
                                             color = artistColor,
                                             enabled = scrolling,

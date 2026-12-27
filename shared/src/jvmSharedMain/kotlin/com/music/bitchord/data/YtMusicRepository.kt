@@ -734,6 +734,23 @@ object YtMusicRepository {
         if (song.isVideo && !MusicVideoMatch.unofficialPicture(song)) return null
         videoVersionCache[song.videoId]?.let { return it }
         if (song.videoId in _noOfficialVideo.value) return null
+        // Audiomix: one lookup per song, in a scope of its own. A caller that stops
+        // waiting leaves it running, so the next tap has the answer.
+        val asked = videoLookups[song.videoId]?.takeIf { it.isActive }
+            ?: videoLookupScope.async { findVideo(song) }.also { lookup ->
+                videoLookups[song.videoId] = lookup
+                lookup.invokeOnCompletion { videoLookups.remove(song.videoId, lookup) }
+            }
+        return asked.await()
+    }
+
+    private val videoLookupScope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + Dispatchers.IO,
+    )
+    private val videoLookups =
+        java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Deferred<Song?>>()
+
+    private suspend fun findVideo(song: Song): Song? {
         val wanted = if (song.isVideo) MusicVideoMatch.songOf(song) else song
         var answered = false
         // Audiomix: YouTube's own pairing and the searches are asked together.

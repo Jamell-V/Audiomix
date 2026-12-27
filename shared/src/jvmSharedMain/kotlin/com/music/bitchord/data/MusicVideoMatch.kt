@@ -15,9 +15,9 @@ object MusicVideoMatch {
         if (norm(song.title).isBlank() || artists.isEmpty()) return null
         val songWords = song.title.lowercase()
         val length = seconds(song)
-        val artistIds = (song.artists.mapNotNull { it.id } + listOfNotNull(song.artistId)).toSet()
+        val artistIds = (song.artists.mapNotNull { it.browseId } + listOfNotNull(song.artistId)).toSet()
         return videos.firstOrNull { v ->
-            val ids = v.artists.mapNotNull { it.id } + listOfNotNull(v.artistId)
+            val ids = v.artists.mapNotNull { it.browseId } + listOfNotNull(v.artistId)
             val own = ids.any { it in artistIds } || ownChannel(v, artists)
             sameTitle(song, v) &&
                 !has(NEVER, v.title.lowercase(), songWords) &&

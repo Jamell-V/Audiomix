@@ -69,6 +69,11 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
+        com.music.bitchord.ui.components.CoverWarm.load = { url ->
+            SingletonImageLoader.get(this).enqueue(
+                coil3.request.ImageRequest.Builder(this).data(url).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
+            )
+        }
         com.music.bitchord.data.CrashNote.install(this)
         // The player is drawn by the shared UI module; this is what it reads
         // underneath — settings, the Canvas decoder, outputs, the party.

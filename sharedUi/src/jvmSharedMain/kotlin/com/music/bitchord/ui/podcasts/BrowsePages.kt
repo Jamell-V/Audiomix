@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.podcasts
 
 import com.music.bitchord.ui.glassOver
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.artCorner
 import androidx.compose.material.icons.rounded.Add
@@ -86,6 +87,7 @@ private class Feed(query: String) {
                     if (page != null && page.songs.isNotEmpty()) {
                         songs.clear()
                         songs.addAll(page.songs.distinctBy { it.videoId })
+                        com.music.bitchord.ui.components.CoverWarm.warm(page.songs.take(12).map { it.thumbnailUrl })
                         next = page.next
                         ended = page.next == null
                         fresh = true
@@ -107,6 +109,7 @@ private class Feed(query: String) {
                     }
                     val new = page.songs.filter { n -> songs.none { it.videoId == n.videoId } }
                     songs.addAll(new)
+                    com.music.bitchord.ui.components.CoverWarm.warm(new.take(12).map { it.thumbnailUrl })
                     next = page.next
                     ended = page.next == null
                     if (new.isNotEmpty() || ended) return@runCatching
@@ -158,7 +161,7 @@ private fun LazyListScope.videos(query: String, feed: Feed) {
         if (query.contains("audiobook", ignoreCase = true)) LaunchedEffect(rows[i].map { it.videoId }) {
             PodcastNav.warm?.invoke(rows[i].map { it.videoId })
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.appear().fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             rows[i].forEach { song ->
                 Column(Modifier.weight(1f).clickable { PodcastNav.start(feed.songs.toList(), feed.songs.indexOf(song)) }) {
                     Box {
@@ -203,7 +206,7 @@ internal fun BooksPage(category: PodcastCategory) {
     val famous = famousBooks(category.title)
     Page(category.title, Color(category.color).copy(alpha = 0.25f)) {
         items(famous.chunked(2)) { pair ->
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(Modifier.appear().fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { BookCard(it, Modifier.weight(1f)) }
                 if (pair.size == 1) Spacer(Modifier.weight(1f))
             }
@@ -348,6 +351,7 @@ private suspend fun loadCharts() {
     val fresh = found.distinctBy { it.browseId }
     chartLists.clear()
     chartLists.addAll(fresh)
+    com.music.bitchord.ui.components.CoverWarm.warm(fresh.map { it.thumbnailUrl })
     com.music.bitchord.ui.CustomizeStore.saveText?.invoke("chart_lists", fresh.joinToString("\n") { "${it.title}\t${it.thumbnailUrl.orEmpty()}\t${it.browseId}" })
 }
 
@@ -373,7 +377,7 @@ private fun GridCard(art: String?, title: String, under: String, modifier: Modif
 private fun <T> LazyListScope.grid(list: List<T>, card: @Composable (Int, T, Modifier) -> Unit) {
     val rows = list.chunked(2)
     items(rows.size) { i ->
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(Modifier.appear().fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             rows[i].forEachIndexed { j, item -> card(i * 2 + j, item, Modifier.weight(1f)) }
             if (rows[i].size == 1) Spacer(Modifier.weight(1f))
         }

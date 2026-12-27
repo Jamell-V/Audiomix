@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withPermit
 internal object Mixes {
     private const val KEEP = 120
     private const val STALE = 6 * 60 * 60 * 1000L
-    private const val AT_ONCE = 3
+    private const val AT_ONCE = 6
 
     private val pools = HashMap<String, MutableState<List<Song>>>()
     private val filled = HashMap<String, Long>()
@@ -42,10 +42,10 @@ internal object Mixes {
     fun pool(key: String): MutableState<List<Song>> = pools.getOrPut(key) {
         val lines = CustomizeStore.readText?.invoke(store(key)).orEmpty().lines()
         filled[key] = lines.firstOrNull()?.toLongOrNull() ?: 0L
-        mutableStateOf(
-            lines.drop(1).map { it.split('\t') }.filter { it.size == 5 }
-                .map { Song(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) },
-        )
+        val saved = lines.drop(1).map { it.split('\t') }.filter { it.size == 5 }
+            .map { Song(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) }
+        com.music.bitchord.ui.components.CoverWarm.warm(saved.take(12).map { it.thumbnailUrl })
+        mutableStateOf(saved)
     }
 
     /** Pages that were asked for and brought nothing back. */
@@ -97,6 +97,7 @@ internal object Mixes {
 
     private fun keep(key: String, songs: List<Song>, at: Long = System.currentTimeMillis()) {
         pool(key).value = songs
+        com.music.bitchord.ui.components.CoverWarm.warm(songs.take(12).map { it.thumbnailUrl })
         filled[key] = at
         fun clean(s: String?) = s.orEmpty().replace('\t', ' ').replace('\n', ' ')
         CustomizeStore.saveText?.invoke(

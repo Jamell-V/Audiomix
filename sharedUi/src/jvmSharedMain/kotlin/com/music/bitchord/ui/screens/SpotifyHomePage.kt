@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.glassOver
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.softRaise
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -293,6 +294,7 @@ private fun fetch(key: String) {
             }
             if (result.isNotEmpty()) {
                 com.music.bitchord.ui.Calm.wait()
+                com.music.bitchord.ui.components.CoverWarm.warm(result.take(12).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
                 found[key] = result
                 fresh += key
                 keep()
@@ -315,6 +317,7 @@ private fun fetchTracks(key: String) {
         }
         if (songs.isNotEmpty()) {
             com.music.bitchord.ui.Calm.wait()
+            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(12).map { it.thumbnailUrl })
             found[key] = ContentFilter.songs(songs).take(30).map { SearchResult.Track(it) }
             keep()
         }
@@ -1244,7 +1247,7 @@ internal fun SpotifyHomePage(
                 } else items(3, key = { "waiting-$it" }) { Waiting() }
             }
             items(if (chosen == 2) next else page, key = { it.id }, contentType = { it.id.substringBefore(':') }) { section ->
-                Box(Modifier.padding(bottom = if (chosen == 0) 28.dp else 0.dp)) {
+                Box(Modifier.appear().padding(bottom = if (chosen == 0) 28.dp else 0.dp)) {
                     if (chosen > 0 || section.id == "quick" || section.id == "year") section.body()
                     else com.music.bitchord.ui.components.HoldMenu(
                         title = section.id,

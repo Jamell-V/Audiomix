@@ -224,7 +224,7 @@ private fun fetchCharts(token: String) {
         if (key in charts || !asked.add("lb:$key")) return
         fetching.launch {
             val rows = ask()
-            if (rows.isNotEmpty()) charts[key] = rows
+            if (rows.isNotEmpty()) { com.music.bitchord.ui.Calm.wait(); charts[key] = rows }
             asked.remove("lb:$key")
         }
     }
@@ -292,6 +292,7 @@ private fun fetch(key: String) {
                 ask(first).ifEmpty { ask(!first).also { if (it.isNotEmpty()) signedFirst = !first } }
             }
             if (result.isNotEmpty()) {
+                com.music.bitchord.ui.Calm.wait()
                 found[key] = result
                 fresh += key
                 keep()
@@ -313,6 +314,7 @@ private fun fetchTracks(key: String) {
             else YtMusicRepository.browseSongs(id).getOrNull()?.songs.orEmpty()
         }
         if (songs.isNotEmpty()) {
+            com.music.bitchord.ui.Calm.wait()
             found[key] = ContentFilter.songs(songs).take(30).map { SearchResult.Track(it) }
             keep()
         }
@@ -1241,7 +1243,7 @@ internal fun SpotifyHomePage(
                     )
                 } else items(3, key = { "waiting-$it" }) { Waiting() }
             }
-            items(if (chosen == 2) next else page, key = { it.id }) { section ->
+            items(if (chosen == 2) next else page, key = { it.id }, contentType = { it.id.substringBefore(':') }) { section ->
                 Box(Modifier.padding(bottom = if (chosen == 0) 28.dp else 0.dp)) {
                     if (chosen > 0 || section.id == "quick" || section.id == "year") section.body()
                     else com.music.bitchord.ui.components.HoldMenu(
@@ -1538,7 +1540,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
         }
     }
     Column(
-        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(colour).glassPane(com.music.bitchord.ui.appCorner(10))
+        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(48)).background(colour).glassPane(com.music.bitchord.ui.appCorner(48))
             .clickable(onClick = onOpen).padding(14.dp),
     ) {
         Row {

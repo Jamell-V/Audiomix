@@ -15,6 +15,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -65,19 +67,34 @@ private fun MenuCircleButton(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
+    // Audiomix: a tonal circle in the chosen Material colour, filled once on.
+    val tone = accentNow
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val accent = if (dark) androidx.compose.ui.graphics.lerp(tone, Color.White, 0.5f) else tone
+    val rest = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, tone, if (dark) 0.45f else 0.16f)
+    val fill by androidx.compose.animation.animateColorAsState(if (active) accent else rest, tween(260), label = "headerFill")
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val dip by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.88f else 1f, androidx.compose.animation.core.spring(dampingRatio = 0.55f, stiffness = 400f), label = "headerDip",
+    )
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Box(
         Modifier
             .size(48.dp)
+            .graphicsLayer { scaleX = dip; scaleY = dip }
             .clip(CircleShape)
-            .background(Color.White)
-            .clickable(onClick = onClick),
+            .background(fill)
+            .clickable(interactionSource = interaction, indication = null) {
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = if (active) cs.primary else Color(0xFF1A1A1A),
+            tint = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White,
             modifier = Modifier.size(22.dp),
         )
     }

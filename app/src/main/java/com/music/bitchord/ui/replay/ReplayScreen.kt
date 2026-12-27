@@ -309,11 +309,13 @@ private fun PeriodPicker(selected: ReplayPeriod, onSelect: (ReplayPeriod) -> Uni
     val context = LocalContext.current
     val textColor = if (dark) Color.White else Color.Black
     // Audiomix: separate soft pills under the charts' heading, the chosen one filled.
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        ReplayPeriod.entries.forEach { period ->
+    val periods = ReplayPeriod.entries
+    com.music.bitchord.ui.components.FitRow(
+        periods.map { it.localizedTab(context) },
+        MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.W700),
+        padding = 16.dp,
+    ) { i, size, style ->
+            val period = periods[i]
             val active = period == selected
             val background by animateColorAsState(
                 if (active) textColor else textColor.copy(alpha = 0.07f),
@@ -322,17 +324,17 @@ private fun PeriodPicker(selected: ReplayPeriod, onSelect: (ReplayPeriod) -> Uni
             )
             Text(
                 text = period.localizedTab(context),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.W700,
+                style = style,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                softWrap = false,
                 color = if (active) if (dark) Color.Black else Color.White else textColor.copy(alpha = 0.8f),
                 maxLines = 1,
-                modifier = Modifier
+                modifier = size
                     .clip(RoundedCornerShape(50))
                     .background(background)
                     .clickable { onSelect(period) }
-                    .padding(horizontal = 16.dp, vertical = 9.dp),
+                    .padding(vertical = 9.dp),
             )
-        }
     }
 }
 

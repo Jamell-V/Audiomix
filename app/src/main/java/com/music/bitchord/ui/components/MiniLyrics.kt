@@ -116,12 +116,15 @@ internal fun ScrubStrip(
     locked: Boolean,
     onBlocked: () -> Unit,
     onSeek: (Float) -> Unit,
+    /** For a strip lying over nothing that would take a tap itself: a tap or a swipe up opens the player. */
+    onOpen: (() -> Unit)? = null,
     content: @Composable (held: () -> Float?) -> Unit,
 ) {
     val held = remember { mutableStateOf<Float?>(null) }
     var touching by remember { mutableStateOf(false) }
     val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
     val blocked by androidx.compose.runtime.rememberUpdatedState(onBlocked)
+    val open by androidx.compose.runtime.rememberUpdatedState(onOpen)
     // The player reports its new place a moment after a seek; stay put until then.
     androidx.compose.runtime.LaunchedEffect(touching, held.value) {
         if (!touching && held.value != null) {
@@ -133,7 +136,24 @@ internal fun ScrubStrip(
         modifier.pointerInput(locked) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                down.consume()
+                // Only a finger that slides along the line moves the song. A tap or a swipe
+                // up is left alone, for the bar underneath to open the player with.
+                while (true) {
+                    val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                    if (change.isConsumed) return@awaitEachGesture
+                    if (!change.pressed) {
+                        open?.invoke()
+                        return@awaitEachGesture
+                    }
+                    val moved = change.position - down.position
+                    if (moved.getDistance() < viewConfiguration.touchSlop) continue
+                    if (kotlin.math.abs(moved.x) < kotlin.math.abs(moved.y) * 1.3f) {
+                        if (moved.y < 0f) open?.invoke()
+                        return@awaitEachGesture
+                    }
+                    change.consume()
+                    break
+                }
                 if (locked) {
                     blocked()
                     return@awaitEachGesture

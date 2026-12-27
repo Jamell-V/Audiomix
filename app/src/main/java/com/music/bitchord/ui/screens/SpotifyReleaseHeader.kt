@@ -123,8 +123,11 @@ internal fun SpotifyReleaseHeader(
             if (meta.isNotBlank()) {
                 Text(meta, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp), maxLines = 2)
             }
-            // The small buttons on the left, Shuffle and Play on the right.
-            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            // The small buttons, then the search box beside Shuffle and Play. With more than one
+            // small button the box would be squeezed, so they take a line of their own above.
+            val small = listOf(saved != null && onToggleLibrary != null, onDownloadAll != null, !page.browseId.startsWith("local:")).count { it }
+            val above = search != null && small > 1
+            val extras: @Composable () -> Unit = {
                 if (saved != null && onToggleLibrary != null) {
                     Icon(
                         if (saved) com.music.bitchord.ui.icons.PrismGlyphs.CheckCircle else com.music.bitchord.ui.components.ThickIcons.AddCircle, if (saved) "Saved" else "Save",
@@ -161,13 +164,16 @@ internal fun SpotifyReleaseHeader(
                         )
                     }.padding(12.dp),
                 )
-                if (search != null && own) search(Modifier.weight(1f).padding(horizontal = 10.dp))
+            }
+            if (above) Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) { extras() }
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!above) extras()
+                if (search != null) search(Modifier.weight(1f).padding(start = if (above || small == 0) 0.dp else 2.dp, end = 10.dp))
                 else Spacer(Modifier.weight(1f))
                 Icon(com.music.bitchord.ui.icons.BitChordIcons.Shuffle, "Shuffle", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(onClick = onShuffle).padding(12.dp))
                 Spacer(Modifier.width(8.dp))
                 Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(enabled = songs.isNotEmpty(), onClick = onPlay).padding(12.dp))
             }
-            if (search != null && !own) search(Modifier.fillMaxWidth().padding(bottom = 12.dp))
         }
     }
 }

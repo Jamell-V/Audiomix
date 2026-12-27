@@ -1,5 +1,4 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-settings; wait 8
 player; wait 8
-appearance; wait 6; scroll; scroll; scroll; scroll; scroll; scroll; scroll; scroll
+home; wait 20; taptext Library; wait 8

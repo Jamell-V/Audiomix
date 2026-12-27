@@ -176,7 +176,7 @@ internal fun SpotifyMiniCard(
             // Room above the card for a thumb on the line.
             .padding(start = startEdge, end = endEdge, top = SCRUB_ABOVE)
             .fillMaxWidth()
-            .miniPlayerGestures(pull = pull, onNext = onNext, onPrevious = onPrevious, locked = controlsLocked, onBlocked = onBlockedControl)
+            .miniPlayerGestures(pull = pull, onOpen = onExpand, onNext = onNext, onPrevious = onPrevious, locked = controlsLocked, onBlocked = onBlockedControl)
             // The progress line rests on the card's top edge, along its straight part only.
             .drawWithContent {
                 drawContent()
@@ -221,7 +221,7 @@ internal fun SpotifyMiniCard(
     // Over the line, as wide as the line: the straight part of the card's top edge.
     ScrubStrip(
         Modifier.align(Alignment.TopCenter).padding(start = startEdge + 18.dp, end = endEdge + 18.dp).fillMaxWidth().height(SCRUB_ABOVE + 12.dp),
-        controlsLocked, onBlockedControl, onSeek,
+        controlsLocked, onBlockedControl, onSeek, onOpen = onExpand,
     ) { held ->
         SideEffect { finger = held }
         // A chosen bar sits where the plain line did, on the card's top edge.

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -32,9 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -98,9 +99,7 @@ private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardFace()).clickable(onClick = onOpen).padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(44.dp).clip(CircleShape).background(ink), contentAlignment = Alignment.Center) {
-            Icon(Icons.Rounded.Replay, null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(24.dp))
-        }
+        ReplayBadge()
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text("Replay", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             Text(
@@ -109,6 +108,45 @@ private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
             )
         }
         Icon(Icons.Rounded.ChevronRight, null, tint = ink)
+    }
+}
+
+/** A circle in the chosen Material colour: an arrow running round a small play mark. */
+@Composable
+private fun ReplayBadge() {
+    val accent = com.music.bitchord.ui.components.accentNow
+    androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
+        drawCircle(
+            androidx.compose.ui.graphics.Brush.linearGradient(
+                listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.22f), accent),
+            ),
+        )
+        val u = size.width / 46f
+        val line = androidx.compose.ui.graphics.drawscope.Stroke(
+            width = 2.8f * u,
+            cap = androidx.compose.ui.graphics.StrokeCap.Round,
+            join = androidx.compose.ui.graphics.StrokeJoin.Round,
+        )
+        // The ring, open at the top left, and the head pointing back into the gap.
+        drawArc(
+            Color.White, startAngle = -90f, sweepAngle = 295f, useCenter = false,
+            topLeft = androidx.compose.ui.geometry.Offset(11f * u, 11f * u),
+            size = androidx.compose.ui.geometry.Size(24f * u, 24f * u), style = line,
+        )
+        val head = androidx.compose.ui.graphics.Path().apply {
+            moveTo(27f * u, 6.5f * u)
+            lineTo(22.5f * u, 11f * u)
+            lineTo(27f * u, 15.5f * u)
+        }
+        drawPath(head, Color.White, style = line)
+        val play = androidx.compose.ui.graphics.Path().apply {
+            moveTo(20.2f * u, 18.6f * u)
+            lineTo(28.4f * u, 23f * u)
+            lineTo(20.2f * u, 27.4f * u)
+            close()
+        }
+        drawPath(play, Color.White)
+        drawPath(play, Color.White, style = line)
     }
 }
 

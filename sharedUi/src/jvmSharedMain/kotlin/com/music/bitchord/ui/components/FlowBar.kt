@@ -34,8 +34,8 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
 
-/** Audiomix: the four animated progress bars; 0 everywhere else means the standard one. */
-val FLOW_BAR_NAMES = listOf("Standard", "Aurora glow", "Waves", "Squiggle", "Metal")
+/** Audiomix: the animated progress bars; 0 everywhere else means the standard one. */
+val FLOW_BAR_NAMES = listOf("Standard", "Aurora glow", "Waves", "Squiggle", "Pearl string", "Twin ribbons")
 
 private const val TAU = (2 * PI).toFloat()
 
@@ -77,7 +77,7 @@ fun FlowBar(
     // White ink means a dark surface: the colour is lifted to stay bright on it.
     val dark = ink.luminance() > 0.5f
     val base = PrismViolet
-    val accent = if (dark) lerp(base, Color.White, 0.38f) else base
+    val accent = if (dark) lerp(base, Color.White, 0.46f) else lerp(base, Color.White, 0.18f)
     val light = lerp(accent, Color.White, 0.55f)
     Canvas(modifier.graphicsLayer {}) {
         val finger = held()
@@ -87,7 +87,8 @@ fun FlowBar(
             1 -> aurora(f, accent, light, ink, phase, life, grown)
             2 -> waves(f, accent, light, ink, phase, life, grown)
             3 -> squiggle(f, accent, ink, phase, life, grown)
-            else -> metal(f, accent, ink, phase, grown)
+            4 -> pearls(f, accent, light, ink, phase, life, grown)
+            else -> ribbons(f, accent, light, ink, phase, life, grown)
         }
     }
 }
@@ -118,8 +119,8 @@ private fun DrawScope.aurora(f: Float, accent: Color, light: Color, ink: Color, 
         drawLine(flow, Offset(0f, y), Offset(x, y), thick, StrokeCap.Round)
     }
     val breath = 1f + 0.18f * sin(phase * TAU * 0.6f) * life
-    val halo = 11.dp.toPx() * breath * grown
-    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.6f), Color.Transparent), Offset(x, y), halo), halo, Offset(x, y))
+    val halo = 13.dp.toPx() * breath * grown
+    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.42f), Color.Transparent), Offset(x, y), halo), halo, Offset(x, y))
     drawCircle(Color.White, 4.dp.toPx() * grown, Offset(x, y))
 }
 
@@ -129,7 +130,7 @@ private fun DrawScope.waves(f: Float, accent: Color, light: Color, ink: Color, p
     val x = size.width * f
     track(x, ink, 2.dp.toPx())
     val floor = y + 1.dp.toPx()
-    val tall = size.height * 0.42f
+    val tall = size.height * 0.34f
     fun swell(colour: Color, alpha: Float, length: Float, speed: Float, height: Float) {
         val path = Path().apply { moveTo(0f, floor) }
         var p = 0f
@@ -144,74 +145,83 @@ private fun DrawScope.waves(f: Float, accent: Color, light: Color, ink: Color, p
         path.close()
         drawPath(path, colour.copy(alpha = alpha))
     }
-    swell(accent, 0.35f, 74.dp.toPx(), 0.55f, tall)
-    swell(light, 0.35f, 52.dp.toPx(), -0.4f, tall * 0.75f)
-    swell(accent, 0.55f, 38.dp.toPx(), 0.8f, tall * 0.5f)
-    if (x > 0.5f) drawLine(accent, Offset(0f, y), Offset(x, y), 3.dp.toPx(), StrokeCap.Round)
-    drawCircle(Color.White, 4.5.dp.toPx() * grown, Offset(x, y))
-    drawCircle(accent, 2.dp.toPx() * grown, Offset(x, y))
+    swell(accent, 0.24f, 96.dp.toPx(), 0.4f, tall)
+    swell(light, 0.24f, 70.dp.toPx(), -0.3f, tall * 0.75f)
+    swell(accent, 0.36f, 52.dp.toPx(), 0.55f, tall * 0.5f)
+    if (x > 0.5f) drawLine(accent, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+    drawCircle(light.copy(alpha = 0.28f), 9.dp.toPx() * grown, Offset(x, y))
+    drawCircle(light, 5.5.dp.toPx() * grown, Offset(x, y))
 }
 
 /** A smooth running squiggle up to an upright handle. */
 private fun DrawScope.squiggle(f: Float, accent: Color, ink: Color, phase: Float, life: Float, grown: Float) {
     val y = center.y
-    val thick = 3.5.dp.toPx()
+    val thick = 4.dp.toPx()
     val gap = 6.dp.toPx()
     val x = (size.width * f).coerceIn(2.dp.toPx(), size.width - 2.dp.toPx())
     track(x + gap, ink, thick)
     val path = Path().apply { moveTo(0f, y) }
-    val length = 22.dp.toPx()
-    val amp = 3.2.dp.toPx() * life
+    val length = 32.dp.toPx()
+    val amp = 2.6.dp.toPx() * life
     var p = 0f
     val end = x - gap
     while (p <= end) {
         val ease = (p / 18.dp.toPx()).coerceAtMost(1f)
-        path.lineTo(p, y + sin(p / length * TAU - phase * TAU * 0.9f) * amp * ease)
+        path.lineTo(p, y + sin(p / length * TAU - phase * TAU * 0.6f) * amp * ease)
         p += 2f
     }
     if (end > 0f) drawPath(path, accent, style = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    val w = 4.dp.toPx() * grown
-    val h = 16.dp.toPx() * grown
-    drawRoundRect(accent, Offset(x - w / 2, y - h / 2), Size(w, h), CornerRadius(w / 2, w / 2))
+    drawCircle(accent.copy(alpha = 0.25f), 10.dp.toPx() * grown, Offset(x, y))
+    drawCircle(accent, 6.dp.toPx() * grown, Offset(x, y))
 }
 
-/** A brushed-metal rod with a slow glint passing over it and a polished knob. */
-private fun DrawScope.metal(f: Float, accent: Color, ink: Color, phase: Float, grown: Float) {
+/** A string of pearls, a slow swell running along the played ones. */
+private fun DrawScope.pearls(f: Float, accent: Color, light: Color, ink: Color, phase: Float, life: Float, grown: Float) {
     val y = center.y
-    val h = 7.dp.toPx()
     val x = size.width * f
-    val round = CornerRadius(h / 2, h / 2)
-    drawRoundRect(ink.copy(alpha = 0.14f), Offset(0f, y - h / 2), Size(size.width, h), round)
-    if (x > 1f) {
-        val silver = Brush.verticalGradient(
-            0f to lerp(accent, Color.White, 0.75f),
-            0.45f to lerp(accent, Color.White, 0.2f),
-            0.55f to lerp(accent, Color.Black, 0.25f),
-            1f to lerp(accent, Color.White, 0.45f),
-            startY = y - h / 2, endY = y + h / 2,
-        )
-        val played = Size(x.coerceAtLeast(h), h)
-        drawRoundRect(silver, Offset(0f, y - h / 2), played, round)
-        val band = 46.dp.toPx()
-        val glint = ((phase * 0.28f) % 1f) * (size.width + band * 2) - band
-        drawRoundRect(
-            Brush.linearGradient(
-                listOf(Color.Transparent, Color.White.copy(alpha = 0.75f), Color.Transparent),
-                start = Offset(glint - band / 2, y - h), end = Offset(glint + band / 2, y + h),
-            ),
-            Offset(0f, y - h / 2), played, round,
-        )
+    val rim = 5.dp.toPx()
+    val count = (size.width / 11.dp.toPx()).toInt().coerceAtLeast(2)
+    val step = (size.width - rim * 2) / (count - 1)
+    for (i in 0 until count) {
+        val at = rim + i * step
+        if (at <= x) {
+            val swell = sin(i * 0.55f - phase * TAU * 0.5f)
+            val r = 3.4.dp.toPx() + 1.1.dp.toPx() * swell * life
+            drawCircle(lerp(accent, light, (at / x).coerceIn(0f, 1f)), r, Offset(at, y))
+        } else {
+            drawCircle(ink.copy(alpha = 0.16f), 2.2.dp.toPx(), Offset(at, y))
+        }
     }
-    val r = 8.dp.toPx() * grown
-    val c = Offset(x.coerceIn(r, size.width - r), y)
-    drawCircle(Color.Black.copy(alpha = 0.22f), r * 1.12f, c.copy(y = y + 1.dp.toPx()))
-    drawCircle(
-        Brush.radialGradient(
-            listOf(Color.White, lerp(accent, Color.White, 0.55f), lerp(accent, Color.Black, 0.15f)),
-            center = Offset(c.x - r * 0.35f, c.y - r * 0.4f), radius = r * 1.7f,
-        ),
-        r, c,
-    )
+    val head = Offset(x.coerceIn(rim, size.width - rim), y)
+    val halo = 12.dp.toPx() * grown
+    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.45f), Color.Transparent), head, halo), halo, head)
+    drawCircle(Color.White, 6.dp.toPx() * grown, head)
+}
+
+/** Two ribbons winding round each other up to a soft bead. */
+private fun DrawScope.ribbons(f: Float, accent: Color, light: Color, ink: Color, phase: Float, life: Float, grown: Float) {
+    val y = center.y
+    val x = size.width * f
+    track(x, ink, 2.dp.toPx())
+    val length = 56.dp.toPx()
+    val amp = 4.5.dp.toPx() * life
+    fun ribbon(colour: Color, side: Float) {
+        val path = Path().apply { moveTo(0f, y) }
+        var p = 0f
+        while (p <= x) {
+            val ease = (p / 24.dp.toPx()).coerceAtMost(1f) * ((x - p) / 24.dp.toPx()).coerceIn(0f, 1f)
+            path.lineTo(p, y + side * sin(p / length * TAU - phase * TAU * 0.55f) * amp * ease)
+            p += 2f
+        }
+        path.lineTo(x, y)
+        drawPath(path, colour, style = Stroke(3.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+    if (x > 0.5f) {
+        ribbon(accent.copy(alpha = 0.45f), -1f)
+        ribbon(accent, 1f)
+    }
+    drawCircle(light.copy(alpha = 0.28f), 10.dp.toPx() * grown, Offset(x, y))
+    drawCircle(light, 6.dp.toPx() * grown, Offset(x, y))
 }
 
 /**

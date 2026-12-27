@@ -234,9 +234,14 @@ fun RowScope.GroupedMenuQuickCircle(
     label: String,
     /** Stays filled, for an action already done. */
     on: Boolean = false,
+    /** Draws a ring round the circle while something is under way; 0 spins until a length is known. */
+    ring: Float? = null,
+    /** Opening a picker waits a beat, so the tap is seen before the page changes. */
+    opens: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = iosMenuColors()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     // Audiomix: the chosen Material colour, lightened on a dark menu.
     val tone = com.music.bitchord.ui.components.accentNow
     val accent = if (colors.dark) androidx.compose.ui.graphics.lerp(tone, Color.White, 0.5f) else tone
@@ -247,8 +252,8 @@ fun RowScope.GroupedMenuQuickCircle(
     val filled = pressed || lit || on
     val fill by animateColorAsState(if (filled) accent else rest, tween(if (filled) 60 else 260), label = "circleFill")
     val glyph by animateColorAsState(if (!filled) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White, tween(60), label = "circleGlyph")
-    val dip by animateFloatAsState(if (pressed || lit) 0.86f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "circleSize")
-    // Opening a picker waits a beat, so the tap is seen before the page changes.
+    val dip by animateFloatAsState(if (pressed || lit) 0.89f else 1f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "circleSize")
+    val arc by animateFloatAsState(ring ?: 0f, tween(400), label = "circleRing")
     val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
@@ -256,7 +261,8 @@ fun RowScope.GroupedMenuQuickCircle(
             .clip(com.music.bitchord.ui.appCorner(18))
             .clickable(interactionSource = interaction, indication = null) {
                 flash()
-                scope.launch { delay(140); onClick() }
+                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                if (opens) scope.launch { delay(140); onClick() } else onClick()
             }
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -269,6 +275,16 @@ fun RowScope.GroupedMenuQuickCircle(
                 .background(fill),
             contentAlignment = Alignment.Center,
         ) {
+            if (ring != null) {
+                if (ring > 0f) {
+                    androidx.compose.material3.CircularProgressIndicator(
+                        progress = { arc }, modifier = Modifier.size(50.dp), color = accent,
+                        trackColor = accent.copy(alpha = 0.2f), strokeWidth = 3.dp,
+                    )
+                } else {
+                    androidx.compose.material3.CircularProgressIndicator(Modifier.size(50.dp), color = accent, strokeWidth = 3.dp)
+                }
+            }
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -595,11 +611,14 @@ fun IosMenuRow(
     val alpha = if (enabled) 1f else 0.4f
     val foreground = labelColor ?: colors.label
     val grouped = LocalGroupedMenu.current
+    val give by animateFloatAsState(if (pressed || lit) 0.97f else 1f, spring(dampingRatio = 0.6f, stiffness = 380f), label = "rowGive")
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
     Row(
         modifier = modifier
+            .graphicsLayer { scaleX = give; scaleY = give }
             .fillMaxWidth()
             .padding(horizontal = if (grouped != null) 0.dp else 8.dp)
-            .clip(com.music.bitchord.ui.appCorner(14))
+            .clip(com.music.bitchord.ui.appCorner(22))
             .background(wash)
             .then(
                 if (onClick != null) {
@@ -607,7 +626,11 @@ fun IosMenuRow(
                         interactionSource = interaction,
                         indication = null,
                         enabled = enabled,
-                        onClick = { flash(); onClick() },
+                        onClick = {
+                            flash()
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                            onClick()
+                        },
                     )
                 } else {
                     Modifier

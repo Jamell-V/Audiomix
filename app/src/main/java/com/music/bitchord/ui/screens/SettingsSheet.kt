@@ -1771,7 +1771,7 @@ fun SettingsScreen(
                 }
             }
         if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Progress bar") {
-            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "metal", "mini") {
+            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "pearl", "ribbons", "mini") {
                 FlowBarPicker()
             }
         }
@@ -4615,7 +4615,7 @@ private fun FlowBarPicker() {
         )
         com.music.bitchord.ui.components.FLOW_BAR_NAMES.forEachIndexed { style, name ->
             val on = if (where == 0) main == style && mini == style else chosen == style
-            val shape = com.music.bitchord.ui.appCorner(18)
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
             Column(
                 Modifier
                     .padding(top = 10.dp)
@@ -4627,7 +4627,7 @@ private fun FlowBarPicker() {
                     )
                     .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape)
                     .clickable { choose(style) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
                 Text(name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 val ink = MaterialTheme.colorScheme.onSurface

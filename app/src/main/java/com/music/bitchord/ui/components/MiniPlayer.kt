@@ -232,6 +232,8 @@ internal fun Modifier.miniPlayerGestures(
     onBlocked: () -> Unit = {},
     /** The sideways give, when the card around the bar draws it so the navigation moves too. */
     sideways: androidx.compose.runtime.MutableFloatState? = null,
+    /** A swipe up opens the player this way where there is no sheet to pull. */
+    onOpen: (() -> Unit)? = null,
 ): Modifier {
     // Playback state updates can recompose the bar while a finger is down.
     // Keep the gesture coroutine alive through those updates while still
@@ -241,6 +243,7 @@ internal fun Modifier.miniPlayerGestures(
     val currentOnPrevious by rememberUpdatedState(onPrevious)
     val currentLocked by rememberUpdatedState(locked)
     val currentOnBlocked by rememberUpdatedState(onBlocked)
+    val currentOnOpen by rememberUpdatedState(onOpen)
     val scope = rememberCoroutineScope()
     // Read at draw only, in the layer below: a pull moves the bar without
     // recomposing it.
@@ -270,7 +273,13 @@ internal fun Modifier.miniPlayerGestures(
                 // with no player to pull: left as they always were, a drag that
                 // ends inside the bar still counts as its tap.
                 if (!vertical && abs(moved.x) < abs(moved.y)) return@awaitEachGesture
-                if (vertical && currentPull == null) return@awaitEachGesture
+                if (vertical && currentPull == null) {
+                    currentOnOpen?.let {
+                        change.consume()
+                        it()
+                    }
+                    return@awaitEachGesture
+                }
                 change.consume()
                 start = change
             }
@@ -465,6 +474,7 @@ fun MiniPlayer(
             // Ahead of the surface, so a pull lifts the whole of it, frost and all.
             .miniPlayerGestures(
                 pull = pull,
+                onOpen = onExpand,
                 onNext = {
                     haptics.play(Haptic.SkipNext)
                     onNext()

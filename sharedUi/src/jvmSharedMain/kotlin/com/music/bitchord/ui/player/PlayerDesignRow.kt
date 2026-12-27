@@ -74,7 +74,7 @@ internal fun DesignActionRow(
                 val tint = if (on) onAccent else ink
                 when (k) {
                     0 -> Chip(BitChordIcons.ChatQuote, "Lyrics", tint, fill, onToggleLyrics)
-                    1 -> Chip(BitChordIcons.VideoCamera, "Video", tint, fill, onOpenVideo)
+                    1 -> Chip(BitChordIcons.VideoCamera, "Video", if (videoAvailable || videoActive) tint else videoInk, fill, onOpenVideo)
                     else -> Chip(BitChordIcons.QueuePlay, "Up next", tint, fill, onToggleQueue, Haptic.Expand)
                 }
             }
@@ -82,7 +82,7 @@ internal fun DesignActionRow(
         // Labelled tabs: four icons with their names under them, the first in the design's colour.
         2 -> Row(Modifier.fillMaxWidth().playerRowHold(), horizontalArrangement = Arrangement.SpaceEvenly) {
             Tab(BitChordIcons.ChatQuote, "Lyrics", accent, onToggleLyrics)
-            Tab(BitChordIcons.VideoCamera, "Video", if (videoActive) accent else ink.copy(alpha = 0.7f), onOpenVideo)
+            Tab(BitChordIcons.VideoCamera, "Video", if (videoActive) accent else if (videoAvailable) ink.copy(alpha = 0.7f) else videoInk, onOpenVideo)
             Tab(BitChordIcons.QueuePlay, "Queue", ink.copy(alpha = 0.7f), onToggleQueue, Haptic.Expand)
             Tab(com.music.bitchord.ui.icons.PrismGlyphs.Cast, "Output", ink.copy(alpha = 0.7f), onOpenOutput)
         }

@@ -155,7 +155,7 @@ object PodcastNav {
     fun close() = stack.clear()
 }
 
-private val Green = com.music.bitchord.ui.components.PrismViolet
+private val Green: Color get() = com.music.bitchord.ui.components.PrismViolet
 
 private fun cat(title: String, genre: Int?, color: Long, term: String? = null) = PodcastCategory(title, genre, term, color)
 

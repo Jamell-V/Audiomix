@@ -42,7 +42,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.ui.components.contextClick
 import com.music.bitchord.ui.components.longPressMenuClickable
 
-private val SpotGreen = com.music.bitchord.ui.components.PrismViolet
+private val SpotGreen: Color get() = com.music.bitchord.ui.components.PrismViolet
 private val SpotTile = Color(0xFF2A2A2A)
 private val SpotChip = Color(0xFF2A2A2A)
 private val SpotGrey = Color(0xFFB3B3B3)

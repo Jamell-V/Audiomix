@@ -784,6 +784,9 @@ internal fun PlayerActionRow(
     /** Audiomix: the music video is showing, so the camera is lit. */
     videoActive: Boolean = false,
 ) {
+    // Audiomix: with no official video the button is faint and does nothing.
+    val videoOpens = videoAvailable || videoActive
+    val openVideo: () -> Unit = if (videoOpens) onOpenVideo else ({})
     val showPartyButton by PlayerSettings.showListenTogetherButton.collectAsStateWithLifecycle()
     val inParty = rememberPartyBadge().inParty
     // Just the output glyph in the middle.
@@ -800,7 +803,7 @@ internal fun PlayerActionRow(
             d = capPlayer, lyricsOpen = lyricsOpen, shuffleEnabled = shuffleEnabled, repeatMode = repeatMode,
             videoAvailable = videoAvailable, videoActive = videoActive, onToggleLyrics = onToggleLyrics, onToggleQueue = onToggleQueue,
             onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat, onOpenOutput = onOpenOutput,
-            onOpenVideo = onOpenVideo,
+            onOpenVideo = openVideo,
         )
     ) return
     // The usual row, exactly as drawn: speech bubble, camera and queue in one glass pill.
@@ -828,7 +831,7 @@ internal fun PlayerActionRow(
                     1 -> BottomGlyph(
                         icon = BitChordIcons.VideoCamera,
                         contentDescription = "Video",
-                        onClick = onOpenVideo,
+                        onClick = openVideo,
                         highlighted = videoActive,
                         vibrant = true,
                         faded = !videoAvailable && !videoActive,
@@ -959,9 +962,10 @@ internal fun PlayerActionRow(
                     BottomGlyph(
                         icon = BitChordIcons.VideoCamera,
                         contentDescription = "Video",
-                        onClick = onOpenVideo,
+                        onClick = openVideo,
                         highlighted = videoActive,
                         vibrant = true,
+                        faded = !videoOpens,
                     )
                 }
             }
@@ -1781,6 +1785,7 @@ private fun BottomGlyph(
             // Audiomix: lit, as a soft see-through rounded tile behind the glyph.
             .softActive(highlighted)
             .clickable(
+                enabled = !faded,
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
             ) {

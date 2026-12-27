@@ -1,5 +1,9 @@
 package com.music.bitchord.data
 
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.music.bitchord.data.DebugLog as Log
 import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.InnertubeParser
@@ -726,36 +730,47 @@ object YtMusicRepository {
      * for a catalogue track. Returns null when no video version is found.
      */
     suspend fun resolveVideo(song: Song): Song? {
-        if (song.isVideo) return null
+        // A real video is its own picture; only a lyric video or re-upload is looked past.
+        if (song.isVideo && !MusicVideoMatch.unofficialPicture(song)) return null
         videoVersionCache[song.videoId]?.let { return it }
-        val target = TrackMatcher.targetOf(song)
+        if (song.videoId in _noOfficialVideo.value) return null
+        val wanted = if (song.isVideo) MusicVideoMatch.songOf(song) else song
+        var answered = false
         // Audiomix: YouTube's own pairing and the searches are asked together.
         val found = kotlinx.coroutines.coroutineScope {
-            val official = async { officialVersion(song, wantAudio = false) }
-            val searches = TrackMatcher.queries(target).take(2).map { query ->
+            val official = async { officialVersion(wanted, wantAudio = false) }
+            val searches = listOf(
+                "${wanted.title} ${wanted.artist}",
+                "${wanted.title} ${wanted.artist} official video",
+            ).map { query ->
                 async {
                     search(query, SearchFilter.VIDEOS)
+                        .onSuccess { answered = true }
                         .getOrNull()
                         ?.filterIsInstance<SearchResult.Track>()
                         ?.map { it.song }
                         .orEmpty()
                 }
             }
-            official.await()?.also { searches.forEach { it.cancel() } } ?: run {
-                // Audiomix: only this song by this artist; never another singer's take on it.
-                val candidates = searches.flatMap { it.await() }.filter { sameSongVideo(song, it) }
-                TrackMatcher.best(candidates, target)
-                    // A music video is often much longer than the song: same title and
-                    // artist is enough, whatever the length.
-                    ?: TrackMatcher.bestOfficialAudioForVideo(candidates, target)
-                    ?: looseVideo(song, candidates)
-            }
+            official.await()?.takeUnless { MusicVideoMatch.unofficialPicture(it) }
+                ?.also { searches.forEach { it.cancel() } }
+                // Official videos only: the artist's channel or their label, never lyrics.
+                ?: MusicVideoMatch.pick(wanted, searches.flatMap { it.await() })
         }
-        // Only a find is remembered, so a tap after a bad connection looks again.
+        // Only an answer is remembered, so a bad connection looks again.
         if (found != null) videoVersionCache[song.videoId] = found
-        else Log.w(TAG, "video switch: no video match for '${song.title}' by '${song.artist}'")
+        else if (answered) _noOfficialVideo.update { it + song.videoId }
         return found
     }
+
+    private val _noOfficialVideo = MutableStateFlow(emptySet<String>())
+
+    /** Songs looked up and found to have no official music video: their Video button is faint. */
+    val noOfficialVideo: StateFlow<Set<String>> = _noOfficialVideo.asStateFlow()
+
+    /** Whether a video's own picture may be shown: not a lyric video or a re-upload. */
+    fun pictureAllowed(video: Song): Boolean =
+        videoVersionCache.values.any { it?.videoId == video.videoId } || !MusicVideoMatch.unofficialPicture(video)
 
     /** Whether [video] is [song] itself by its own artist, not a cover, karaoke or a namesake. */
     private fun sameSongVideo(song: Song, video: Song): Boolean {

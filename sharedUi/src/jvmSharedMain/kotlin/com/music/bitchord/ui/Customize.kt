@@ -134,6 +134,9 @@ object Customize {
     /** Whole-app look: 0 Audiomix, 1 Spotify, 2 Apple Music, 3 Tidal, 4 Spotify on Prism's light page (the default). */
     val appLook = MutableStateFlow(0)
 
+    /** Audiomix: the Material colour of the whole app: 0 blue, 1 green, 2 rose, 3 sand. */
+    val materialColour = MutableStateFlow(0)
+
     /** 1: the bottom bar slides away while scrolling down; 0 keeps it in place. */
     val navAutoHide = MutableStateFlow(1)
     /** The bar and mini player take the colour of the cover that is playing. */
@@ -361,6 +364,7 @@ object Customize {
         "nav_style2" to navStyle,
         "widget_style" to widgetStyle,
         "app_look" to appLook,
+        "material_colour" to materialColour,
         "dj_host_show" to djHostShow,
         "dj_voice" to djVoice,
         "dj_listen" to djListen,

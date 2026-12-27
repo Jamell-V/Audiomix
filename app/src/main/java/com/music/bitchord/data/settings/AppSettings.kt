@@ -652,6 +652,14 @@ object AppSettings {
     /** Audiomix: set once the listener flips full-screen cover art in Settings; then it beats the player design. */
     val fullBleedChosen = MutableStateFlow(false)
 
+    /** Audiomix: the music video's layout: filling like the cover, or a card. */
+    val videoFillsCover = MutableStateFlow(false)
+
+    fun setVideoFillsCover(value: Boolean) {
+        videoFillsCover.value = value
+        prefs.edit().putBoolean("video_fills_cover", value).apply()
+    }
+
     /**
      * The album and playlist page's answer to [fullBleedArtwork]: the sleeve
      * runs edge to edge off the top of the screen and dissolves into the page
@@ -1290,6 +1298,7 @@ object AppSettings {
         signatureApiEnabled.value = prefs.getBoolean(KEY_SIGNATURE_API_ENABLED, false)
         signatureApiUrl.value = normalizeSignatureApiUrl(prefs.getString(KEY_SIGNATURE_API_URL, "").orEmpty())
         fullBleedArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_ARTWORK, true)
+        videoFillsCover.value = prefs.getBoolean("video_fills_cover", false)
         fullBleedChosen.value = prefs.getBoolean("full_bleed_chosen", false)
         fullBleedDetailArtwork.value = prefs.getBoolean(KEY_FULL_BLEED_DETAIL_ARTWORK, false)
         showTotalDuration.value = prefs.getBoolean(KEY_SHOW_TOTAL_DURATION, false)

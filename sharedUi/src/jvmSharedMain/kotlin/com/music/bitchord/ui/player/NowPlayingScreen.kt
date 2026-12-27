@@ -1094,8 +1094,8 @@ fun NowPlayingScreen(
     // Audiomix: look up this song's music video while the player is open, so the camera
     // button switches to it at once. Waits a moment so it never slows the song starting.
     LaunchedEffect(song.videoId) {
-        if (!song.isVideo) {
-            kotlinx.coroutines.delay(3_000)
+        if (!song.isVideo || !com.music.bitchord.data.YtMusicRepository.pictureAllowed(song)) {
+            kotlinx.coroutines.delay(800)
             runCatching {
                 com.music.bitchord.data.YtMusicRepository.resolveVideo(song)
                     ?.takeIf { it.videoId != song.videoId }
@@ -1103,6 +1103,7 @@ fun NowPlayingScreen(
             }
         }
     }
+    val noOfficialVideo by com.music.bitchord.data.YtMusicRepository.noOfficialVideo.collectAsStateWithLifecycle()
     // Whether the picture has a frame on screen; the still frame shows until then.
     var videoRendered by remember(song.videoId) { mutableStateOf(false) }
     // The picture's shape, read only at layout (see the sleeve's card rect), so
@@ -1148,10 +1149,13 @@ fun NowPlayingScreen(
     // on offer anyway — Android ignores orientation requests on large screens.
     val fullscreenInPlace = videoFullscreenInPlace(windowWidth, windowHeight)
     var inPlaceFullscreen by rememberSaveable { mutableStateOf(false) }
+    // Audiomix: full screen with the phone upright, reached by the rotate button.
+    var uprightFullscreen by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(fullscreenInPlace, videoMode) {
         if (!fullscreenInPlace || !videoMode) inPlaceFullscreen = false
+        if (!videoMode) uprightFullscreen = false
     }
-    val videoFullscreen = videoMode && if (fullscreenInPlace) inPlaceFullscreen else sideways
+    val videoFullscreen = videoMode && if (fullscreenInPlace) inPlaceFullscreen else sideways || uprightFullscreen
     val enterFullscreen = {
         if (fullscreenInPlace) {
             inPlaceFullscreen = true
@@ -1164,6 +1168,7 @@ fun NowPlayingScreen(
         if (fullscreenInPlace) {
             inPlaceFullscreen = false
         } else {
+            uprightFullscreen = false
             fullscreenRequested = false
             screenOrientation.portrait()
         }
@@ -1403,7 +1408,7 @@ fun NowPlayingScreen(
     // turns the screen back, so Home would be left sideways. First in this list
     // so anything opened over the video, such as its quality sheet, closes first.
     PlayerBackHandler(
-        enabled = if (fullscreenInPlace) videoFullscreen else sideways && (videoMode || fullscreenRequested),
+        enabled = if (fullscreenInPlace) videoFullscreen else uprightFullscreen || sideways && (videoMode || fullscreenRequested),
         onBack = exitFullscreen,
     )
 
@@ -1984,7 +1989,7 @@ fun NowPlayingScreen(
             onListenTogether = onListenTogether,
             onOpenListenTogetherMembers = openListenTogetherMembers,
             onOpenVideo = onOpenVideo,
-            videoAvailable = true,
+            videoAvailable = videoMode || song.videoId !in noOfficialVideo,
             videoActive = videoMode,
         )
       }
@@ -2347,6 +2352,16 @@ fun NowPlayingScreen(
                     rendered = videoRendered,
                     onRenderedChanged = { videoRendered = it },
                     onExitFullscreen = exitFullscreen,
+                    onRotate = if (fullscreenInPlace) null else {
+                        {
+                            if (sideways) {
+                                uprightFullscreen = true
+                                screenOrientation.portrait()
+                            } else {
+                                screenOrientation.landscape()
+                            }
+                        }
+                    },
                     onOpenQuality = { showVideoQuality = true },
                     scrubber = {
                         PlayerScrubber(
@@ -4149,57 +4164,54 @@ fun NowPlayingScreen(
                                 val videoAspect by PlayerPlatform.host.musicVideoAspect
                                     .collectAsStateWithLifecycle()
                                 val aspect = videoAspect.coerceIn(1f, 2.4f)
-                                Box(
+                                val fillsCover by PlayerSettings.videoFillsCover.collectAsStateWithLifecycle()
+                                var cropped by rememberSaveable { mutableStateOf(true) }
+                                // Audiomix: edge to edge like the cover, or a big card
+                                // with a small margin; a fitted card is the video's shape.
+                                val screen = if (playerBounds.width > 0) playerBounds.width else boxWidthPx
+                                fun frameWidth(margin: Int) = if (fillsCover) screen else screen - margin * 2
+                                fun frameHeight(width: Int, side: Int): Int = when {
+                                    fillsCover -> -bannerTopPx + side + with(density) { groupTop.roundToPx() }
+                                    cropped -> side
+                                    else -> (width / aspect).roundToInt()
+                                }
+                                PlayerVideoFrame(
+                                    videoId = song.videoId,
+                                    fillsCover = fillsCover,
+                                    cropped = cropped,
+                                    rendered = videoRendered,
+                                    onRenderedChanged = { videoRendered = it },
+                                    onToggleLayout = { PlayerSettings.setVideoFillsCover(!fillsCover) },
+                                    onToggleCrop = { cropped = !cropped },
+                                    onFullscreen = enterFullscreen,
+                                    onOpenQuality = { showVideoQuality = true },
                                     modifier = Modifier
                                         .offset {
-                                            if (squareVideo) {
-                                                val side = artSize().roundToPx()
-                                                return@offset IntOffset(
-                                                    fromStart(artStart().roundToPx().toFloat(), side.toFloat()).roundToInt(),
-                                                    artTop().roundToPx(),
-                                                )
+                                            val width = frameWidth(10.dp.roundToPx())
+                                            val height = frameHeight(width, artSize().roundToPx())
+                                            val y = when {
+                                                fillsCover -> bannerTopPx
+                                                cropped -> artTop().roundToPx()
+                                                else -> (artTop() + artSize() / 2).roundToPx() - height / 2
                                             }
-                                            val height = (boxWidthPx / aspect).roundToInt()
-                                            val centre = (artTop() + artSize() / 2).roundToPx()
-                                            IntOffset(0, centre - height / 2)
+                                            IntOffset(0, y)
                                         }
-                                        .layout { measurable, _ ->
-                                            val width = if (squareVideo) artSize().roundToPx() else boxWidthPx
-                                            val height = if (squareVideo) width else (boxWidthPx / aspect).roundToInt()
+                                        .layout { measurable, outer ->
+                                            val width = frameWidth(10.dp.roundToPx()).coerceAtLeast(1)
+                                            val gap = if (fillsCover) 12.dp.roundToPx() else 0
+                                            val height = (frameHeight(width, artSize().roundToPx()) + gap).coerceAtLeast(1)
                                             val placeable = measurable.measure(Constraints.fixed(width, height))
-                                            layout(width, height) { placeable.placeRelative(0, 0) }
+                                            // Reported within the box and placed by hand, so a
+                                            // wider or taller picture spills where it is meant to.
+                                            val w = minOf(width, boxWidthPx)
+                                            val h = if (outer.hasBoundedHeight) minOf(height, outer.maxHeight) else height
+                                            layout(w, h) { placeable.place((boxWidthPx - width) / 2, 0) }
                                         }
                                         .graphicsLayer {
                                             alpha = (1f - p() * 2f).coerceIn(0f, 1f)
                                             translationX = swipeSettle.value * (1f - p())
                                         },
-                                ) {
-                                    // Black with a spinner under the picture until
-                                    // its first frame lands.
-                                    if (!videoRendered) {
-                                        VideoLoadingBackdrop(
-                                            Modifier
-                                                .fillMaxSize()
-                                                .clip(com.music.bitchord.ui.appCorner(10)),
-                                        )
-                                    }
-                                    MusicVideoSurface(
-                                        videoId = song.videoId,
-                                        fit = !squareVideo,
-                                        onRenderedChanged = { videoRendered = it },
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .clip(com.music.bitchord.ui.appCorner(10)),
-                                    )
-                                    VideoCornerControls(
-                                        fullscreen = false,
-                                        onToggleFullscreen = enterFullscreen,
-                                        onOpenQuality = { showVideoQuality = true },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(8.dp),
-                                    )
-                                }
+                                )
                             }
                         }
 

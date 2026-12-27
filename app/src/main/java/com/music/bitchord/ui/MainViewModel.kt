@@ -2241,6 +2241,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     LikeState.dropUnconfirmedLikes()
                 }
                 com.music.bitchord.ui.home.Loved.rememberLiked(page.likedSongs)
+                com.music.bitchord.data.stats.TasteMemory.rememberSaved(page.likedSongs + page.librarySongs)
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
                 else UiState.Success(page.copy(likedContinuation = null))
             },

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.animation.core.animateFloatAsState
@@ -253,7 +254,7 @@ fun WrappedStories(
                         Icon(com.music.bitchord.ui.icons.PrismGlyphs.Equalizer, null, tint = Color.White, modifier = Modifier.size(15.dp))
                         Text(
                             "${track.title} • ${track.artist}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 6.dp).width(180.dp),
+                            maxLines = 1, modifier = Modifier.padding(start = 6.dp).width(180.dp).basicMarquee(iterations = Int.MAX_VALUE),
                         )
                     }
                 } else {

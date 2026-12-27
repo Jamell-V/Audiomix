@@ -15,10 +15,8 @@ import kotlin.random.Random
  * Only songs the listener has never played. The history is used to learn their
  * taste, not to repeat it:
  *
- * 1. Taste. Every song in the listening history gets a weight: plays and minutes
- *    this month count most, all-time plays count too, songs played to the end
- *    count more, and songs or artists the listener keeps skipping count less
- *    ([TasteMemory]).
+ * 1. Taste. Learned by [NewToYou] from plays, minutes, likes and downloads, fading
+ *    with age so that it follows their listening gradually.
  * 2. Seeds. Up to eight songs are drawn by that weight, at most two per artist,
  *    so the mix covers the whole of the listener's taste rather than one corner.
  * 3. Sound-alikes. For each seed, YouTube Music's own station: the songs it
@@ -129,42 +127,21 @@ object SmartMix {
         accountHeard: Set<String> = emptySet(),
     ): Pair<List<Pair<Song, Double>>, List<Song>> {
         run {
-            val month = ListeningStats.summary(ReplayPeriod.THIS_MONTH)
-            val all = ListeningStats.summary(ReplayPeriod.ALL_TIME)
-
-            val history = HashMap<String, Song>()
-            val weight = HashMap<String, Double>()
-            all.songs.forEach { r ->
-                history[r.song.videoId] = r.song
-                weight.merge(r.song.videoId, r.plays * 0.5 + r.ms / 600_000.0, Double::plus)
-            }
-            month.songs.forEach { r ->
-                history[r.song.videoId] = r.song
-                weight.merge(r.song.videoId, r.plays * 2.0 + r.ms / 300_000.0, Double::plus)
-            }
-            val liked = weight.mapNotNull { (id, w) ->
-                val song = history[id] ?: return@mapNotNull null
-                val skips = TasteMemory.skips(id)
-                if (skips >= 3) return@mapNotNull null
-                val bonus = 1.0 + 0.2 * TasteMemory.finishes(id).coerceAtMost(10)
-                song to w * bonus / (1.0 + skips + 0.3 * TasteMemory.artistSkips(song))
-            }.filter { it.second > 0.0 }.toMutableList()
+            // What they like, learned from all their listening, likes and downloads.
+            val taste = NewToYou.index()
+            val liked = taste.seeds.toMutableList()
             // The account's own songs count too: played ones strongly, the rest
             // (what YouTube already recommends) lightly.
             account.distinctBy { it.videoId }.forEach { song ->
-                if (song.videoId in weight || TasteMemory.skips(song.videoId) >= 3) return@forEach
+                if (liked.any { it.first.videoId == song.videoId } || TasteMemory.skips(song.videoId) >= 3) return@forEach
                 liked += song to if (song.videoId in accountHeard) 1.5 else 0.6
             }
             if (liked.isEmpty()) throw NoHistory()
 
-            // Everything already heard, by id and by "title|artist" so another
+            // Everything they already have, by id and by "title|artist" so another
             // upload of the same song does not sneak back in.
-            val heardIds = history.keys + TasteMemory.knownIds() + accountHeard
-            val heardKeys = (history.values + account.filter { it.videoId in accountHeard }).map(::songKey).toHashSet()
-
-            val favouriteArtists = (month.artists.take(20) + all.artists.take(20))
-                .map { it.title.lowercase() }
-                .toSet()
+            val heardIds = taste.ids + accountHeard
+            val heardKeys = taste.keys + account.filter { it.videoId in accountHeard }.map(::songKey)
 
             val seeds = pickSeeds(liked, 12)
             // Songs YouTube already put in front of the listener are not new finds either.
@@ -205,8 +182,7 @@ object SmartMix {
                 if (skips >= 1) return@mapNotNull null
                 val agree = (agreement[s.videoId] ?: 1).coerceAtLeast(0)
                 var sc = (score[s.videoId] ?: 0.0) + 1.6 * agree
-                if (TasteMemory.artistKey(s) in favouriteArtists) sc += 0.6
-                sc -= 0.4 * TasteMemory.artistSkips(s)
+                sc += 0.9 * NewToYou.affinity(s, taste)
                 s to sc * Random.nextDouble(0.9, 1.1)
             }.sortedByDescending { it.second }
                 .map { it.first }
@@ -217,9 +193,7 @@ object SmartMix {
         }
     }
 
-    private fun songKey(s: Song): String =
-        s.title.lowercase().replace(Regex("""\s*[(\[].*?[)\]]"""), "").replace(Regex("[^a-z0-9]"), "") +
-            "|" + (TasteMemory.artistKey(s) ?: "")
+    private fun songKey(s: Song): String = NewToYou.key(s)
 
     /** Draws up to [n] seeds by weight, no more than two from one artist. */
     private fun pickSeeds(pool: List<Pair<Song, Double>>, n: Int): List<Song> {

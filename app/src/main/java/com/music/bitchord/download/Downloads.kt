@@ -134,6 +134,11 @@ object Downloads {
 
     private val _savedMetadata = MutableStateFlow<Map<String, SavedSongMetadata>>(emptyMap())
 
+    /** Audiomix: what has been downloaded, by name, so it is not suggested back as new. */
+    fun savedSongs(): List<com.music.bitchord.data.model.Song> = _savedMetadata.value.values.map {
+        com.music.bitchord.data.model.Song(it.videoId, it.title, it.artist, it.thumbnailUrl, it.durationText)
+    }
+
     private val _collections = MutableStateFlow<Map<String, SavedCollection>>(emptyMap())
 
     /**

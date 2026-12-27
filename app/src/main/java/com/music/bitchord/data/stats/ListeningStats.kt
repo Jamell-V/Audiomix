@@ -429,6 +429,14 @@ object ListeningStats {
         }
     }
 
+    /** Audiomix: every track ever recorded, month by month, on this and any synced device. */
+    suspend fun everyTrack(): List<TrackEntry> = withContext(Dispatchers.IO) {
+        flushAndAwait()
+        allMonths().flatMap { month ->
+            (listOfNotNull(read(month.toString())) + PeerListening.buckets(month.toString())).flatMap { it.tracks }
+        }
+    }
+
     /**
      * One calendar [year] in full, for the Replay year story.
      *

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.title
 import com.music.bitchord.ui.inText
@@ -213,7 +214,7 @@ private fun SongsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                         )
                         AsyncImage(
                             model = s.cover, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxHeight().aspectRatio(1f).clip(com.music.bitchord.ui.appCorner(14)),
+                            modifier = Modifier.fillMaxHeight().aspectRatio(1f).clip(com.music.bitchord.ui.appCorner(14)).glassOver(com.music.bitchord.ui.appCorner(14)),
                         )
                         Spacer(Modifier.width(12.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {
@@ -269,7 +270,7 @@ private fun ArtistsCard(data: YearInMusic, k: Float, onOpen: () -> Unit) {
                         Box(Modifier.size(d)) {
                             AsyncImage(
                                 model = a.cover, contentDescription = null, contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                modifier = Modifier.fillMaxSize().clip(CircleShape).glassOver(CircleShape),
                             )
                             Box(
                                 Modifier.align(Alignment.BottomEnd).clip(CircleShape)
@@ -523,7 +524,7 @@ private fun YearMainCard(data: YearInMusic, onClick: () -> Unit, k: Float) {
                     ) {
                         AsyncImage(
                             model = cover, contentDescription = null, contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxHeight().aspectRatio(1f).clip(CircleShape),
+                            modifier = Modifier.fillMaxHeight().aspectRatio(1f).clip(CircleShape).glassOver(CircleShape),
                         )
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.Center) {

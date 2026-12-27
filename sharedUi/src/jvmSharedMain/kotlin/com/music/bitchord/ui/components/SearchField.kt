@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.background
@@ -81,7 +82,7 @@ fun SearchField(
                     // Fixed height prevents the row from growing when text is entered
                     Modifier
                         .height(46.dp)
-                        .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11))
+                        .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
                 },
             )
             // Asymmetric: the magnifier is a button now and wants a real touch

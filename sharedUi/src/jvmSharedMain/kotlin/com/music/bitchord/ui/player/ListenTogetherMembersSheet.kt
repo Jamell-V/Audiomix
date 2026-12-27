@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -101,7 +102,7 @@ private fun MemberDrawerRow(member: PartyMember, isYou: Boolean) {
                 AsyncImage(
                     model = member.avatarUrl,
                     contentDescription = null,
-                    modifier = Modifier.size(40.dp).clip(CircleShape),
+                    modifier = Modifier.size(40.dp).clip(CircleShape).glassOver(CircleShape),
                 )
             } else {
                 Text(

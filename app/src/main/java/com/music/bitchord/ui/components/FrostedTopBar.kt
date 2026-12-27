@@ -645,7 +645,7 @@ private fun RefreshPuck(refreshing: Boolean, pullFraction: () -> Float, modifier
                 }
                 .shadow(6.dp, CircleShape)
                 .size(PUCK_SIZE)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) {
             val indicatorModifier = Modifier.size(22.dp)

@@ -3,6 +3,7 @@ package com.music.bitchord.ui.screens
 // Audiomix: the artist page, laid out as Spotify has it, in the colours of Home. Parts come from
 // Prism Music (GPL-3.0, https://github.com/yigder/Prism).
 
+import com.music.bitchord.ui.glassPane
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.content.Context
 import com.music.bitchord.data.model.SearchResult
@@ -232,12 +233,12 @@ internal fun PrismArtistPage(
                     // Follow and Play as two matching pills, the row centred.
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         if (latest != null) {
-                            Art(latest.thumbnailUrl, Modifier.size(width = 30.dp, height = 40.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, soft, RoundedCornerShape(6.dp)).clickable { onItemClick(latest) })
+                            Art(latest.thumbnailUrl, Modifier.size(width = 30.dp, height = 40.dp).clip(RoundedCornerShape(6.dp)).border(1.5.dp, soft, RoundedCornerShape(6.dp)).glassPane(RoundedCornerShape(6.dp)).clickable { onItemClick(latest) })
                             Spacer(Modifier.width(14.dp))
                         }
                         val pill: @Composable (String, () -> Unit) -> Unit = { label, onClick ->
                             Box(
-                                Modifier.width(112.dp).clip(CircleShape).border(1.dp, soft.copy(alpha = 0.6f), CircleShape).clickable(onClick = onClick).padding(vertical = 7.dp),
+                                Modifier.width(112.dp).clip(CircleShape).border(1.dp, soft.copy(alpha = 0.6f), CircleShape).glassPane(CircleShape).clickable(onClick = onClick).padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center,
                             ) { Text(label, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
                         }

@@ -278,7 +278,7 @@ private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) 
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 22.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11))
+            .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -471,7 +471,7 @@ private fun NewPlaylistForm(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11))
+                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -598,7 +598,7 @@ internal fun RenamePlaylistForm(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11))
+                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
                 .padding(horizontal = 12.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {

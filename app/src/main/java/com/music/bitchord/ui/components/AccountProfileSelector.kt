@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassOver
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -136,7 +137,7 @@ fun AccountProfileSelector(
 }
 
 @Composable private fun Avatar(url: String?, size: Dp) {
-    if (url != null) AsyncImage(url, null, Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape))
+    if (url != null) AsyncImage(url, null, Modifier.size(size).clip(androidx.compose.foundation.shape.CircleShape).glassOver(androidx.compose.foundation.shape.CircleShape))
     else Icon(com.music.bitchord.ui.AudiomixGlyphs.glyph("user", 1.9f), null, Modifier.size(size), tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
@@ -146,7 +147,7 @@ fun AccountProfileSelector(
     Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable(role = Role.RadioButton, onClick = if (managing) onRemove else onClick)
         .semantics { contentDescription = description }
         .padding(horizontal = 20.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (profile.avatar != null) AsyncImage(profile.avatar, null, Modifier.size(46.dp).clip(androidx.compose.foundation.shape.CircleShape))
+        if (profile.avatar != null) AsyncImage(profile.avatar, null, Modifier.size(46.dp).clip(androidx.compose.foundation.shape.CircleShape).glassOver(androidx.compose.foundation.shape.CircleShape))
         else Icon(com.music.bitchord.ui.AudiomixGlyphs.glyph("user", 1.9f), null, Modifier.size(46.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(Modifier.width(12.dp)); Column(Modifier.weight(1f)) {
             Text(profile.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 16.5.sp)

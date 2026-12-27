@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
@@ -256,7 +257,7 @@ private fun TourPage(c: ChangeItem, here: Boolean, away: () -> Float) {
                 coil3.compose.AsyncImage(
                     it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
                     modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).glassOver(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
                         .border(1.dp, cs.onBackground.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(26.dp)),
                 )
             }

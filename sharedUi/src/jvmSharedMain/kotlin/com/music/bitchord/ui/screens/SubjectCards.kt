@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -127,7 +128,7 @@ internal fun SubjectCard(
                     model = cover,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
-                    modifier = Modifier.size(art).clip(RoundedCornerShape(if (page == 1) 200.dp else 16.dp)),
+                    modifier = Modifier.size(art).clip(RoundedCornerShape(if (page == 1) 200.dp else 16.dp)).glassOver(RoundedCornerShape(if (page == 1) 200.dp else 16.dp)),
                 )
                 Spacer(Modifier.width(16.dp))
             }

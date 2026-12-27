@@ -1759,7 +1759,7 @@ private fun YearInMusicCard(
             .background(fill).glassPane(shape)
             .replayShine()
             .then(
-                if (cardStyle == 4) Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), shape) else Modifier,
+                if (cardStyle == 4) Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), shape).glassPane(shape) else Modifier,
             )
             .clickable(onClick = onClick)
             .padding(22.dp),
@@ -2039,7 +2039,7 @@ private fun YearWidgetCard(
                 1.5.dp,
                 ink.copy(alpha = 0.22f),
                 shape,
-            )
+            ).glassPane(shape)
             .clickable { if (song != null) onOpenPlayer() else onReplay() },
     ) {
         // The cover at the top exactly as the player shows it, melting into the
@@ -2302,7 +2302,7 @@ private fun AiDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
             .fillMaxWidth()
             .clip(shape)
             .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.10f)))).glassPane(shape)
-            .border(1.dp, accent.copy(alpha = 0.35f), shape)
+            .border(1.dp, accent.copy(alpha = 0.35f), shape).glassPane(shape)
             .clickable(enabled = !busy, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 16.dp),
     ) {
@@ -2367,7 +2367,7 @@ private fun YearExtraCard(
             .clip(shape)
             .background(fill).glassPane(shape)
             .replayShine()
-            .border(1.dp, ink.copy(alpha = 0.14f), shape)
+            .border(1.dp, ink.copy(alpha = 0.14f), shape).glassPane(shape)
             .clickable(onClick = onClick)
             .padding(22.dp),
         verticalArrangement = Arrangement.Center,

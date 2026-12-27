@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.softRaise
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -1447,7 +1448,7 @@ private fun RadioArt(name: String, centre: String?, left: String?, right: String
         fun face(url: String?, size: androidx.compose.ui.unit.Dp, x: androidx.compose.ui.unit.Dp) {
             AsyncImage(
                 url.artworkAt(226), null, contentScale = ContentScale.Crop,
-                modifier = Modifier.padding(start = x, top = w * 0.43f - size / 2).size(size).clip(CircleShape).border(2.dp, colour, CircleShape),
+                modifier = Modifier.padding(start = x, top = w * 0.43f - size / 2).size(size).clip(CircleShape).glassOver(CircleShape).border(2.dp, colour, CircleShape),
             )
         }
         face(left, w * 0.36f, 2.dp)
@@ -1512,7 +1513,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
             .clickable(onClick = onOpen).padding(14.dp),
     ) {
         Row {
-            Cover(if (data.about != null) data.art else officialArt(data.art, data.line.substringBefore(" \u2022 "), data.name), null, Modifier.size(80.dp).clip(com.music.bitchord.ui.artCorner(4)), 226)
+            Cover(if (data.about != null) data.art else officialArt(data.art, data.line.substringBefore(" \u2022 "), data.name), null, Modifier.size(80.dp).clip(com.music.bitchord.ui.artCorner(4)).glassOver(com.music.bitchord.ui.artCorner(4)), 226)
             Column(Modifier.weight(1f).padding(start = 14.dp, top = 2.dp)) {
                 Text(data.name, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 Text(data.line, color = soft, fontSize = 14.sp, lineHeight = 19.sp)

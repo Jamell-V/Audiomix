@@ -1305,7 +1305,7 @@ private fun CircleIconButton(
             // The glass rim the floating bars wear, with Liquid Glass on. Rim
             // only: over the page's flat tint a blurred fill would look the same.
             .liquidGlassRim(CircleShape)
-            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape)
+            .border(1.dp, Color.White.copy(alpha = TOP_RELEASE_EDGE_ALPHA), CircleShape).glassPane(CircleShape)
             .clickable(enabled = enabled) {
                 haptics.play(haptic)
                 onClick()

@@ -185,7 +185,7 @@ internal fun SpotifyMiniCard(
             }
             .clip(RoundedCornerShape(18.dp))
             // The big player's own colours: the cover, blurred, under a soft veil; fainter at the foot.
-            .border(1.dp, ink.copy(alpha = if (light) 0.04f else 0.07f), RoundedCornerShape(18.dp))
+            .border(1.dp, ink.copy(alpha = if (light) 0.04f else 0.07f), RoundedCornerShape(18.dp)).glassPane(RoundedCornerShape(18.dp))
             .clickable(onClick = onExpand),
     ) {
         // On glass the card is clear, so the pane shows through it.

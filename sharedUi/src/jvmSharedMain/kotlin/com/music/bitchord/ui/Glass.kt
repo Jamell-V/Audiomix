@@ -76,7 +76,7 @@ fun Modifier.glassPane(shape: Shape, strength: Float = 1f): Modifier = drawWithC
 }
 
 /** The same light laid over a picture, so cards filled with art are glass too. Does nothing with glass off. */
-fun Modifier.glassOver(shape: Shape): Modifier = drawWithContent {
+fun Modifier.glassOver(shape: Shape, rim: Boolean = true): Modifier = drawWithContent {
     drawContent()
     val level = GlassLook.level
     if (level == 0) return@drawWithContent
@@ -91,6 +91,7 @@ fun Modifier.glassOver(shape: Shape): Modifier = drawWithContent {
             start = Offset.Zero, end = Offset(size.width, size.height),
         ),
     )
+    if (!rim) return@drawWithContent
     drawOutline(
         outline,
         Brush.linearGradient(

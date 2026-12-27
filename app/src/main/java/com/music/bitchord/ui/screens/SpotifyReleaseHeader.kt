@@ -133,7 +133,7 @@ internal fun SpotifyReleaseHeader(
                     Icon(
                         if (saved) com.music.bitchord.ui.icons.PrismGlyphs.CheckCircle else com.music.bitchord.ui.components.ThickIcons.AddCircle, if (saved) "Saved" else "Save",
                         tint = if (saved) MaterialTheme.colorScheme.primary else ink.copy(alpha = 0.75f),
-                        modifier = Modifier.padding(end = 8.dp).size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(onClick = onToggleLibrary).padding(11.dp),
+                        modifier = Modifier.padding(end = 8.dp).size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable(onClick = onToggleLibrary).padding(11.dp),
                     )
                 }
                 if (onDownloadAll != null) {
@@ -152,7 +152,7 @@ internal fun SpotifyReleaseHeader(
                 // A list made on this phone has no address to share.
                 if (!page.browseId.startsWith("local:")) Icon(
                     com.music.bitchord.ui.icons.PrismGlyphs.Share, "Share", tint = ink.copy(alpha = 0.75f),
-                    modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable {
+                    modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable {
                         val id = page.browseId.removePrefix("VL")
                         context.startActivity(
                             Intent.createChooser(
@@ -171,9 +171,9 @@ internal fun SpotifyReleaseHeader(
                 if (!above) extras()
                 if (search != null) search(Modifier.weight(1f).padding(start = if (above || small == 0) 0.dp else 2.dp, end = 10.dp))
                 else Spacer(Modifier.weight(1f))
-                Icon(com.music.bitchord.ui.icons.BitChordIcons.Shuffle, "Shuffle", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(onClick = onShuffle).padding(12.dp))
+                Icon(com.music.bitchord.ui.icons.BitChordIcons.Shuffle, "Shuffle", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable(onClick = onShuffle).padding(12.dp))
                 Spacer(Modifier.width(8.dp))
-                Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).clickable(enabled = songs.isNotEmpty(), onClick = onPlay).padding(12.dp))
+                Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = ink.copy(alpha = 0.75f), modifier = Modifier.size(48.dp).clip(CircleShape).border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape).glassPane(CircleShape).clickable(enabled = songs.isNotEmpty(), onClick = onPlay).padding(12.dp))
             }
         }
     }

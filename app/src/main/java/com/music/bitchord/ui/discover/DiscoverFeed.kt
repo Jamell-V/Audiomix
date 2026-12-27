@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.discover
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
 import android.content.Context
@@ -546,7 +547,7 @@ private fun SongCard(
                     if (artist?.channelId != null) {
                         Text(
                             if (following) "Following" else "Follow", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp,
-                            modifier = Modifier.padding(start = 10.dp).clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
+                            modifier = Modifier.padding(start = 10.dp).clip(CircleShape).border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape).glassPane(CircleShape)
                                 .clickable {
                                     val channel = artist?.channelId ?: return@clickable
                                     val target2 = !following
@@ -590,7 +591,7 @@ private fun SongCard(
                         .clickable(onClick = onPlayFull).padding(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(com.music.bitchord.ui.appCorner(4)))
+                    AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(com.music.bitchord.ui.appCorner(4)).glassOver(com.music.bitchord.ui.appCorner(4)))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                         Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(song.artist, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

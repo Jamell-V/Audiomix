@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassOver
 import androidx.compose.ui.text.font.FontWeight
 import com.music.bitchord.ui.prismPage
@@ -573,6 +574,7 @@ private fun TopResultCard(
 ) {
     Column(
         modifier = modifier
+            .appear()
             .fillMaxWidth()
             .prismPage(MaterialTheme.colorScheme.background)
             .padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 18.dp, bottom = 8.dp)

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
@@ -108,6 +109,7 @@ internal fun SubjectCard(
     val alpha = if (glass == 1) 0.45f + 0.55f * opacity / 100f else 1f
     Box(
         Modifier
+            .appear()
             .padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
             .fillMaxWidth(widthFrac)
             .height(height)

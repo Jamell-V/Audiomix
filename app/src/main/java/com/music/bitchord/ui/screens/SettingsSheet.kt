@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.components.PageAlert
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.RepeatMode
@@ -3507,6 +3508,7 @@ internal fun SettingsGroup(
     // Audiomix: the card is frosted glass.
     Column(
         modifier = Modifier
+            .appear()
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
             .settingsGlassCard(SETTINGS_CARD),

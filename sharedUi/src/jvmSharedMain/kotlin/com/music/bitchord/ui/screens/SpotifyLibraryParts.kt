@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -197,7 +198,7 @@ private fun CardPiece(name: String, first: Boolean, last: Boolean, content: @Com
     val top = if (first) 28.dp else 6.dp
     val foot = if (last) 28.dp else 6.dp
     val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot)
-    Column(Modifier.fillMaxWidth().padding(bottom = if (last) 8.dp else 0.dp)) {
+    Column(Modifier.appear().fillMaxWidth().padding(bottom = if (last) 8.dp else 0.dp)) {
         if (first) {
             Text(
                 name, color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold,

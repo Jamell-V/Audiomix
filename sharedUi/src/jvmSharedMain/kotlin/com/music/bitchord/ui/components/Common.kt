@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.ui.LocalPullToRefreshEnabled
@@ -518,6 +519,7 @@ private fun SongRowContent(
     val unavailable = song.isMatchMissing
     Row(
         modifier = modifier
+            .appear()
             .fillMaxWidth()
             .alpha(if (unavailable) 0.45f else 1f)
             .background(activeBackground)

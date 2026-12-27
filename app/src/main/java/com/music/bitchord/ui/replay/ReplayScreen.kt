@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import com.music.bitchord.ui.appear
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -554,6 +555,7 @@ private fun ReplayChartRow(row: ReplayRow, circular: Boolean, dark: Boolean, onC
     val shape = if (circular) CircleShape else com.music.bitchord.ui.appCorner(6)
     Row(
         Modifier
+            .appear()
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(horizontal = PAGE_GUTTER + 4.dp, vertical = 7.dp),

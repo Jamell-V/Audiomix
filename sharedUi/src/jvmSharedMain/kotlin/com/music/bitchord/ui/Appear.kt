@@ -31,7 +31,7 @@ fun Modifier.appear(rise: Boolean = true): Modifier {
     val p = remember { Animatable(0f) }
     var seen by remember { mutableStateOf(false) }
     var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(seen) { if (seen) p.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(seen) { if (seen) p.animateTo(1f, tween(420, easing = FastOutSlowInEasing)) }
     // Something never laid on a screen (a picture being made) is shown all the same.
     LaunchedEffect(Unit) { delay(1200); if (!placed) seen = true }
     // Once it has arrived it costs nothing while scrolling.
@@ -43,8 +43,8 @@ fun Modifier.appear(rise: Boolean = true): Modifier {
     }.graphicsLayer {
         val v = p.value
         alpha = v
-        if (rise) translationY = (1f - v) * 120.dp.toPx()
-        val s = 0.8f + 0.2f * v
+        if (rise) translationY = (1f - v) * 44.dp.toPx()
+        val s = 0.93f + 0.07f * v
         scaleX = s
         scaleY = s
     }

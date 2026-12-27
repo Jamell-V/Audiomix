@@ -256,7 +256,7 @@ private fun BookTiles(list: List<PodcastCategory>) {
             Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { category ->
                     Box(
-                        Modifier.weight(1f).height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8))
+                        Modifier.weight(1f).appear().height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8))
                             .clickable { PodcastNav.open(PodcastPage.Books(category)) },
                     ) {
                         Text(category.title, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(12.dp))

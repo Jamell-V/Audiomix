@@ -308,7 +308,7 @@ private fun CategoryTile(category: PodcastCategory, modifier: Modifier) {
         // A different show on each tile, where charts overlap.
         value = showsOf(category).let { it.getOrNull(category.title.length % 3) ?: it.firstOrNull() }?.art
     }
-    Box(modifier.height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8)).clickable { PodcastNav.open(PodcastPage.Category(category)) }) {
+    Box(modifier.appear().height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8)).clickable { PodcastNav.open(PodcastPage.Category(category)) }) {
         if (cover != null) Cover(cover, null, Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 6.dp).size(60.dp).rotate(18f).clip(artCorner(4)).glassOver(artCorner(4)), 226)
         Text(category.title, color = Color.White, fontSize = 15.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(10.dp).fillMaxWidth(0.86f))
     }

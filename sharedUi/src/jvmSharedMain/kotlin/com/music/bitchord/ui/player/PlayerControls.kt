@@ -1256,6 +1256,7 @@ private fun TransportGlyph(
     skipMotion: PlayerSkipMotion? = null,
     skipPrevious: Boolean = false,
     playPauseMotion: ExpandedPlayPauseMotion? = null,
+    modifier: Modifier = Modifier,
 ) {
     val haptics = rememberHaptics()
     val interactionSource = remember { MutableInteractionSource() }
@@ -1265,7 +1266,7 @@ private fun TransportGlyph(
         label = "transportAlpha",
     )
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(touchSize)
             .then(
                 if (skipMotion != null) Modifier.playerSkipPressCircle(

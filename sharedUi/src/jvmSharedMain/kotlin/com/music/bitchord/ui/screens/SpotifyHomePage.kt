@@ -1375,10 +1375,6 @@ private fun CardView(
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.width(width).longPressMenuClickable(onClick = onClick, onLongClick = onHold, markId = card.item.videoId)) {
         Box(Modifier.size(width).clip(if (card.round) CircleShape else com.music.bitchord.ui.artCorner(8)).background(ink.copy(alpha = 0.08f))) {
-            if (com.music.bitchord.ui.podcasts.PodcastNav.busy(card.song?.videoId)) Box(
-                Modifier.align(Alignment.Center).zIndex(1f).size(44.dp).clip(CircleShape).background(Color(0xB3000000)),
-                contentAlignment = Alignment.Center,
-            ) { Busy(24.dp, Color.White) }
             if (art != null) art() else when (card.item.browseId) {
                 "VLLM" -> LikedMusicArt(Modifier.fillMaxSize())
                 // A show's or book's art sits within its card, so no corner of it is cut.
@@ -1582,8 +1578,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
                 contentAlignment = Alignment.Center,
             ) {
                 val pause = mineNow && nav.playing
-                if (data.songs.any { nav.busy(it.videoId) }) Busy(24.dp, Color.Black)
-                else Icon(if (pause) com.music.bitchord.ui.icons.PrismGlyphs.Pause else com.music.bitchord.ui.icons.PrismGlyphs.Play, if (pause) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(28.dp))
+                Icon(if (pause) com.music.bitchord.ui.icons.PrismGlyphs.Pause else com.music.bitchord.ui.icons.PrismGlyphs.Play, if (pause) "Pause" else "Play", tint = Color.Black, modifier = Modifier.size(28.dp))
             }
         }
     }
@@ -1651,8 +1646,7 @@ private fun EpisodeRow(card: Card, onOpen: () -> Unit, onPlay: () -> Unit) {
                 )
                 Text(card.song?.durationText.orEmpty(), color = grey, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
                 Box(Modifier.size(32.dp).clip(CircleShape).background(ink).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
-                    if (com.music.bitchord.ui.podcasts.PodcastNav.busy(card.song?.videoId)) Busy(16.dp, MaterialTheme.colorScheme.background)
-                    else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
+                    Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
                 }
             }
         }

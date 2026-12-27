@@ -1,5 +1,10 @@
 package com.music.bitchord.ui.theme
 
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -24,7 +29,8 @@ internal object SoftPress : IndicationNodeFactory {
     override fun hashCode(): Int = -7
 }
 
-private class SoftPressNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode {
+private class SoftPressNode(private val source: InteractionSource) :
+    Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private val level = Animatable(0f)
 
     override fun onAttach() {
@@ -35,9 +41,14 @@ private class SoftPressNode(private val source: InteractionSource) : Modifier.No
                 moving?.cancel()
                 moving = launch {
                     // Eases in, then melts away slowly.
-                    level.animateTo(1f, tween(130, easing = FastOutSlowInEasing))
+                    level.animateTo(1f, tween(140, easing = FastOutSlowInEasing))
                     if (touch !is PressInteraction.Press) {
-                        level.animateTo(0f, tween(460, easing = FastOutSlowInEasing))
+                        // The faintest tick, and only for a real tap: a scroll cancels instead.
+                        if (touch is PressInteraction.Release) {
+                            currentValueOf(LocalHapticFeedback).performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        // Springs back, going a whisker past its size before it settles.
+                        level.animateTo(0f, spring(dampingRatio = 0.55f, stiffness = 260f))
                     }
                 }
             }
@@ -47,15 +58,17 @@ private class SoftPressNode(private val source: InteractionSource) : Modifier.No
     override fun ContentDrawScope.draw() {
         val p = level.value
         // A whole page or a big panel neither shrinks nor tints.
-        if (p == 0f || size.height > 220.dp.toPx()) {
+        if (p == 0f || size.height > 380.dp.toPx()) {
             drawContent()
             return
         }
-        scale(1f - 0.045f * p) { this@draw.drawContent() }
+        // The same few points in from the edge for a small button or a big card.
+        val shrink = minOf(0.055f, 7.dp.toPx() / maxOf(size.width, size.height, 1f))
+        scale(1f - shrink * p) { this@draw.drawContent() }
         // A rounded, faint wash: a square patch of colour reads as hard.
         drawRoundRect(
             com.music.bitchord.ui.components.accentNow,
-            alpha = (0.13f * p).coerceIn(0f, 1f),
+            alpha = (0.09f * p).coerceIn(0f, 1f),
             cornerRadius = CornerRadius(minOf(26.dp.toPx(), size.minDimension / 2f)),
         )
     }

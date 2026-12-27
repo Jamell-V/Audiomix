@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 
 import androidx.compose.foundation.background
@@ -87,7 +88,7 @@ fun ExploreCard(item: MoodGenre, style: Int, modifier: Modifier = Modifier) {
             drawRect(Brush.linearGradient(listOf(Color.White.copy(alpha = 0.28f), Color.Transparent, Color.White.copy(alpha = 0.10f))))
         }.border(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.8f), Color.White.copy(alpha = 0.1f), Color.White.copy(alpha = 0.5f))), com.music.bitchord.ui.appCorner(26))
     } else Modifier
-    val pane = if (liquid != 1 && style != 5) Modifier.clip(com.music.bitchord.ui.appCorner(26)).glassPane(com.music.bitchord.ui.appCorner(26)) else Modifier
+    val pane = if (liquid != 1 && style != 5) Modifier.clip(com.music.bitchord.ui.appCorner(26)).glassOver(com.music.bitchord.ui.appCorner(26)) else Modifier
     ExploreCardBody(item, style, modifier.then(glassy).then(pane))
 }
 

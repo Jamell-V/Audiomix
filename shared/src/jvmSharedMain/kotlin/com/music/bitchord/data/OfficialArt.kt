@@ -6,6 +6,7 @@ import java.net.URL
 import java.net.URLEncoder
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -25,8 +26,31 @@ object OfficialArt {
     val longForm = ConcurrentHashMap<String, Boolean>()
 
     private val video = Regex("""ytimg\.com/vi(?:_webp)?/([\w-]{11})/""")
-    private val asked = Semaphore(3)
-    private val file by lazy { File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_covers") }
+    private val asked = Semaphore(8)
+    private val later = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val waiting = java.util.concurrent.atomic.AtomicInteger()
+    private val oneAtATime = Semaphore(1)
+
+    /** The frame's cover when it has been found before; never asks. */
+    fun knownFrame(url: String): String? = video.find(url)?.groupValues?.get(1)?.let { known["frame|$it"]?.ifEmpty { null } }
+
+    /** Looks for a frame's cover behind everything else; a crowd of them is let go. */
+    fun lookLater(url: String) {
+        val id = video.find(url)?.groupValues?.get(1) ?: return
+        if (known.containsKey("frame|$id")) return
+        if (waiting.incrementAndGet() > 12) {
+            waiting.decrementAndGet()
+            return
+        }
+        later.launch {
+            try {
+                oneAtATime.withPermit { forFrame(url) }
+            } finally {
+                waiting.decrementAndGet()
+            }
+        }
+    }
+    private val file by lazy { File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_covers2") }
     private val known by lazy {
         ConcurrentHashMap<String, String>().also { map ->
             runCatching {
@@ -92,6 +116,17 @@ object OfficialArt {
     }
 
     private fun bookCover(title: String): String {
+        val apple = runCatching { appleBookCover(title) }
+        apple.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        // Apple turns away a crowd of questions; Open Library has the classics too.
+        val main = plain(title.split('|', '[', '(', '–', '—', ':').first().split(" - ", " by ").first())
+        if (main.isEmpty()) return apple.getOrThrow()
+        val doc = get("https://openlibrary.org/search.json?limit=5&fields=title,cover_i&title=" + enc(main))["docs"]!!.jsonArray
+            .map { it.jsonObject }.firstOrNull { it["cover_i"] != null && plain(it.text("title")).startsWith(main) }
+        return doc?.let { "https://covers.openlibrary.org/b/id/${it.text("cover_i")}-L.jpg" } ?: apple.getOrThrow()
+    }
+
+    private fun appleBookCover(title: String): String {
         val whole = " ${plain(title)} "
         val main = title.split('|', '[', '(', '–', '—', ':').first().split(" - ", " by ").first()
         val term = plain(main).ifEmpty { plain(title) }

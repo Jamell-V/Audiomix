@@ -1065,8 +1065,8 @@ fun NowPlayingScreen(
     val playerDesign = com.music.bitchord.ui.PlayerDesigns.rememberActive()
     // Once the listener flips the Settings switch themselves, it wins over the design.
     val fullBleedChosen by PlayerSettings.fullBleedChosen.collectAsStateWithLifecycle()
-    val fullBleedArt = if (fullBleedChosen) fullBleedArtSetting
-        else playerDesign?.let { it.cover == 0 } ?: fullBleedArtSetting
+    // Audiomix: the cover always fills the top of the player. There is no square card look.
+    val fullBleedArt = true
     val sessionCanvas = rememberCanvasArtwork(song)?.takeUnless { videoMode }
         ?.nowPlayingRendition(fullCanvasWindow)
     val coverEntry = remember(song.videoId, song.queueEntryId, queue, queueIndex) {
@@ -3632,7 +3632,7 @@ fun NowPlayingScreen(
                         // How far the expanded sleeve is the banner rather than the
                         // card. Zero until there is a banner to be, which is to say
                         // until [heroHeight] and the player's width have been measured.
-                        fun bannerShare(): Float = if (heroHeight > 0.dp && playerBounds.width > 0) {
+                        fun bannerShare(): Float = if (heroMode) {
                             autoMixStaticSleeveShare(fullBleedArt, heroT.value, heroIncomingStill != null)
                         } else 0f
                         // How much of the banner is on screen: its share, given up as
@@ -3671,14 +3671,18 @@ fun NowPlayingScreen(
                             val card = cardRect()
                             val share = bannerShare()
                             if (share == 0f) return card
+                            // Before the first measure the width of the box itself
+                            // stands in, so the cover is full from its first frame.
+                            val wide = if (playerBounds.width > 0) playerBounds.width.toFloat() else boxWidthPx.toFloat()
                             val banner = with(density) {
                                 Rect(
-                                    offset = Offset(-(playerBounds.width - boxWidthPx) / 2f, bannerTopPx.toFloat()),
+                                    offset = Offset(-(wide - boxWidthPx) / 2f, bannerTopPx.toFloat()),
                                     // A portrait clip's still is as tall as the clip
                                     // is, from the same top edge.
                                     size = Size(
-                                        playerBounds.width.toFloat(),
-                                        sleeveStillBottomPx().takeIf { it > 0f } ?: heroHeight.roundToPx().toFloat(),
+                                        wide,
+                                        sleeveStillBottomPx().takeIf { it > 0f }
+                                            ?: heroHeight.roundToPx().takeIf { it > 0 }?.toFloat() ?: wide * 1.2f,
                                     ),
                                 )
                             }
@@ -3797,9 +3801,6 @@ fun NowPlayingScreen(
                                     // would open bare backdrop down the screen's edges,
                                     // and the mini player's cover does neither.
                                     val share = bannerShare()
-                                    // Never a square card first: until the screen has been
-                                    // measured the cover is not drawn, then it fills at once.
-                                    alpha = if (heroMode && share == 0f) 0f else 1f
                                     val idle = cardScale()
                                     val t = dockT()
                                     val open = idle + (1f - idle) * share

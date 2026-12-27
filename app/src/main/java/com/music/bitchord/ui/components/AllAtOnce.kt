@@ -24,15 +24,17 @@ object ImagesInFlight : coil3.EventListener() {
     private val count = AtomicInteger()
     val busy: Boolean get() = count.get() > 0
 
+    private fun ahead(request: ImageRequest) = request.memoryCachePolicy == coil3.request.CachePolicy.DISABLED
+
     override fun onStart(request: ImageRequest) {
-        count.incrementAndGet()
+        if (!ahead(request)) count.incrementAndGet()
     }
 
-    override fun onSuccess(request: ImageRequest, result: SuccessResult) = done()
+    override fun onSuccess(request: ImageRequest, result: SuccessResult) { if (!ahead(request)) done() }
 
-    override fun onError(request: ImageRequest, result: ErrorResult) = done()
+    override fun onError(request: ImageRequest, result: ErrorResult) { if (!ahead(request)) done() }
 
-    override fun onCancel(request: ImageRequest) = done()
+    override fun onCancel(request: ImageRequest) { if (!ahead(request)) done() }
 
     private fun done() {
         count.updateAndGet { (it - 1).coerceAtLeast(0) }
@@ -53,7 +55,7 @@ fun AllAtOnce(key: String, skip: Boolean = false, content: @Composable () -> Uni
         if (shown) return@LaunchedEffect
         // Long enough for the page to have asked for what it needs.
         delay(60)
-        withTimeoutOrNull(550) {
+        withTimeoutOrNull(150) {
             var quiet = 0
             while (quiet < 3) {
                 delay(60)

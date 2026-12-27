@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.ui.glassPane
+import com.music.bitchord.ui.softRaise
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Animatable
@@ -97,6 +98,7 @@ private fun HomeLyricsCard() {
         Modifier.padding(horizontal = 16.dp).fillMaxWidth()
             // Grows and shrinks gently as words come and go.
             .animateContentSize(tween(340, easing = FastOutSlowInEasing))
+            .softRaise(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             // The same curve as the tiles above (58 dp high), at every "corners" setting.
             .clip(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             .glassPane(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))

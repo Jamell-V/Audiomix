@@ -5,5 +5,6 @@ storygenres; tap 50 40; wait 3
 storyend; pull; wait 3
 settings; wait 8
 homesettings; wait 8
+home; wait 8
 home; taptext =Library; wait 4; scroll
 homeglass; wait 12

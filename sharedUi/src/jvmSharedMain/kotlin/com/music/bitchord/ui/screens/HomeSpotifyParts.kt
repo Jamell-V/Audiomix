@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens
 
 import com.music.bitchord.ui.glassPane
+import com.music.bitchord.ui.softRaise
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.heightIn
@@ -115,6 +116,7 @@ internal fun HomeQuickGrid(
         Row(
             modifier.heightIn(min = 58.dp)
                 .shadow(7.dp, com.music.bitchord.ui.appCorner(10))
+                .softRaise(com.music.bitchord.ui.appCorner(10))
                 .clip(com.music.bitchord.ui.appCorner(10))
                 .background(
                     Brush.verticalGradient(
@@ -283,6 +285,7 @@ private fun DjTile(modifier: Modifier, onClick: () -> Unit) {
     Row(
         modifier.heightIn(min = 58.dp)
                 .shadow(7.dp, com.music.bitchord.ui.appCorner(10))
+                .softRaise(com.music.bitchord.ui.appCorner(10))
                 .clip(com.music.bitchord.ui.appCorner(10))
                 .background(
                     Brush.verticalGradient(

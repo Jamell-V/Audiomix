@@ -4,7 +4,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -65,6 +73,30 @@ fun Modifier.glassPane(shape: Shape): Modifier = drawWithContent {
         ),
         style = Stroke(if (level == 3) 1.6.dp.toPx() else 1.dp.toPx()),
     )
+}
+
+/**
+ * A barely-there shadow that lifts a card off the page. Drawn only outside the card, so a see-through
+ * (glass) card is not dirtied by it. Put before the clip.
+ */
+fun Modifier.softRaise(shape: Shape): Modifier = drawBehind {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val card = Path().apply { addOutline(outline) }
+    val corner = when (outline) {
+        is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
+        else -> 0f
+    }
+    clipPath(card, ClipOp.Difference) {
+        for (i in 1..7) {
+            val spread = i.dp.toPx()
+            drawRoundRect(
+                Color.Black.copy(alpha = 0.014f),
+                topLeft = Offset(-spread, -spread + 3.dp.toPx()),
+                size = Size(size.width + spread * 2, size.height + spread * 2),
+                cornerRadius = CornerRadius(corner + spread),
+            )
+        }
+    }
 }
 
 /** Soft pools of the Material colour on the page, so there is something for the glass to show. */

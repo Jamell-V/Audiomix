@@ -145,11 +145,12 @@ private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
         Modifier.fillMaxWidth().clip(CARD).background(richFace()).glassPane(CARD).clickable(onClick = onOpen).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReplayBadge()
+        val counted = month?.takeIf { it.totalMs >= COUNTED_MS }
+        ReplayBadge(minutesText(counted?.totalMs ?: 0L))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text("Replay", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (month == null || month.totalMs < COUNTED_MS) "Your listening, any time span" else "${minutesText(month.totalMs)} minutes this month",
+                if (counted == null) "Your listening, any time span" else "Minutes this month",
                 color = ink.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -159,42 +160,40 @@ private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
     }
 }
 
-/** A circle in the chosen Material colour: an arrow running round a small play mark. */
+/** A circle in the chosen Material colour with this month's minutes in the middle of it. */
 @Composable
-private fun ReplayBadge() {
+private fun ReplayBadge(minutes: String) {
     val accent = com.music.bitchord.ui.components.accentNow
-    androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
-        drawCircle(
+    // Sized in dp so a large phone font never pushes the number out of the circle.
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) {
+        when {
+            minutes.length <= 3 -> 21.dp
+            minutes.length == 4 -> 18.dp
+            minutes.length == 5 -> 16.dp
+            else -> 13.dp
+        }.toSp()
+    }
+    Box(
+        Modifier.size(60.dp).clip(CircleShape).background(
             androidx.compose.ui.graphics.Brush.linearGradient(
                 listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.22f), accent),
             ),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            minutes, color = Color.White, fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            style = androidx.compose.material3.LocalTextStyle.current.merge(
+                androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                        androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                    ),
+                ),
+            ),
         )
-        val u = size.width / 46f
-        val line = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 2.8f * u,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-        )
-        // The ring, open at the top left, and the head pointing back into the gap.
-        drawArc(
-            Color.White, startAngle = -90f, sweepAngle = 295f, useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(11f * u, 11f * u),
-            size = androidx.compose.ui.geometry.Size(24f * u, 24f * u), style = line,
-        )
-        val head = androidx.compose.ui.graphics.Path().apply {
-            moveTo(27f * u, 6.5f * u)
-            lineTo(22.5f * u, 11f * u)
-            lineTo(27f * u, 15.5f * u)
-        }
-        drawPath(head, Color.White, style = line)
-        val play = androidx.compose.ui.graphics.Path().apply {
-            moveTo(20.2f * u, 18.6f * u)
-            lineTo(28.4f * u, 23f * u)
-            lineTo(20.2f * u, 27.4f * u)
-            close()
-        }
-        drawPath(play, Color.White)
-        drawPath(play, Color.White, style = line)
     }
 }
 

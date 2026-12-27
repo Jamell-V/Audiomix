@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.components
 
 import android.content.Intent
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,7 +17,7 @@ fun CrashReportPrompt() {
     val context = LocalContext.current
     var note by remember { mutableStateOf(CrashNote.take(context)) }
     val report = note ?: return
-    AlertDialog(
+    PageAlert(
         onDismissRequest = { note = null },
         title = { Text("Audiomix closed unexpectedly") },
         text = { Text("The reason was saved on your phone. Share it so it can be fixed.") },

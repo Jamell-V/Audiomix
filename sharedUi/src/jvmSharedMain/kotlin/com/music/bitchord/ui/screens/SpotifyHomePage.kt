@@ -622,7 +622,9 @@ internal fun SpotifyHomePage(
     val own = topNames.take(10).shuffled(deal(4)).mapNotNull { n -> everySong.filter { firstName(it.artist).equals(n, true) }.shuffled(deal(6)).firstOrNull() }
     val others = discovered.shuffled(deal(7)).distinctBy { firstName(it.artist).lowercase() }.take(5)
     // The listener's own and newly found, turn about.
-    val seeds = kept("seeds") { (0 until maxOf(own.size, others.size)).flatMap { listOfNotNull(own.getOrNull(it), others.getOrNull(it)) }.distinctBy { it.videoId } }
+    val seeds = kept("seeds") { (0 until maxOf(own.size, others.size)).flatMap { listOfNotNull(own.getOrNull(it), others.getOrNull(it)) }.distinctBy { it.videoId }
+        // Artists whose radio card has not been shown come first.
+        .sortedBy { Freshness.seen("st:" + firstName(it.artist).lowercase()) } }
 
     fun seedName(i: Int): String = seeds.getOrNull(i)?.let { firstName(it.artist) } ?: artist(i)
 
@@ -831,6 +833,7 @@ internal fun SpotifyHomePage(
         val songs = kept("station:$id") { unheard(stationSongs(seed)).take(25).takeIf { it.size >= 3 }.orEmpty() }
         if (songs.size < 3) return
         claim(songs)
+        Freshness.mark("st:" + firstName(seed.artist).lowercase())
         val art = songs.first().thumbnailUrl
         val who = names(songs, 5)
         val item = HomeCollections.card("radio-${seed.videoId}", HomeCollection("$name Radio", who, art, songs))
@@ -992,13 +995,14 @@ internal fun SpotifyHomePage(
     row("More like ${seedName(1)}", take("t6", more(1), 10), header = avatarHeader("More like", seedName(1)))
     row("Albums by artists you follow", take("t7", albums("${turned(2)} album${angled(2)}") + albums("${turned(3)} album${angled(3)}"), 8))
 
-    val featured = take("t8", albums("${artist(0)} album${angled(0)}"), 1).firstOrNull()
-    preview("album", "More like ${artist(0)}", releasePreview(featured, featured?.subtitle?.ifBlank { artist(0) } ?: artist(0), featured?.let { "${it.title} \u2022 ${it.label ?: "Album"}" }.orEmpty(), (featured?.label ?: "Album").lowercase()))
+    val featured = take("t8", (0..3).flatMap { albums("${artist(it)} album${angled(it)}") + albums("${turned(it)} album${angled(it)}") }, 1).firstOrNull()
+    preview("album", "An album for you", releasePreview(featured, featured?.subtitle?.ifBlank { artist(0) } ?: artist(0), featured?.let { "${it.title} \u2022 ${it.label ?: "Album"}" }.orEmpty(), (featured?.label ?: "Album").lowercase()))
 
     // Stations: the artists played most, then well-known ones of the same kind.
     val kinds = com.music.bitchord.ui.home.TasteArtists.kinds
     val near = kinds.filter { (_, names) -> topNames.take(8).any { t -> names.any { it.equals(t, true) } } }.ifEmpty { kinds }.flatMap { it.second }
-    val stationNames = (topNames.filter { sure(it) }.take(5) + near.shuffled(deal(8)).take(8)).distinctBy { it.lowercase() }.take(10)
+    val stationNames = (topNames.filter { sure(it) }.take(12).shuffled(deal(9)) + near.shuffled(deal(8))).distinctBy { it.lowercase() }
+        .sortedBy { Freshness.seen("rd:" + it.lowercase()) }.take(10)
     fun ownSongs(name: String) = spokenOrSongs("s:$name").filter { firstName(it.artist).equals(name, true) && !it.isLong() }
     LaunchedEffect(stationNames) { stationNames.forEach { fetch("s:$it") } }
     val stationSeeds = stationNames.mapNotNull { ownSongs(it).firstOrNull()?.videoId }
@@ -1014,7 +1018,7 @@ internal fun SpotifyHomePage(
                 .distinctBy { it.sameAs() }.take(20).takeIf { it.size >= 5 }.orEmpty()
         }.also { claim(it) }
         if (songs.isEmpty()) null else seed to songs
-    }.take(8)
+    }.take(8).onEach { Freshness.mark("rd:" + firstName(it.first.artist).lowercase()) }
     if (radios.size >= FEWEST) {
         val cards = radios.map { (seed, songs) ->
             Card("radio:${seed.videoId}", firstName(seed.artist), names(songs, 4), seed.thumbnailUrl, item = seed.card().item)
@@ -1048,8 +1052,8 @@ internal fun SpotifyHomePage(
 
     station(seeds.getOrNull(2), "Made for you", seedName(2), "made-1")
 
-    val fans = take("t13", clean(playlists("${seedName(2)} mix${angled(3)}").take(3)), 1).firstOrNull()
-    preview("fans", "For fans of ${seedName(2)}", releasePreview(fans, fans?.title.orEmpty(), "Playlist", "playlist"))
+    val fans = take("t13", clean(playlists("${seedName(2)} mix${angled(3)}").take(3) + playlists("${turned(0)} mix${angled(1)}").take(3) + playlists("${turned(1)} mix${angled(2)}").take(3)), 1).firstOrNull()
+    preview("fans", "A playlist for you", releasePreview(fans, fans?.title.orEmpty(), "Playlist", "playlist"))
 
     val throwbacks = take("t14", decades.flatMap { clean(playlists(it).take(3)).take(1) }, 6)
     row("Throwback", throwbacks, showTitle = false, art = { card, index -> BigTextArt(card.art, decades.firstOrNull { d -> playlists(d).any { it.key == card.key } } ?: card.title) })
@@ -1072,7 +1076,8 @@ internal fun SpotifyHomePage(
     })
 
     station(seeds.getOrNull(3), "Made for you", seedName(3), "made-2")
-    val single = more(3).firstOrNull()?.song
+    val single = more(3).mapNotNull { it.song }.firstOrNull { !Freshness.seen("s:" + it.sameAs()) }
+    if (single != null) claim(listOf(single))
     if (single != null) {
         val item = HomeCollections.card(single.videoId, HomeCollection(single.title, "Single \u2022 ${single.artist}", single.thumbnailUrl, listOf(single)))
         preview("single", "More like ${seedName(3)}", Preview(single.videoId, firstName(single.artist), "${single.title} \u2022 Single", single.thumbnailUrl, listOf(single), "single", item))

@@ -76,10 +76,6 @@ internal fun AlertAction(
 /** Hairline separator — [HorizontalDivider][androidx.compose.material3.HorizontalDivider]'s 1dp reads as a bar at this scale. */
 @Composable
 internal fun AlertRule(modifier: Modifier = Modifier) {
-    Box(
-        modifier
-            .fillMaxWidth()
-            .height(0.5.dp)
-            .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.14f)),
-    )
+    // Audiomix: no divider lines; a little air does the parting.
+    Box(modifier.height(4.dp))
 }

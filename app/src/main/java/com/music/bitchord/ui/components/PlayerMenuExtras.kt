@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
@@ -65,7 +64,7 @@ fun TagDialog(song: Song, onPlay: (List<Song>) -> Unit, onDismiss: () -> Unit) {
         mine = tags
         SongTags.set(context, song, tags)
     }
-    AlertDialog(
+    PageAlert(
         onDismissRequest = onDismiss,
         title = { Text("Tags") },
         text = {
@@ -98,7 +97,7 @@ object MenuHidden {
 
 @Composable
 fun EditMenuDialog(rows: List<Pair<String, String>>, hidden: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
+    PageAlert(
         onDismissRequest = onDismiss,
         title = { Text("Edit this menu") },
         text = {

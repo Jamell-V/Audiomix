@@ -37,6 +37,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.decoder.ffmpeg.FfmpegLibrary
 import androidx.media3.datasource.DefaultDataSource
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.ResolvingDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.DecoderReuseEvaluation
@@ -1898,7 +1899,14 @@ class PlaybackService : MediaLibraryService() {
             // Innermost, so it chunks the real googlevideo URL the resolver
             // above has already substituted in — see [ChunkedDataSource] for
             // why an open-ended read of one is worth avoiding.
-            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES),
+            ChunkedDataSource.Factory(OkHttpDataSource.Factory(Http.client), STREAM_CHUNK_BYTES) { spec, code ->
+                StreamResolver.sameFileElsewhere(spec.uri.toString(), code)?.let { url ->
+                    spec.buildUpon()
+                        .setUri(Uri.parse(url))
+                        .setHttpRequestHeaders(StreamResolver.mediaHeadersFor(url))
+                        .build()
+                }
+            },
         ) { dataSpec ->
             // Wrapped rather than folded into the resolver above so the record
             // is made in one place for every branch of it, and made from what
@@ -4247,7 +4255,7 @@ class PlaybackService : MediaLibraryService() {
         // that from Android's audio server, but direct USB and AAudio exclusive
         // feed the DAC from this process, and without it a screen-off phone
         // suspends mid-track and the stream underruns.
-        .setWakeMode(C.WAKE_MODE_LOCAL)
+        .setWakeMode(C.WAKE_MODE_NETWORK)
         // Back restarts the track once you're this far into it; only a
         // press before that steps to the previous one.
         .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
@@ -4682,8 +4690,15 @@ class PlaybackService : MediaLibraryService() {
      * response or a dropped connection is worth another go.
      */
     private class PermanentAwareLoadErrorPolicy : DefaultLoadErrorHandlingPolicy() {
+        /** A lost connection is waited out (about five minutes) rather than given up on. */
+        override fun getMinimumLoadableRetryCount(dataType: Int): Int = 60
+
         override fun getRetryDelayMsFor(loadErrorInfo: LoadErrorHandlingPolicy.LoadErrorInfo): Long {
             if (isPermanent(loadErrorInfo.exception)) return C.TIME_UNSET
+            // A server that answered "no" will say it again: that goes to [recoverFrom] soon.
+            if (loadErrorInfo.exception is HttpDataSource.InvalidResponseCodeException &&
+                loadErrorInfo.errorCount > 3
+            ) return C.TIME_UNSET
             return super.getRetryDelayMsFor(loadErrorInfo)
         }
 

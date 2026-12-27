@@ -1731,25 +1731,8 @@ private fun BitChordApp(
     }
 
     LaunchedEffect(Unit) {
-        MusicVideoEngine.fellBack.collect { why -> showQueueNotice("Using YouTube's player: $why") }
+        MusicVideoEngine.fellBack.collect { why -> showQueueNotice("Trying YouTube's own page: $why") }
     }
-    // A picture that cannot be had: back to the song, saying why, never a spinner that stays.
-    LaunchedEffect(controller) {
-        MusicVideoEngine.failed.collect { (videoId, why) ->
-            val c = controller ?: return@collect
-            if (c.currentMediaItem?.mediaId != videoId) return@collect
-            showQueueNotice("Video didn't load. $why")
-            com.music.bitchord.playback.MusicOnlyPlayback.letGo(videoId)
-            val song = convertedFromAudio
-            if (song != null && convertedVideoId == videoId) {
-                convertedFromAudio = null
-                convertedVideoId = null
-                optimisticVersionSong = song
-                c.swapToVersion(song)
-            }
-        }
-    }
-
     fun playFrom(
         allSongs: List<Song>,
         allIndex: Int,
@@ -1868,6 +1851,12 @@ private fun BitChordApp(
                 tappedSong = song,
                 source = source,
             )
+            // A song picked on its own always carries on into more like it.
+            if (c.repeatMode != Player.REPEAT_MODE_OFF) {
+                AppSettings.setRepeatMode(Player.REPEAT_MODE_OFF)
+                c.repeatMode = Player.REPEAT_MODE_OFF
+            }
+            if (!AppSettings.autoplay.value) AppSettings.setAutoplay(true)
             c.playSongs(oneOffQueue, 0)
             // Start radio in the mini-player; the user opens the full view by tapping it.
         }
@@ -1899,10 +1888,9 @@ private fun BitChordApp(
                     playbackSourceType = PlaybackSourceType.SHARED_LINK,
                     playbackSourceId = song.videoId,
                 )
-                val related = loadAutoplayTracks(
-                    existing = listOf(seed),
-                    seedSong = seed,
-                    limit = INITIAL_RADIO_TRACKS,
+                val related = com.music.bitchord.playback.loadRadioStation(
+                    seed,
+                    INITIAL_RADIO_TRACKS,
                 ).getOrElse {
                     if (request == playRequestGeneration) {
                         Toast.makeText(context, R.string.couldnt_load_tracks, Toast.LENGTH_SHORT).show()

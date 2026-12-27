@@ -1,5 +1,7 @@
 package com.music.bitchord.playback
 
+import com.music.bitchord.data.LongForm
+import com.music.bitchord.data.OfficialArt
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.listentogether.ListenTogether
 import com.music.bitchord.data.model.SearchFilter
@@ -8,6 +10,7 @@ import com.music.bitchord.data.model.QueueTier
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.data.sources.SourceRegistry
 import com.music.bitchord.data.sources.TrackMatcher
+import com.music.bitchord.ui.podcasts.PodcastNav
 import com.music.bitchord.playback.QueueCoordinator.asQueueEntry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -103,6 +106,18 @@ suspend fun loadAutoplayTracks(
     seedSong: Song,
     limit: Int = MAX_QUEUED_AUTOPLAY,
 ): Result<List<Song>> {
+    // A podcast, a book or a long talk goes on with more of the same, never with music.
+    longFormNext(existing, seedSong, limit)?.let { next ->
+        return next.map { found ->
+            found.map {
+                it.copy(
+                    playbackSource = seedSong.playbackSource,
+                    playbackSourceType = seedSong.playbackSourceType,
+                    playbackSourceId = seedSong.playbackSourceId,
+                ).asQueueEntry(QueueTier.AUTOPLAY)
+            }
+        }
+    }
     val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
     // A music video plays on with music videos, as YouTube Music does — unless
     // they would only be converted again, when the station's songs are the answer.
@@ -128,7 +143,13 @@ suspend fun loadAutoplayTracks(
             if (fresh.isNotEmpty()) related = fresh
         }.onFailure { if (it is CancellationException) throw it }
     }
-    val extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
+    var extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
+    if (extra.isEmpty()) {
+        // The station gave nothing new: the artist's other songs, so music never stops.
+        val more = YtMusicRepository.search("${seedSong.artist} songs", SearchFilter.SONGS).getOrNull()
+            ?.filterIsInstance<SearchResult.Track>()?.map { it.song }.orEmpty()
+        extra = QueueBuilder.extend(existing, more.shuffled(), limit)
+    }
     if (extra.isEmpty()) return Result.success(emptyList())
 
     return Result.success(extra.map {
@@ -139,4 +160,65 @@ suspend fun loadAutoplayTracks(
             playbackSourceId = seedSong.playbackSourceId,
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
+}
+
+/** Null for ordinary music; otherwise what follows a podcast episode, book chapter or long talk. */
+private suspend fun longFormNext(existing: List<Song>, seedSong: Song, limit: Int): Result<List<Song>>? {
+    val id = seedSong.videoId
+    // Episodes and chapters from the podcast directory are played by their own address.
+    if (id.startsWith("http")) {
+        return runCatching { PodcastNav.after(seedSong, existing, limit) }
+            .onFailure { if (it is CancellationException) throw it }
+    }
+    val book = OfficialArt.longForm[id]
+    val seconds = seedSong.durationText?.split(':')?.fold(0) { all, n -> all * 60 + (n.trim().toIntOrNull() ?: 0) } ?: 0
+    if (book == null && seconds < 1_200) return null
+    val isBook = book ?: seedSong.title.contains(Regex("audio ?book", RegexOption.IGNORE_CASE))
+    // A long music video (a mix or a concert) is still music.
+    if (book == null && !isBook && !seedSong.title.contains(Regex("podcast|episode", RegexOption.IGNORE_CASE))) return null
+    return runCatching {
+        val query = if (isBook) "${seedSong.artist} full audiobook" else "${seedSong.artist} podcast"
+        var found = LongForm.search(query)?.songs.orEmpty()
+        val queued = existing.mapTo(HashSet()) { it.videoId }
+        if (found.none { it.videoId !in queued }) {
+            found = LongForm.search(if (isBook) "best full audiobook" else "popular podcast")?.songs.orEmpty()
+        }
+        found.filter { it.videoId !in queued && it.videoId != id }.distinctBy { it.videoId }.take(limit)
+    }.onFailure { if (it is CancellationException) throw it }
+}
+
+/** What each song's radio has already dealt, so the next tap deals something else. */
+private val dealtByRadio = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
+
+/**
+ * The radio a listener asked for by hand: a new queue every time. The song's station and the
+ * stations of a few songs in it are pooled, what was dealt before is left to the end, and the
+ * order is shuffled.
+ */
+suspend fun loadRadioStation(seedSong: Song, limit: Int): Result<List<Song>> {
+    if (seedSong.videoId.startsWith("http")) return loadAutoplayTracks(listOf(seedSong), seedSong, limit)
+    val seed = youtubeSeedFor(seedSong) ?: return Result.success(emptyList())
+    val first = YtMusicRepository.radio(seed).getOrElse { return Result.failure(it) }
+    val hops = first.filter { it.videoId != seed }.shuffled().take(3)
+    val more = kotlinx.coroutines.coroutineScope {
+        hops.map { hop -> async { YtMusicRepository.radio(hop.videoId).getOrNull().orEmpty() } }.awaitAll()
+    }.flatten()
+    val pool = (first + more).distinctBy { it.videoId }.filter { it.videoId != seed }
+    val before = dealtByRadio[seed].orEmpty()
+    val (heard, unheard) = pool.partition { it.videoId in before }
+    val picked = QueueBuilder.extend(listOf(seedSong), unheard.shuffled() + heard.shuffled(), limit)
+    if (picked.isEmpty()) return loadAutoplayTracks(listOf(seedSong), seedSong, limit)
+    // Once most of the pool has been dealt, it starts over.
+    val now = picked.map { it.videoId }
+    dealtByRadio[seed] = if (unheard.size < limit) now.toSet() else before + now
+    return Result.success(
+        picked.map {
+            it.copy(
+                radioName = seedSong.radioName,
+                playbackSource = seedSong.playbackSource,
+                playbackSourceType = seedSong.playbackSourceType,
+                playbackSourceId = seedSong.playbackSourceId,
+            ).asQueueEntry(QueueTier.AUTOPLAY)
+        },
+    )
 }

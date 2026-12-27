@@ -4363,7 +4363,7 @@ fun NowPlayingScreen(
                                 hazeState = playerHaze,
                                 overlayOpen = { overlayOpen.value },
                             ) {
-                                if (signedIn || song.localUri != null) {
+                                if (signedIn || song.localUri != null || song.videoId.startsWith("http")) {
                                     val liked = likeStatus == LikeStatus.LIKE
                                     CircleGlyph(
                                         icon = if (liked) com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled else com.music.bitchord.ui.icons.PrismGlyphs.Heart,

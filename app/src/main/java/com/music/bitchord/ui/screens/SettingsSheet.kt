@@ -1165,7 +1165,7 @@ fun SettingsScreen(
                         modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                     )
                 }
-                row("Material colour", "colour", "color", "palette", "green", "blue", "material") {
+                row("Material colour", "colour", "color", "palette", "green", "blue", "material", "off") {
                     val tone = pick("material_colour")
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Material colour", subtitle = "The background and buttons")
                     Row(
@@ -1190,6 +1190,25 @@ fun SettingsScreen(
                                 }
                                 Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
                             }
+                        }
+                        // Audiomix: no Material look at all.
+                        val off = tone == com.music.bitchord.ui.theme.MATERIAL_OFF
+                        val edge = MaterialTheme.colorScheme.onSurface
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.clickable { AppSettings.setCustom("material_colour", com.music.bitchord.ui.theme.MATERIAL_OFF) },
+                        ) {
+                            Box(
+                                Modifier.size(56.dp)
+                                    .border(2.dp, if (off) edge else Color.Transparent, CircleShape)
+                                    .padding(5.dp)
+                                    .clip(CircleShape)
+                                    .border(2.dp, edge.copy(alpha = 0.35f), CircleShape),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(if (off) "✓" else "✕", color = edge, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                            Text("Off", fontSize = 13.sp, color = edge, modifier = Modifier.padding(top = 4.dp))
                         }
                     }
                 }

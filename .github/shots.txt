@@ -12,3 +12,4 @@ homesettings; wait 8
 home; wait 8
 home; taptext =Library; wait 4; scroll
 homeglass; wait 12
+appearance; wait 8

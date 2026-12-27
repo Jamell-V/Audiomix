@@ -87,12 +87,12 @@ fun Modifier.softRaise(shape: Shape): Modifier = drawBehind {
         else -> 0f
     }
     clipPath(card, ClipOp.Difference) {
-        // Three hair-thin rings, 3 dp at the widest, so shadows never meet between two tiles.
-        for (i in 1..3) {
+        // Two hair-thin rings, 2 dp at the widest, so shadows never meet between two tiles.
+        for (i in 1..2) {
             val spread = i.dp.toPx()
             drawRoundRect(
-                Color.Black.copy(alpha = 0.010f),
-                topLeft = Offset(-spread, -spread + 1.dp.toPx()),
+                Color.Black.copy(alpha = 0.007f),
+                topLeft = Offset(-spread, -spread + 0.5.dp.toPx()),
                 size = Size(size.width + spread * 2, size.height + spread * 2),
                 cornerRadius = CornerRadius(corner + spread),
             )

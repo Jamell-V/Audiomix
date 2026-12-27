@@ -137,8 +137,8 @@ private var preloaded = false
 fun preloadShelves() {
     if (preloaded) return
     preloaded = true
-    preloadCharts()
     com.music.bitchord.ui.screens.preloadBrowse()
+    preloadCharts()
     work.launch {
         BookCategories.chunked(2).forEach { pair ->
             pair.map { c -> c.term.orEmpty() }.forEach { feedFor(it).start(it) }
@@ -415,11 +415,15 @@ private fun preloadCharts() {
 internal fun ChartPage(title: String, key: String) {
     val pool by remember(key) { Mixes.pool(key) }
     var shown by remember(key) { mutableStateOf(emptyList<Song>()) }
-    LaunchedEffect(key) { Mixes.fill(key, now = true) }
+    LaunchedEffect(key) { Mixes.fill(key) }
     // Dealt once: songs landing later must not move what is under a finger.
-    LaunchedEffect(key, pool.isNotEmpty()) { if (shown.isEmpty()) shown = pool.shuffled() }
+    LaunchedEffect(key, pool) {
+        val there = shown.mapTo(HashSet()) { it.videoId }
+        shown = shown + pool.filter { it.videoId !in there }.shuffled()
+    }
     Page(title, Color(0x40E13300)) {
-        if (shown.isEmpty()) item { Note("Getting these for the first time…") }
+        if (shown.isEmpty() && key in Mixes.failed) item { Box(Modifier.clickable { Mixes.fill(key) }) { Note("Couldn't load. Tap to try again.") } }
+        else if (shown.isEmpty()) item { Note("Loading…") }
         else grid(shown) { i, song, m -> GridCard(song.thumbnailUrl, song.title, song.artist, m) { PodcastNav.start(shown, i) } }
     }
 }

@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.podcasts
 
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import com.music.bitchord.data.ContentFilter
 import com.music.bitchord.data.LongForm
@@ -9,9 +10,11 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.CustomizeStore
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -26,12 +29,12 @@ import kotlinx.coroutines.sync.withPermit
 internal object Mixes {
     private const val KEEP = 120
     private const val STALE = 6 * 60 * 60 * 1000L
+    private const val AT_ONCE = 6
 
     private val pools = HashMap<String, MutableState<List<Song>>>()
     private val filled = HashMap<String, Long>()
     private val busy = HashSet<String>()
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Main)
-    private val gate = Semaphore(2)
 
     private fun store(key: String) = "mix_" + Integer.toHexString(key.hashCode())
 
@@ -45,24 +48,55 @@ internal object Mixes {
         )
     }
 
-    /** Fetches [key] unless it was filled lately. A tap on the page does not wait in the queue. */
-    fun fill(key: String, now: Boolean = false) {
-        val pool = pool(key)
-        if (pool.value.isNotEmpty() && System.currentTimeMillis() - (filled[key] ?: 0L) < STALE) return
-        if (!busy.add(key)) return
+    /** Pages that were asked for and brought nothing back. */
+    val failed = mutableStateListOf<String>()
+
+    private fun stale(key: String) = System.currentTimeMillis() - (filled[key] ?: 0L) >= STALE
+
+    /** A tap on a page: fetched at once, never behind the pages being filled ahead. */
+    fun fill(key: String) {
         work.launch {
-            try {
-                val found = if (now) fetch(key) else gate.withPermit { fetch(key) }
-                if (found.isNotEmpty()) keep(key, (found + pool.value).distinctBy { it.videoId }.take(KEEP))
-            } finally {
-                busy.remove(key)
-            }
+            quick(key)
+            full(key)
         }
     }
 
-    private fun keep(key: String, songs: List<Song>) {
+    /** One request, so that an empty page has songs within a moment. */
+    private suspend fun quick(key: String) {
+        if (pool(key).value.isNotEmpty() || !busy.add("quick $key")) return
+        try {
+            failed.remove(key)
+            var found = fetch(key, quick = true)
+            if (found.isEmpty()) found = fetch(key, quick = false)
+            // Marked old, so the full page is still fetched after it.
+            when {
+                pool(key).value.isNotEmpty() -> Unit
+                found.isNotEmpty() -> keep(key, found.take(KEEP), at = 0L)
+                else -> failed.add(key)
+            }
+        } finally {
+            busy.remove("quick $key")
+        }
+    }
+
+    /** The whole page, out of real playlists, added under what is already there. */
+    private suspend fun full(key: String) {
+        val pool = pool(key)
+        if (pool.value.isNotEmpty() && !stale(key)) return
+        if (!busy.add(key)) return
+        try {
+            val found = fetch(key, quick = false)
+            if (found.isNotEmpty()) {
+                keep(key, (found + pool.value).distinctBy { it.videoId }.take(KEEP))
+                failed.remove(key)
+            }
+        } finally {
+            busy.remove(key)
+        }
+    }
+
+    private fun keep(key: String, songs: List<Song>, at: Long = System.currentTimeMillis()) {
         pool(key).value = songs
-        val at = System.currentTimeMillis()
         filled[key] = at
         fun clean(s: String?) = s.orEmpty().replace('\t', ' ').replace('\n', ' ')
         CustomizeStore.saveText?.invoke(
@@ -82,12 +116,13 @@ internal object Mixes {
         return songs.ifEmpty { searched(query) }
     }
 
-    private suspend fun fetch(key: String): List<Song> = runCatching {
+    private suspend fun fetch(key: String, quick: Boolean): List<Song> = runCatching {
         val rest = key.substringAfter(':')
         if (key.startsWith("long:")) return@runCatching LongForm.search(rest)?.songs.orEmpty().distinctBy { it.videoId }
         val list = when {
             key.startsWith("b:") -> YtMusicRepository.browseSongs(rest).getOrNull()?.songs.orEmpty()
-            key.startsWith("tag:") -> curated("$rest hits") + searched("top $rest songs")
+            key.startsWith("tag:") -> if (quick) searched("top $rest songs") else curated("$rest hits") + searched("top $rest songs")
+            quick -> searched(rest.substringBefore('|'))
             else -> rest.split('|').flatMap { curated(it) }
         }
         ContentFilter.songs(list)
@@ -95,11 +130,34 @@ internal object Mixes {
             .distinctBy { it.videoId }
     }.getOrDefault(emptyList())
 
-    /** Fills every ready-made page, a few at a time, once the first screen has had its turn. */
+    private val waiting = LinkedHashSet<String>()
+    private var filling = false
+
+    /**
+     * Fills every ready-made page as the app opens, several at a time: first one quick request
+     * for each page that has nothing, so all of them have songs early, then the full lists.
+     */
     fun preload(keys: List<String>) {
+        waiting.addAll(keys)
+        if (filling) return
+        filling = true
         work.launch {
-            delay(3_000)
-            keys.forEach { fill(it) }
+            try {
+                delay(300)
+                while (waiting.isNotEmpty()) {
+                    val batch = waiting.toList()
+                    waiting.clear()
+                    spread(batch) { quick(it) }
+                    spread(batch) { full(it) }
+                }
+            } finally {
+                filling = false
+            }
         }
+    }
+
+    private suspend fun spread(keys: List<String>, job: suspend (String) -> Unit) = coroutineScope {
+        val gate = Semaphore(AT_ONCE)
+        keys.forEach { key -> launch { gate.withPermit { runCatching { job(key) }.onFailure { if (it is CancellationException) throw it } } } }
     }
 }

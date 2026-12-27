@@ -137,6 +137,8 @@ private var preloaded = false
 fun preloadShelves() {
     if (preloaded) return
     preloaded = true
+    preloadCharts()
+    com.music.bitchord.ui.screens.preloadBrowse()
     work.launch {
         BookCategories.chunked(2).forEach { pair ->
             pair.map { c -> c.term.orEmpty() }.forEach { feedFor(it).start(it) }
@@ -323,19 +325,33 @@ internal fun LikedBooksPage() {
     }
 }
 
-private val songCache = HashMap<String, List<Song>>()
 private val chartLists = mutableStateListOf<ShelfItem>()
+private var chartsAsked = false
 
-/** YouTube Music's chart playlists, or its playlists of top songs where it lists none. */
+/** YouTube Music's chart playlists, or its playlists of top songs where it lists none; kept for next time. */
 private suspend fun loadCharts() {
-    if (chartLists.isNotEmpty()) return
+    if (chartLists.isEmpty()) {
+        chartLists.addAll(
+            com.music.bitchord.ui.CustomizeStore.readText?.invoke("chart_lists").orEmpty().lines().map { it.split('\t') }.filter { it.size == 3 }
+                .map { ShelfItem(it[0], "Playlist", it[1].ifEmpty { null }, null, it[2]) },
+        )
+    }
+    if (chartsAsked) return
+    chartsAsked = true
     var found = YtMusicRepository.chartShelves().getOrNull().orEmpty().flatMap { it.items }.filter { it.browseId?.startsWith("VL") == true }
     if (found.size < 4) found = found + listOf("Top 100 songs global", "Top 50 songs this week", "Trending songs", "Biggest hits right now")
         .flatMap { playlistsFor(it).take(3) }
-    if (chartLists.isEmpty()) chartLists.addAll(found.distinctBy { it.browseId })
+    if (found.isEmpty()) {
+        chartsAsked = false
+        return
+    }
+    val fresh = found.distinctBy { it.browseId }
+    chartLists.clear()
+    chartLists.addAll(fresh)
+    com.music.bitchord.ui.CustomizeStore.saveText?.invoke("chart_lists", fresh.joinToString("\n") { "${it.title}\t${it.thumbnailUrl.orEmpty()}\t${it.browseId}" })
 }
 
-private suspend fun playlistsFor(query: String): List<ShelfItem> =
+internal suspend fun playlistsFor(query: String): List<ShelfItem> =
     YtMusicRepository.search(query, com.music.bitchord.data.model.SearchFilter.PLAYLISTS).getOrNull().orEmpty()
         .mapNotNull { (it as? SearchResult.Browse)?.item }
         .filterNot { com.music.bitchord.data.ContentFilter.blocked(it.title, it.subtitle) || com.music.bitchord.data.ContentFilter.foreign(it.title, null) }
@@ -368,10 +384,11 @@ private fun <T> LazyListScope.grid(list: List<T>, card: @Composable (Int, T, Mod
 @Composable
 internal fun MusicPage() {
     LaunchedEffect(Unit) { loadCharts() }
+    val deal = remember { kotlin.random.Random.nextLong() }
     Page("Music", Color(0x40E13300)) {
         item { Head("Charts") }
         if (chartLists.isEmpty()) item { Note("Loading charts…") }
-        grid(chartLists.toList()) { _, list, m ->
+        grid(chartLists.shuffled(kotlin.random.Random(deal))) { _, list, m ->
             GridCard(list.thumbnailUrl, list.title, "YouTube Music", m) { PodcastNav.open(PodcastPage.Chart(list.title, "b:${list.browseId}")) }
         }
         item { Head("Genres") }
@@ -384,31 +401,25 @@ internal fun MusicPage() {
     }
 }
 
-private suspend fun songsOf(key: String): List<Song> {
-    val list = if (key.startsWith("b:")) {
-        YtMusicRepository.browseSongs(key.removePrefix("b:")).getOrNull()?.songs.orEmpty()
-    } else {
-        val tag = key.removePrefix("tag:")
-        listOf("$tag hits", "top $tag songs").flatMap { q ->
-            YtMusicRepository.search(q, com.music.bitchord.data.model.SearchFilter.SONGS).getOrNull().orEmpty()
-                .mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }
-        }
+/** Every chart and genre, filled ahead so none is waited for. */
+private fun preloadCharts() {
+    Mixes.preload(Tags.map { "tag:$it" })
+    work.launch {
+        loadCharts()
+        Mixes.preload(chartLists.map { "b:${it.browseId}" })
     }
-    return com.music.bitchord.data.ContentFilter.songs(list)
-        .filterNot { com.music.bitchord.data.ContentFilter.foreign(it.title, it.artist) }
-        .distinctBy { it.videoId }
 }
 
-/** One chart or genre as cards: tapping one plays it, with the rest queued after it. */
+/** A ready-made page of cards, dealt in a new order each time it is opened. */
 @Composable
 internal fun ChartPage(title: String, key: String) {
-    val list by produceState(songCache[key], key) {
-        if (value == null) value = songsOf(key).also { if (it.isNotEmpty()) songCache[key] = it }
-    }
+    val pool by remember(key) { Mixes.pool(key) }
+    var shown by remember(key) { mutableStateOf(emptyList<Song>()) }
+    LaunchedEffect(key) { Mixes.fill(key, now = true) }
+    // Dealt once: songs landing later must not move what is under a finger.
+    LaunchedEffect(key, pool.isNotEmpty()) { if (shown.isEmpty()) shown = pool.shuffled() }
     Page(title, Color(0x40E13300)) {
-        val songs = list
-        if (songs == null) item { Note("Loading…") }
-        else if (songs.isEmpty()) item { Note("Nothing came back. Try again later.") }
-        else grid(songs) { i, song, m -> GridCard(song.thumbnailUrl, song.title, "${i + 1} • ${song.artist}", m) { PodcastNav.start(songs, i) } }
+        if (shown.isEmpty()) item { Note("Getting these for the first time…") }
+        else grid(shown) { i, song, m -> GridCard(song.thumbnailUrl, song.title, song.artist, m) { PodcastNav.start(shown, i) } }
     }
 }

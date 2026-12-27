@@ -522,7 +522,6 @@ fun SongActionsMenu(
                     onSing?.let { add(PlayerRow("sing", stringResource(R.string.menu_sing), SfIcons.Artist, value = if (singing) stringResource(R.string.menu_sing_on_value) else null, active = singing, onClick = it)) }
                     onLyricsSource?.let { add(PlayerRow("source", stringResource(R.string.menu_lyrics_source), SfIcons.Notes, onClick = it)) }
                     onLyricsOffset?.let { add(PlayerRow("timing", stringResource(R.string.menu_lyrics_timing), SfIcons.Clock, onClick = it)) }
-                    onReloadLyrics?.let { add(PlayerRow("again", stringResource(R.string.menu_download_lyrics_again), SfIcons.Cached, onClick = it)) }
                 }
                 val playingRows = buildList {
                     onOutput?.let { add(PlayerRow("output", "Play on a speaker or TV", SfIcons.SurroundSound, onClick = it)) }

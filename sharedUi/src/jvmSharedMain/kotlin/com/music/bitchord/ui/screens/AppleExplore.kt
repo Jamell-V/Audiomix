@@ -193,7 +193,7 @@ internal fun LazyListScope.appleExplore(
 ) {
     item(key = "discover") { ExploreDiscover(refreshTick) }
     // Audiomix: Podcasts, Audiobooks and the rest of Browse; no genre or year tiles.
-    val open: (ExploreTile) -> Unit = { t -> if (!openPodcasts(t)) onSearch?.invoke(t.query) }
+    val open: (ExploreTile) -> Unit = { openTile(it) }
     BrowseSections.forEach { (heading, tiles) ->
         item(key = "explore-title-$heading") { SectionTitle(heading) }
         items(tiles.chunked(2), key = { "ex-" + it.first().title }) { row -> TileRow(row, 2, refreshTick, open) }
@@ -310,7 +310,7 @@ private fun BoxScope.DiscoverText() {
 
 /**
  * Audiomix: Spotify's Browse sections under the search box, each a colour tile with a cover;
- * a tap searches for it. Podcasts and Audiobooks come first; there are no genre or year tiles.
+ * a tap opens its ready-made page. Podcasts and Audiobooks come first; there are no genre or year tiles.
  */
 private fun browseTile(title: String, query: String, color: Long) = ExploreTile(title, query, color, emptyList())
 
@@ -361,26 +361,48 @@ private val BrowseSections = listOf(
     ),
 )
 
-/** The Podcasts tile and its categories open the podcast pages rather than a search. */
-private fun openPodcasts(t: ExploreTile): Boolean {
+/** What each music tile's ready-made page is filled from, by the tile's own word. */
+private val TileMixes = mapOf(
+    "daily mix" to "mix:feel good favourites|all time favourite hits",
+    "new releases" to "mix:new music this week|new releases songs",
+    "fresh finds" to "mix:fresh finds new artists",
+    "upcoming releases" to "mix:new music friday|just released songs",
+    "trending" to "mix:trending songs|viral hits",
+    "mood" to "mix:mood booster|happy songs",
+    "workout" to "mix:workout songs",
+    "chill" to "mix:chill songs",
+    "sleep" to "mix:sleep songs calm",
+    "party" to "mix:party hits",
+    "at home" to "mix:relaxing at home|cooking at home songs",
+    "discover weekly" to "mix:hidden gems songs|discover new music",
+    "radio" to "mix:radio hits|top 40 hits",
+    "surround sound" to "mix:8d audio songs",
+    "educational" to "long:educational lecture explained",
+    "documentary" to "long:full documentary",
+)
+
+/** Fills the tiles' pages ahead. */
+internal fun preloadBrowse() = com.music.bitchord.ui.podcasts.Mixes.preload(TileMixes.values.toList())
+
+/** Every tile opens a page of its own; none of them searches. */
+private fun openTile(t: ExploreTile) {
     val page = when {
         t.query == "podcast" -> PodcastPage.Hub
-        t.query == "new music" -> PodcastPage.Music
+        t.query == "new music" || t.query == "top charts" -> PodcastPage.Music
         t.query == "audiobook" -> PodcastPage.AllBooks
         t.query.endsWith(" audiobook") -> PodcastPage.Books(PodcastCategory(t.title, null, "${t.query.removeSuffix(" audiobook")} full audiobook", t.color))
         t.query.startsWith("pod:") -> {
             val genre = t.query.removePrefix("pod:").toInt().takeIf { it > 0 }
             PodcastPage.Category(PodcastCategory(t.title, genre, null, t.color))
         }
-        else -> return false
+        else -> PodcastPage.Chart(t.title, TileMixes[t.query] ?: "mix:${t.query}")
     }
     PodcastNav.open(page)
-    return true
 }
 
 internal fun LazyListScope.browseAll(onPick: (String) -> Unit) {
-    val open: (ExploreTile) -> Unit = { t -> if (!openPodcasts(t)) onPick(t.query) }
-    item(key = "discover-new") { DiscoverSomethingNew(onPick) }
+    val open: (ExploreTile) -> Unit = { openTile(it) }
+    item(key = "discover-new") { DiscoverSomethingNew() }
     BrowseSections.forEach { (heading, tiles) ->
         item(key = "browse-title-$heading") { SectionTitle(heading) }
         items(tiles.chunked(2), key = { "ba-" + it.first().title }) { row -> TileRow(row, 2, 0, open) }
@@ -390,7 +412,7 @@ internal fun LazyListScope.browseAll(onPick: (String) -> Unit) {
 
 /** Three tall cards, a different three each day, each a tag to step into. */
 @Composable
-private fun DiscoverSomethingNew(onPick: (String) -> Unit) {
+private fun DiscoverSomethingNew() {
     val three = remember { ExploreGenres.shuffled(kotlin.random.Random(java.time.LocalDate.now().toEpochDay())).take(3) }
     Column {
         SectionTitle("Discover something new")
@@ -400,7 +422,7 @@ private fun DiscoverSomethingNew(onPick: (String) -> Unit) {
                 LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
                 Box(
                     Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
-                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10)).clickable { onPick(t.query) },
+                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10)).clickable { PodcastNav.open(PodcastPage.Chart(t.title, "tag:${t.query}")) },
                 ) {
                     if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))

@@ -249,7 +249,8 @@ fun PlayerMenuSheet(
                         androidx.compose.ui.graphics.lerp(cs.background, Color.White, 0.09f)
                     }
                     val groupStyle = GroupedMenuStyle(
-                        card = cardColor,
+                        // On glass, faded into the panel as the Library's cards are.
+                        card = if (com.music.bitchord.ui.GlassLook.level == 0) cardColor else cs.surfaceContainer.copy(alpha = 0.55f),
                         divider = cs.onBackground.copy(alpha = 0.07f),
                         chevron = cs.onBackground.copy(alpha = 0.3f),
                     )

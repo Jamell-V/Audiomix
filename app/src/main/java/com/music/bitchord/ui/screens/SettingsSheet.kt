@@ -2685,7 +2685,7 @@ fun SettingsScreen(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.Info,
                     title = "Open-source licence",
                     subtitle = "Audiomix is free software under GPL-3.0",
-                    onClick = { uri.openUri("https://github.com/Jamell-V/BitChord/blob/main/LICENSE") },
+                    onClick = { uri.openUri("https://github.com/Jamell-V/Audiomix/blob/main/LICENSE") },
                 )
             }
         }
@@ -4316,8 +4316,8 @@ internal fun <T> ChoiceGroup(
 }
 
 /** Audiomix's own pages. */
-private const val AUDIOMIX_GITHUB = "https://github.com/Jamell-V/BitChord"
-private const val AUDIOMIX_DOWNLOAD = "https://github.com/Jamell-V/BitChord/actions/workflows/android.yml"
+private const val AUDIOMIX_GITHUB = "https://github.com/Jamell-V/Audiomix"
+private const val AUDIOMIX_DOWNLOAD = "https://github.com/Jamell-V/Audiomix/actions/workflows/android.yml"
 
 /** Audiomix: the accent colour choices as a row of dots. */
 @Composable

@@ -12,7 +12,7 @@ A soft, grainy YouTube Music player for Android.
 
 <br/>
 
-[![Latest release](https://img.shields.io/github/v/release/Jamell-V/BitChord?style=for-the-badge&labelColor=0d1117&label=release)](https://github.com/Jamell-V/BitChord/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/Jamell-V/Audiomix?style=for-the-badge&labelColor=0d1117&label=release)](https://github.com/Jamell-V/Audiomix/releases/latest)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=for-the-badge&labelColor=0d1117)](LICENSE)
 
 [**Download**](#download) · [**Features**](#features) · [**Screenshots**](#screenshots) · [**Disclaimer**](#disclaimer)
@@ -26,7 +26,7 @@ A soft, grainy YouTube Music player for Android.
 
 <h2 id="download">Download</h2>
 
-Get the latest version from [**Releases**](https://github.com/Jamell-V/BitChord/releases/latest):
+Get the latest version from [**Releases**](https://github.com/Jamell-V/Audiomix/releases/latest):
 
 - **`Audiomix-app.apk`** works on every Android phone.
 - **`Audiomix-app_arm64-v8a.apk`** is smaller, for most modern phones.
@@ -52,14 +52,14 @@ The app tells you when a new version is out and updates itself.
 <h2 id="screenshots">Screenshots</h2>
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/1-audiomix.jpg" width="30%" />
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/2-player-themes.jpg" width="30%" />
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/3-home-designs.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/1-audiomix.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/2-player-themes.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/3-home-designs.jpg" width="30%" />
 </p>
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/4-backgrounds.jpg" width="30%" />
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/5-make-it-yours.jpg" width="30%" />
-  <img src="https://raw.githubusercontent.com/Jamell-V/BitChord/store-assets/store/6-dark.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/4-backgrounds.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/5-make-it-yours.jpg" width="30%" />
+  <img src="https://raw.githubusercontent.com/Jamell-V/Audiomix/store-assets/store/6-dark.jpg" width="30%" />
 </p>
 
 ---

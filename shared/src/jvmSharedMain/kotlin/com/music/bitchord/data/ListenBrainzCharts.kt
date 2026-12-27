@@ -27,7 +27,7 @@ object ListenBrainzCharts {
     private suspend fun get(path: String, token: String? = null): JsonObject? = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder().url(API + path)
-                .header("User-Agent", "Audiomix (github.com/Jamell-V/BitChord)")
+                .header("User-Agent", "Audiomix (github.com/Jamell-V/Audiomix)")
                 .apply { if (!token.isNullOrBlank()) header("Authorization", "Token $token") }
                 .build()
             Http.client.newCall(request).execute().use { r ->
@@ -62,7 +62,7 @@ object ListenBrainzCharts {
         fun q(text: String) = java.net.URLEncoder.encode(text, "UTF-8").replace("+", "%20")
         val picks = runCatching {
             val request = Request.Builder().url("$API/lb-radio/tags?tag=${q(tag)}&operator=OR&pop_begin=60&pop_end=100&count=100")
-                .header("User-Agent", "Audiomix (github.com/Jamell-V/BitChord)").build()
+                .header("User-Agent", "Audiomix (github.com/Jamell-V/Audiomix)").build()
             Http.client.newCall(request).execute().use { r -> if (r.code != 200) null else json.parseToJsonElement(r.body!!.string()) }
         }.getOrNull().list().mapNotNull { it.obj()?.text("recording_mbid") }.distinct().take(50)
         if (picks.isEmpty()) return@withContext emptyList()

@@ -156,6 +156,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Audiomix: these hold what the screens watch, and are also read in the background.
+        // They are made here, on the main thread, before either happens: state first made
+        // on another thread while a screen is drawing closes the app.
+        com.music.bitchord.ui.home.Loved
+        com.music.bitchord.ui.home.OfflineShelf
+        com.music.bitchord.ui.podcasts.Bells
+        com.music.bitchord.ui.podcasts.PodcastNav
         com.music.bitchord.playback.HomePreviewPlayer.install(this)
         // The durable scrobble queue: it has to be open before the first listen
         // can be accepted, and delivery starts from the flush below.

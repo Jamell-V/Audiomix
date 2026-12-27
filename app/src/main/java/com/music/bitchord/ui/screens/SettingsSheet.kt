@@ -1771,7 +1771,7 @@ fun SettingsScreen(
                 }
             }
         if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Progress bar") {
-            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "metal", "mini") {
+            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "pearl", "ribbons", "mini") {
                 FlowBarPicker()
             }
         }

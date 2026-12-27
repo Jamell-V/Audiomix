@@ -374,7 +374,7 @@ fun BitChordTheme(
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
                     color = picked.accent,
-                    rippleAlpha = androidx.compose.material3.RippleAlpha(
+                    rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
                         draggedAlpha = 0.1f, focusedAlpha = 0.1f, hoveredAlpha = 0.06f, pressedAlpha = 0.09f,
                     ),
                 ),

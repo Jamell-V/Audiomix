@@ -1,6 +1,17 @@
 package com.music.bitchord.ui.player
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.CropDin
+import androidx.compose.material.icons.rounded.CropPortrait
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -46,6 +57,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -87,8 +99,11 @@ internal fun FullscreenVideoPlayer(
     scrubber: @Composable () -> Unit,
     transport: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    /** Turns the picture between upright and sideways; null where it can't be turned. */
+    onRotate: (() -> Unit)? = null,
 ) {
     HideSystemBars(true)
+    var fill by rememberSaveable { mutableStateOf(false) }
     var controlsShown by remember { mutableStateOf(true) }
     // Bumped by every touch on the controls, so the idle timer starts over.
     var touches by remember { mutableIntStateOf(0) }
@@ -112,7 +127,7 @@ internal fun FullscreenVideoPlayer(
         if (!rendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
         MusicVideoSurface(
             videoId = song.videoId,
-            fit = true,
+            fit = !fill,
             onRenderedChanged = onRenderedChanged,
             modifier = Modifier.fillMaxSize(),
         )
@@ -169,7 +184,12 @@ internal fun FullscreenVideoPlayer(
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    VideoCornerControls(fullscreen = true, onToggleFullscreen = onExitFullscreen, onOpenQuality = onOpenQuality)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        VideoQualityBox(onClick = onOpenQuality)
+                        VideoChip(Icons.Rounded.AspectRatio, "Fit or fill") { fill = !fill }
+                        if (onRotate != null) VideoChip(Icons.Rounded.ScreenRotation, "Rotate", onRotate)
+                        VideoChip(Icons.Rounded.FullscreenExit, "Exit full screen", onExitFullscreen)
+                    }
                 }
                 Box(
                     Modifier
@@ -369,6 +389,103 @@ private fun QualityRow(name: String, detail: String?, active: Boolean, onSelect:
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
+            }
+        }
+    }
+}
+
+/** A round glass button over a video. */
+@Composable
+internal fun VideoChip(icon: ImageVector, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))
+    }
+}
+
+/**
+ * The music video in the upright player, in one of two layouts: filling the top
+ * of the screen like a cover and fading out at the foot, or a large rounded
+ * card. Its buttons show on a touch and leave a few seconds later.
+ */
+@Composable
+internal fun PlayerVideoFrame(
+    videoId: String,
+    fillsCover: Boolean,
+    cropped: Boolean,
+    rendered: Boolean,
+    onRenderedChanged: (Boolean) -> Unit,
+    onToggleLayout: () -> Unit,
+    onToggleCrop: () -> Unit,
+    onFullscreen: () -> Unit,
+    onOpenQuality: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var shown by remember { mutableStateOf(true) }
+    var touches by remember { mutableIntStateOf(0) }
+    LaunchedEffect(shown, touches, rendered) {
+        if (shown && rendered) {
+            delay(VIDEO_CONTROLS_IDLE_MS)
+            shown = false
+        }
+    }
+    Box(
+        modifier.pointerInput(Unit) { detectTapGestures(onTap = { shown = !shown }) },
+    ) {
+        val picture = if (fillsCover) {
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+                .drawWithContent {
+                    drawContent()
+                    drawRect(
+                        Brush.verticalGradient(0.70f to Color.Black, 1f to Color.Transparent),
+                        blendMode = BlendMode.DstIn,
+                    )
+                }
+        } else {
+            Modifier.fillMaxSize().clip(RoundedCornerShape(20.dp))
+        }
+        Box(picture) {
+            if (!rendered) VideoLoadingBackdrop(Modifier.fillMaxSize())
+            MusicVideoSurface(
+                videoId = videoId,
+                fit = !fillsCover && !cropped,
+                onRenderedChanged = onRenderedChanged,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+        AnimatedVisibility(
+            visible = shown,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(300)),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                // Above the fade, so the buttons stay clear.
+                .padding(end = 12.dp, bottom = if (fillsCover) 56.dp else 10.dp),
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                            touches++
+                        }
+                    }
+                },
+            ) {
+                VideoQualityBox(onClick = onOpenQuality)
+                if (!fillsCover) VideoChip(Icons.Rounded.AspectRatio, "Fit or fill", onToggleCrop)
+                VideoChip(
+                    if (fillsCover) Icons.Rounded.CropDin else Icons.Rounded.CropPortrait,
+                    if (fillsCover) "Show as a card" else "Fill like the cover",
+                    onToggleLayout,
+                )
+                VideoChip(Icons.Rounded.Fullscreen, "Full screen", onFullscreen)
             }
         }
     }

@@ -140,7 +140,7 @@ import kotlinx.coroutines.sync.withPermit
  * Titles always wrap in full, and every row holds a whole number of cards.
  */
 
-private val Green = com.music.bitchord.ui.components.PrismViolet
+private val Green: Color get() = com.music.bitchord.ui.components.PrismViolet
 private val BigCard = 172.dp
 private val SmallCard = 172.dp
 

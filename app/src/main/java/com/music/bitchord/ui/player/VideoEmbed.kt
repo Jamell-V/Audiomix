@@ -86,6 +86,14 @@ internal fun EmbeddedMusicVideo(
 ) = key(videoId) {
     var view by remember { mutableStateOf<WebView?>(null) }
     var rendered by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    // YouTube draws its title and logo over the first seconds: show the picture after them.
+    LaunchedEffect(started) {
+        if (started) {
+            delay(4_000)
+            rendered = true
+        }
+    }
     val report by rememberUpdatedState(onRenderedChanged)
     val fail by rememberUpdatedState(onFailed)
     val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
@@ -94,16 +102,16 @@ internal fun EmbeddedMusicVideo(
     LaunchedEffect(rendered) { report(rendered) }
     LaunchedEffect(Unit) {
         delay(EMBED_WAIT_MS)
-        if (!rendered) {
+        if (!started) {
             TrackLog.w("MusicVideo", "embedded player: nothing after ${EMBED_WAIT_MS}ms", about = videoId)
             say("no picture after ${EMBED_WAIT_MS / 1000} seconds")
             fail()
         }
     }
-    LaunchedEffect(view, rendered) {
+    LaunchedEffect(view, started) {
         val target = view ?: return@LaunchedEffect
-        target.keepScreenOn = rendered
-        while (rendered) {
+        target.keepScreenOn = started
+        while (started) {
             MusicVideoEngine.clock(videoId)?.let { (ms, on, rate) ->
                 target.evaluateJavascript("sync(${ms / 1000.0},$on,$rate)", null)
                 target.keepScreenOn = on
@@ -128,7 +136,7 @@ internal fun EmbeddedMusicVideo(
                     webViewClient = WebViewClient()
                     addJavascriptInterface(
                         EmbedBridge(
-                            onPlaying = { rendered = true },
+                            onPlaying = { started = true },
                             onFail = { code ->
                                 TrackLog.w("MusicVideo", "embedded player refused ($code)", about = videoId)
                                 say("error $code")

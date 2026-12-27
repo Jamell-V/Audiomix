@@ -215,7 +215,9 @@ internal fun videoQualityLabel(height: Int): String = when {
 /** Whether [song]'s picture can be shown here — a music video, on a platform that plays one. */
 internal fun showsMusicVideo(song: Song): Boolean =
     song.isVideo && PlayerPlatform.host.musicVideoSupported &&
-        PlayerPlatform.host.showsMusicVideoPicture(song.videoId)
+        PlayerPlatform.host.showsMusicVideoPicture(song.videoId) &&
+        // Audiomix: a lyric video's picture is never shown.
+        com.music.bitchord.data.YtMusicRepository.pictureAllowed(song)
 
 /** @see PlayerHost.MusicVideo */
 @Composable
@@ -269,6 +271,9 @@ interface PlayerSettingsSource {
     val fullBleedArtwork: StateFlow<Boolean>
     /** Audiomix: whether the listener set full-screen cover art themselves, so it wins over the player design. */
     val fullBleedChosen: StateFlow<Boolean> get() = NotChosen
+    /** Audiomix: the music video fills the top like a cover, rather than sitting in a card. */
+    val videoFillsCover: StateFlow<Boolean> get() = NotChosen
+    fun setVideoFillsCover(value: Boolean) {}
     val showTotalDuration: StateFlow<Boolean>
     val hideSongStatus: StateFlow<Boolean>
     /** Hides the lyrics preview strip on the main and mini player screens. */

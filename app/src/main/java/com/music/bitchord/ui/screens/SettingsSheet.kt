@@ -1134,6 +1134,46 @@ fun SettingsScreen(
                 ScreenGrainSettings()
             }
             
+            if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Light and colour") {
+                val themeTitle = stringResource(R.string.theme)
+                row(themeTitle, "dark mode", "light mode", "system") {
+                    SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle, subtitle = "Light, dark, or the same as your phone")
+                    SegmentedControl(
+                        options = ThemeMode.entries.map { it.localizedLabel() },
+                        selectedIndex = ThemeMode.entries.indexOf(theme),
+                        onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
+                row("Material colour", "colour", "color", "palette", "green", "blue", "material") {
+                    val tone = pick("material_colour")
+                    SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Material colour", subtitle = "The background and buttons")
+                    Row(
+                        Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp),
+                        horizontalArrangement = Arrangement.SpaceEvenly,
+                    ) {
+                        com.music.bitchord.ui.theme.MATERIAL_TONES.forEachIndexed { i, t ->
+                            val on = tone == i
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable { AppSettings.setCustom("material_colour", i) },
+                            ) {
+                                Box(
+                                    Modifier.size(56.dp)
+                                        .border(2.dp, if (on) t.accent else Color.Transparent, CircleShape)
+                                        .padding(5.dp)
+                                        .clip(CircleShape)
+                                        .background(t.accent),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (on) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                }
+                                Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
+                            }
+                        }
+                    }
+                }
+            }
             if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Theme") {
                 row(GONE, "Theme", "theme", "prism", "preset", "look", "style", "colour") {
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Theme", subtitle = "A whole look in one tap")
@@ -1819,16 +1859,6 @@ fun SettingsScreen(
                     subtitle = "The app never turns sideways",
                     trailing = { IosSwitch(checked = on, onCheckedChange = { AppSettings.setCustom("lock_portrait", if (it) 1 else 0) }) },
                     onClick = { AppSettings.setCustom("lock_portrait", if (on) 0 else 1) },
-                )
-            }
-            val themeTitle = stringResource(R.string.theme)
-            row(themeTitle, "dark mode", "light mode") {
-                SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle)
-                SegmentedControl(
-                    options = ThemeMode.entries.map { it.localizedLabel() },
-                    selectedIndex = ThemeMode.entries.indexOf(theme),
-                    onSelect = { AppSettings.setThemeMode(ThemeMode.entries[it]) },
-                    modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                 )
             }
         }
@@ -3834,7 +3864,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     /** Audiomix: the name shown for this menu. */
     val label: String
         get() = when (this) {
-            THEMES -> "Theme"
+            THEMES -> "Appearance"
             HOME_SCREEN -> "Home"
             WIDGET -> "Widget"
             NAVIGATION -> "Bottom bar & mini player"

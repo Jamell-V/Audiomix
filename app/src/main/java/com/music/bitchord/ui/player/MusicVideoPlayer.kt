@@ -464,6 +464,8 @@ object MusicVideoEngine {
     /** Forgets what failed for [videoId]: the listener is asking for it again. */
     fun retry(videoId: String) {
         noPicture.remove(videoId)
+        _embedOnly.value = _embedOnly.value - videoId
+        overallId = null
         refused.remove(videoId)
         stepDown.remove(videoId)
         streams.remove(videoId)
@@ -491,16 +493,48 @@ object MusicVideoEngine {
         }
     }
 
-    /** Gives up on [videoId]'s picture and says so, rather than leaving a spinner turning. */
+    /** Videos our own player could not draw, left to YouTube's embedded one. */
+    private val _embedOnly = kotlinx.coroutines.flow.MutableStateFlow(emptySet<String>())
+    val embedOnly: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = _embedOnly
+    private var overallId: String? = null
+    private var overallJob: Job? = null
+    private const val OVERALL_TIMEOUT_MS = 15_000L
+
+    /**
+     * Our player could not draw [videoId]: the embedded one takes it, and the
+     * reason is shown so it can be reported.
+     */
     private fun fail(videoId: String, why: String) {
         noPicture += videoId
         unload()
-        _failed.tryEmit(videoId to why)
+        _embedOnly.value = _embedOnly.value + videoId
+        android.util.Log.w(TAG, "own player failed for $videoId: $why")
+        lastError[videoId] = why
+        _fellBack.tryEmit(why)
+    }
+
+    private val _fellBack = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val fellBack: SharedFlow<String> = _fellBack.asSharedFlow()
+
+    /** The embedded player could not show it either. */
+    internal fun embedFailed(videoId: String) {
+        _embedOnly.value = _embedOnly.value - videoId
+        _failed.tryEmit(videoId to reason(videoId))
     }
 
     private fun load(videoId: String) {
         unload()
         loadedId = videoId
+        if (overallId != videoId) {
+            overallId = videoId
+            overallJob?.cancel()
+            overallJob = scope.launch {
+                delay(OVERALL_TIMEOUT_MS)
+                if (loadedId == videoId && _shownVideoId.value != videoId && surfaces.isNotEmpty()) {
+                    fail(videoId, "no picture after ${OVERALL_TIMEOUT_MS / 1000}s")
+                }
+            }
+        }
         val cap = capFor(videoId)
         loadedCap = cap
         loadJob = scope.launch {
@@ -661,11 +695,12 @@ internal fun AndroidMusicVideo(
     priority: Int = 1,
 ) {
     val foreground = rememberIsForeground()
-    // YouTube's own player first; only a video it will not show goes on to a stream of our own.
-    var embedRefused by remember(videoId) { mutableStateOf(false) }
-    if (!embedRefused) {
+    // Our own player first: a plain picture, with no logo or share button.
+    // YouTube's embedded one only takes a video ours could not draw.
+    val embedOnly by MusicVideoEngine.embedOnly.collectAsStateWithLifecycle()
+    if (videoId in embedOnly) {
         if (foreground) {
-            EmbeddedMusicVideo(videoId, fit, onRenderedChanged, { embedRefused = true }, modifier)
+            EmbeddedMusicVideo(videoId, fit, onRenderedChanged, { MusicVideoEngine.embedFailed(videoId) }, modifier)
         }
         return
     }

@@ -577,7 +577,9 @@ private fun AudiomixBackground(dark: Boolean, width: Int, height: Int, page: and
     val backdrop by com.music.bitchord.ui.Customize.backdrop.collectAsStateWithLifecycle()
     val cover by com.music.bitchord.ui.Customize.nowCover.collectAsStateWithLifecycle()
     val last by com.music.bitchord.ui.Customize.lastCover.collectAsStateWithLifecycle()
-    if (look == 4 && backdrop == 0 && com.music.bitchord.ui.HomeDesigns.rememberActive() == null) {
+    // Audiomix: a chosen Material colour is a plain tinted page.
+    val tone by com.music.bitchord.ui.Customize.materialColour.collectAsStateWithLifecycle()
+    if (look == 4 && backdrop == 0 && tone == 0 && com.music.bitchord.ui.HomeDesigns.rememberActive() == null) {
         com.music.bitchord.ui.theme.PrismFrostHost(cover ?: last, width, height, dark, page)
     } else {
         androidx.compose.runtime.SideEffect { com.music.bitchord.ui.PrismPage.picture = null }
@@ -1020,6 +1022,10 @@ private fun BitChordApp(
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     // Audiomix: the picture runs open an artist or a playlist straight away (.github/shots.txt).
     LaunchedEffect(Unit) {
+        if (com.music.bitchord.data.ShotMode.request == "appearance") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
+            return@LaunchedEffect
+        }
         val artist = when (com.music.bitchord.data.ShotMode.request) {
             "artist" -> true
             "playlist" -> false
@@ -1705,6 +1711,9 @@ private fun BitChordApp(
         }
     }
 
+    LaunchedEffect(Unit) {
+        MusicVideoEngine.fellBack.collect { why -> showQueueNotice("Using YouTube's player: $why") }
+    }
     // A picture that cannot be had: back to the song, saying why, never a spinner that stays.
     LaunchedEffect(controller) {
         MusicVideoEngine.failed.collect { (videoId, why) ->
@@ -3241,6 +3250,8 @@ private fun BitChordApp(
                         optimisticVersionSong = backToVideo
                         c.swapToVersion(backToVideo)
                     }
+                    // A lyric video playing: switch to the official one instead.
+                    s.isVideo && !YtMusicRepository.pictureAllowed(s) -> videoJob = scope.launch { switchToVideo(s, pauseWhileResolving = false) }
                     // A video heard as sound only: its own picture is already there to show.
                     s.isVideo && !com.music.bitchord.playback.MusicOnlyPlayback.showsPicture(s.videoId) -> {
                         MusicVideoEngine.retry(s.videoId)

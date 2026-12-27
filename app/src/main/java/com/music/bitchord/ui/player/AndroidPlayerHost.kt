@@ -82,6 +82,8 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
         override val canvasOverCellular get() = AppSettings.canvasOverCellular
         override val fullBleedArtwork get() = AppSettings.fullBleedArtwork
         override val fullBleedChosen get() = AppSettings.fullBleedChosen
+        override val videoFillsCover get() = AppSettings.videoFillsCover
+        override fun setVideoFillsCover(value: Boolean) = AppSettings.setVideoFillsCover(value)
         override val showTotalDuration get() = AppSettings.showTotalDuration
         override val hideSongStatus get() = AppSettings.hideSongStatus
         override val hideLyricsPreview get() = AppSettings.hideLyricsPreview

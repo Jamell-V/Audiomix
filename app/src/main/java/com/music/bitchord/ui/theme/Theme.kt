@@ -349,6 +349,11 @@ fun BitChordTheme(
     }
     // Audiomix: Material 3's colours in the app's blue on the default look.
     if (appLook == 4 && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme)
+    // Audiomix: the chosen Material colour, over the whole app; blue is the look as it was.
+    val tone by com.music.bitchord.ui.Customize.materialColour.collectAsState()
+    val picked = MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
+    if (tone > 0 && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme).toned(picked, darkTheme)
+    androidx.compose.runtime.SideEffect { com.music.bitchord.ui.components.accentNow = picked.accent }
     MaterialTheme(
         colorScheme = scheme,
         typography = (when (font) {
@@ -450,3 +455,41 @@ fun designColorScheme(p: com.music.bitchord.ui.DesignPalette): androidx.compose.
             inverseSurface = p.fg, inverseOnSurface = p.page,
         )
     }
+
+/**
+ * A Material colour: the button colour, and the soft tints it gives a light and
+ * a dark page. [light] and [dark] are: page, container, raised container,
+ * primary, on primary, primary container, on primary container.
+ */
+class MaterialTone(val name: String, val accent: Color, val light: List<Long>, val dark: List<Long>)
+
+val MATERIAL_TONES = listOf(
+    MaterialTone("Blue", Color(0xFF3B5BA8), emptyList(), emptyList()),
+    MaterialTone(
+        "Green", Color(0xFF2E6A45),
+        listOf(0xFFF1F8F0, 0xFFE4EFE4, 0xFFD6E8D9, 0xFF2E6A45, 0xFFFFFFFF, 0xFFC3EFD0, 0xFF0A3A20),
+        listOf(0xFF0E1510, 0xFF18221B, 0xFF233228, 0xFF97D5AA, 0xFF00391C, 0xFF155130, 0xFFB3F1C5),
+    ),
+    MaterialTone(
+        "Rose", Color(0xFF9C4A5C),
+        listOf(0xFFFCF3F4, 0xFFF6E7E9, 0xFFF1DADF, 0xFF9C4A5C, 0xFFFFFFFF, 0xFFFFD9DF, 0xFF44111F),
+        listOf(0xFF181113, 0xFF251B1D, 0xFF35272A, 0xFFF2B5C0, 0xFF551D2C, 0xFF713343, 0xFFFFD9DF),
+    ),
+    MaterialTone(
+        "Sand", Color(0xFF86602C),
+        listOf(0xFFFBF5EC, 0xFFF3EADB, 0xFFEBDEC8, 0xFF86602C, 0xFFFFFFFF, 0xFFFFDDB0, 0xFF3A2500),
+        listOf(0xFF17130D, 0xFF231E16, 0xFF332C21, 0xFFEFBF7D, 0xFF442B00, 0xFF614010, 0xFFFFDDB0),
+    ),
+)
+
+private fun androidx.compose.material3.ColorScheme.toned(tone: MaterialTone, dark: Boolean): androidx.compose.material3.ColorScheme {
+    val c = (if (dark) tone.dark else tone.light).map { Color(it) }
+    val (page, container, raised) = c
+    return copy(
+        background = page, surface = page, surfaceDim = page,
+        surfaceContainerLowest = if (dark) page else Color.White, surfaceContainerLow = container, surfaceContainer = container,
+        surfaceContainerHigh = raised, surfaceContainerHighest = raised, surfaceVariant = raised,
+        primary = c[3], onPrimary = c[4], primaryContainer = c[5], onPrimaryContainer = c[6],
+        secondaryContainer = raised, onSecondaryContainer = c[6], surfaceTint = c[3],
+    )
+}

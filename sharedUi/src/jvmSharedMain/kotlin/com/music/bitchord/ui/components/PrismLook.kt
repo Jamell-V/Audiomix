@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateColorAsState
@@ -14,7 +15,10 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 
 /** Audiomix: the app's blue, taken from the pictures you sent. */
-val PrismViolet = Color(0xFF3B5BA8)
+val PrismViolet: Color get() = accentNow
+
+/** Audiomix: the buttons' colour, set from Settings, Appearance. */
+var accentNow by androidx.compose.runtime.mutableStateOf(Color(0xFF3B5BA8))
 
 /** A button as in those pictures: soft blue-grey, and deep blue once chosen. */
 @Composable

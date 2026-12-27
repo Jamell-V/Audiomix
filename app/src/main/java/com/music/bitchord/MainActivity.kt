@@ -1025,6 +1025,10 @@ private fun BitChordApp(
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.HOME_SCREEN))
             return@LaunchedEffect
         }
+        if (com.music.bitchord.data.ShotMode.request == "replaypage") {
+            navigator.push(AppRoute.Replay)
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "appearance") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect
@@ -5526,6 +5530,7 @@ private fun BitChordApp(
                 onClose = {},
                 onShare = {},
                 still = true,
+                surpriseFirst = shot == "storyfun",
             )
         }
         replayStory?.let { start ->

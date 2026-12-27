@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.foundation.layout.RowScope
 import com.music.bitchord.ui.icons.BrokenHeart
 import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.components.trackArtSize
@@ -491,10 +493,10 @@ fun SongActionsMenu(
                 }
                 GroupedMenuQuickCircles {
                     GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio), on = "radio" in done) { radio() }
-                    GroupedMenuQuickCircle(SfIcons.Download, stringResource(R.string.menu_download)) { onDownload() }
-                    GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
+                    DownloadCircle(song, isOffline, onDownload)
+                    GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist), opens = true) { onAddToPlaylist() }
                     if (showSleepTimer) {
-                        GroupedMenuQuickCircle(SfIcons.SleepTimer, stringResource(R.string.menu_sleep)) { pickingSleepTimer = true }
+                        GroupedMenuQuickCircle(SfIcons.SleepTimer, stringResource(R.string.menu_sleep), opens = true) { pickingSleepTimer = true }
                     }
                 }
 
@@ -607,6 +609,40 @@ private fun neutralMenuPalette(): ArtworkPalette {
             onBackgroundVariant = colors.secondaryLabel,
             divider = colors.separator,
         )
+    }
+}
+
+/** The round Download button: a ring fills as the song comes in, then it shows Saved. Tap it mid-way to cancel. */
+@Composable
+private fun RowScope.DownloadCircle(song: Song, isOffline: Boolean, onDownload: () -> Unit) {
+    val active by Downloads.active.collectAsStateWithLifecycle()
+    val saved by Downloads.saved.collectAsStateWithLifecycle()
+    val state = active[song.videoId]
+    val done = state == null && (isOffline || saved[song.videoId] != null)
+    GroupedMenuQuickCircle(
+        icon = when {
+            done -> SfIcons.Downloaded
+            state is DownloadState.Queued || state is DownloadState.Running -> androidx.compose.material.icons.Icons.Rounded.Close
+            state is DownloadState.Failed -> SfIcons.ErrorOutline
+            else -> SfIcons.Download
+        },
+        label = when (state) {
+            is DownloadState.Running -> if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else "Starting"
+            DownloadState.Queued -> "Waiting"
+            is DownloadState.Failed -> stringResource(R.string.retry)
+            null -> if (done) "Saved" else stringResource(R.string.menu_download)
+        },
+        on = done,
+        ring = when (state) {
+            is DownloadState.Running -> state.fraction
+            DownloadState.Queued -> 0f
+            else -> null
+        },
+    ) {
+        when {
+            state is DownloadState.Queued || state is DownloadState.Running -> Downloads.cancel(song.videoId)
+            !done -> onDownload()
+        }
     }
 }
 

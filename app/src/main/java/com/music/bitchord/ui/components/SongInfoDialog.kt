@@ -59,7 +59,7 @@ internal fun SongInfoDialog(song: Song, onDismiss: () -> Unit) {
             if (facts == null) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
             DetailRow(stringResource(R.string.song_info_album), facts?.album ?: song.albumName)
             DetailRow(stringResource(R.string.song_info_release_date), facts?.releaseDate ?: facts?.releaseYear)
-            DetailRow(stringResource(R.string.song_info_views), facts?.views?.let { NumberFormat.getIntegerInstance().format(it) })
+            DetailRow(stringResource(R.string.song_info_views), facts?.views?.let { v -> v.toLongOrNull()?.let { NumberFormat.getIntegerInstance().format(it) } ?: v })
             DetailRow(stringResource(R.string.song_info_likes), facts?.likes)
             DetailRow(stringResource(R.string.song_info_comments), facts?.comments)
             facts?.credits?.forEach { DetailRow(it.role, it.text) }

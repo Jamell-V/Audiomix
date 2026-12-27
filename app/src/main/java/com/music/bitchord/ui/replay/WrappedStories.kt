@@ -1,5 +1,10 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.foundation.pager.PagerDefaults
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
@@ -133,6 +138,7 @@ fun WrappedStories(
     val pager = rememberPagerState(initialPage = first) { pages.size }
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
+    val press by animateFloatAsState(if (held) 0.975f else 1f, spring(dampingRatio = 0.8f, stiffness = 200f), label = "press")
     var muted by remember { mutableStateOf(false) }
     var progress by remember { mutableFloatStateOf(0f) }
 
@@ -156,7 +162,8 @@ fun WrappedStories(
         val len = pages[current].ms
         val remaining = ((1f - progress) * len).toInt().coerceAtLeast(0)
         animate(progress, 1f, animationSpec = tween(remaining, easing = LinearEasing)) { v, _ -> progress = v }
-        if (current == pages.lastIndex) onClose() else pager.animateScrollToPage(current + 1, animationSpec = Glide)
+        // On its own scope: this effect restarts as soon as the pager moves, which would stop the move.
+        if (current < pages.lastIndex) scope.launch { pager.animateScrollToPage(current + 1, animationSpec = Glide) }
     }
 
     // The soundtrack follows the page on screen, or the card on top of a stack.
@@ -167,12 +174,20 @@ fun WrappedStories(
     DisposableEffect(Unit) { onDispose { onSoundtrack?.invoke(null) } }
 
     Box(Modifier.fillMaxSize().background(Ink)) {
-        // One flowing ground under every page, so it moves with the swipe instead of being cut.
-        StoryGround(mix, { pager.currentPage + pager.currentPageOffsetFraction }, { clockMs }, still = reduceMotion)
+        // Each page's own ground; as you slide, one melts softly into the next where it lies.
+        val here by remember { derivedStateOf { (pager.currentPage + pager.currentPageOffsetFraction).coerceAtLeast(0f) } }
+        val under = here.toInt().coerceAtMost(pages.lastIndex)
+        StoryGround(mix, under, { clockMs }, still = reduceMotion) { 1f }
+        if (under < pages.lastIndex) {
+            StoryGround(mix, under + 1, { clockMs }, still = reduceMotion) {
+                FastOutSlowInEasing.transform((pager.currentPage + pager.currentPageOffsetFraction - under).coerceIn(0f, 1f))
+            }
+        }
         VerticalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
             beyondViewportPageCount = 1,
+            flingBehavior = PagerDefaults.flingBehavior(state = pager, snapAnimationSpec = spring(dampingRatio = 1f, stiffness = 90f)),
         ) { i ->
             val p = pages[i]
             // How far into this page we are: pages already passed show finished.
@@ -186,6 +201,8 @@ fun WrappedStories(
                 Modifier.fillMaxSize().graphicsLayer {
                     val off = ((pager.currentPage - i) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
                     turnPage(mix.turn, off)
+                    // The page gives a little under the finger.
+                    scaleX *= press; scaleY *= press
                 }.pointerInput(Unit) {
                     detectTapGestures(
                         onPress = { held = true; tryAwaitRelease(); held = false },
@@ -282,7 +299,7 @@ private val Cream: Color get() = tone(0.88f)
 private val Soft: Color get() = other(0.66f)
 private val Light: Color get() = tone(0.52f)
 
-private val Glide = tween<Float>(720, easing = FastOutSlowInEasing)
+private val Glide = tween<Float>(1_000, easing = CubicBezierEasing(0.33f, 0f, 0.15f, 1f))
 private val CARD: Shape get() = RoundedCornerShape(StoryMix.current.corner.dp)
 
 /** A story card: a tonal surface, or a pane when glass is on. */
@@ -382,17 +399,18 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val head = dice.oneOf("$kept songs kept you company", "$kept songs came by", "You played $kept different songs", "$kept songs, and a favourite")
         val sub = dice.oneOf("But one rose above them all. Cue the countdown.", "Only one can wear the crown.", "Let's count down to the big one.", "You might know which one won.")
         add(Page(4_500f, any(), ReplayStoryPage.SONGS, sprinkle = sprinkle()) { t -> Centered(t) { Big(head, Soft, 34.sp, t, 0f); Small(sub, t, 900f) } })
+        val opening = dice.nextInt(SONG_LOOKS)
         for (rank in songs.size.coerceAtMost(5) downTo 2) {
             val r = songs[rank - 1]
             val line = dice.oneOf("You played this ${times(r.plays)}.", "Played ${times(r.plays)}, loved every time.", "It came back ${times(r.plays)}.", "${times(r.plays).replaceFirstChar { it.uppercase() }} on your watch.")
             val kicker = dice.oneOf("#$rank", "Number $rank", "In place $rank", "$rank")
-            add(Page(5_000f, r.song, ReplayStoryPage.SONGS) { t -> CoverReveal(kicker, r.song.thumbnailUrl, r.song.title, r.song.artist, line, Soft, t) })
+            add(Page(5_000f, r.song, ReplayStoryPage.SONGS) { t -> CoverReveal(kicker, r.song.thumbnailUrl, r.song.title, r.song.artist, line, Soft, t, look = (opening + rank) % SONG_LOOKS, rank = rank) })
         }
         val one = songs.first()
         val crown = dice.oneOf("Your top song", "The winner", "Your number one", "The one and only", "Champion song")
         val won = dice.oneOf("Nothing came close.", "No contest.", "It owned your $span.", "You couldn't let it go.")
         add(Page(7_000f, one.song, ReplayStoryPage.SONGS, true, 1) { t ->
-            CoverReveal(crown, one.song.thumbnailUrl, one.song.title, one.song.artist, "${if (one.plays == 1) "1 play" else "${one.plays} plays"}, ${grouped(one.ms / 60_000)} minutes. $won", Cream, t, big = true)
+            CoverReveal(crown, one.song.thumbnailUrl, one.song.title, one.song.artist, "${if (one.plays == 1) "1 play" else "${one.plays} plays"}, ${grouped(one.ms / 60_000)} minutes. $won", Cream, t, big = true, look = opening, rank = 1)
         })
         val head2 = dice.oneOf("Your top songs", "The ones on repeat", "Your five favourites", "Songs that stayed")
         val five = songs.take(5)
@@ -412,7 +430,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val first = s.albums.first()
         val song = songOf(first.subtitle) ?: top
         add(Page(5_000f, song, ReplayStoryPage.ALBUMS) { t -> Crate(s.distinctAlbums, first.artworkUrl, t) })
-        if (dice.nextBoolean()) add(Page(30_000f, song, ReplayStoryPage.ALBUMS, true) { t -> AlbumStack(s.albums.take(5).reversed(), songs.map { it.song }, t) })
+        if (dice.nextBoolean()) add(Page(14_000f, song, ReplayStoryPage.ALBUMS, true) { t -> AlbumStack(s.albums.take(5).reversed(), songs.map { it.song }, t) })
         val head = dice.oneOf("Your top albums", "Records you lived in", "Front to back favourites", "Your shelf")
         val five = s.albums.take(5)
         val arts = five.map { it.artworkUrl }
@@ -442,7 +460,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         val a1 = s.artists.first()
         add(Page(6_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS) { t -> CardPack(s.distinctArtists, t) })
         val stack = s.artists.take(5).drop(1).reversed()
-        if (stack.isNotEmpty() && dice.nextBoolean()) add(Page(30_000f, songOf(stack.first().title) ?: top, ReplayStoryPage.ARTISTS) { t -> ArtistStack(stack, s.artists.size.coerceAtMost(5), ::songOf, t, s.totalMs) })
+        if (stack.isNotEmpty() && dice.nextBoolean()) add(Page(14_000f, songOf(stack.first().title) ?: top, ReplayStoryPage.ARTISTS) { t -> ArtistStack(stack, s.artists.size.coerceAtMost(5), ::songOf, t, s.totalMs) })
         add(Page(7_500f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, true, sprinkle()) { t -> TopArtist(a1, songOf(a1.title), t, s.totalMs) })
         val head = dice.oneOf("Your top artists", "The voices you kept", "Your line-up", "Who had your ear")
         val five = s.artists.take(5)
@@ -579,7 +597,7 @@ private fun enter(t: Float, start: Float, dur: Float = 900f): Float =
 
 private fun pop(t: Float, start: Float, dur: Float = 800f): Float {
     val x = ((t - start) / dur).coerceIn(0f, 1f)
-    val c = 0.9f
+    val c = 0.3f
     return (1f + (c + 1f) * (x - 1f) * (x - 1f) * (x - 1f) + c * (x - 1f) * (x - 1f)).coerceAtLeast(0.001f)
 }
 
@@ -740,52 +758,84 @@ private fun BoxScope.StatusReveal(st: Status, t: Float) {
 
 // ── Covers, counted down ───────────────────────────────────────────────────
 
+private const val SONG_LOOKS = 5
+
+/** A song, told one of five ways: under its cover, over it, full width, before its number, or on a card. */
 @Composable
-private fun BoxScope.CoverReveal(kicker: String, art: String?, title: String, sub: String, line: String, color: Color, t: Float, big: Boolean = false) {
+private fun BoxScope.CoverReveal(
+    kicker: String, art: String?, title: String, sub: String, line: String, color: Color, t: Float,
+    big: Boolean = false, look: Int = 0, rank: Int = 1,
+) {
+    val name: @Composable () -> Unit = {
+        Text(kicker, color = color, fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 20.sp, textAlign = TextAlign.Center, modifier = Modifier.rise(enter(t, 500f), 18.dp))
+        Big(title, color, 28.sp, t, 700f)
+        Text(sub, color = color.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).rise(enter(t, 900f), 18.dp))
+        Small(line, t, 1300f)
+    }
     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        DealtCover(art, if (big) 300.dp else 270.dp, t)
-        Spacer(Modifier.height(22.dp))
-        Text(kicker, color = color, fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 22.sp, modifier = Modifier.rise(enter(t, 600f)))
-        Big(title, color, 28.sp, t, 800f)
-        Text(sub, color = color.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).rise(enter(t, 1000f)))
-        Small(line, t, 1500f)
+        when (look) {
+            1 -> {
+                name()
+                Spacer(Modifier.height(28.dp))
+                DealtCover(art, 260.dp, t, 1)
+            }
+            2 -> {
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer { val p = enter(t, 0f, 1_200f); alpha = p; scaleX = 1.06f - 0.06f * p; scaleY = scaleX }.clip(CARD)) {
+                    AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                }
+                Spacer(Modifier.height(20.dp))
+                name()
+            }
+            3 -> {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    Text(
+                        "$rank", color = color.copy(alpha = 0.16f), fontSize = 300.sp, lineHeight = 300.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.rise(enter(t, 200f, 1_400f), 60.dp),
+                    )
+                    DealtCover(art, 210.dp, t, 2)
+                }
+                Spacer(Modifier.height(16.dp))
+                name()
+            }
+            4 -> Column(
+                Modifier.fillMaxWidth().graphicsLayer { val p = enter(t, 0f, 1_100f); alpha = p; translationY = (1f - p) * 30.dp.toPx() }
+                    .storyCard().padding(18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                DealtCover(art, 220.dp, t, 3)
+                Spacer(Modifier.height(16.dp))
+                name()
+            }
+            else -> {
+                DealtCover(art, if (big) 300.dp else 270.dp, t, 0)
+                Spacer(Modifier.height(22.dp))
+                name()
+            }
+        }
     }
 }
 
-/** The cover in this opening's shape: square, very round, record, instant photo, living blob or arch. */
+/** The cover in this page's shape, always upright, settling softly into place. */
 @Composable
-private fun DealtCover(art: String?, size: Dp, t: Float) {
-    val mix = StoryMix.current
-    val p = pop(t, 0f, 900f)
-    val e = enter(t, 0f, 1_100f)
-    val shape: Shape = when (mix.cover) {
-        1 -> RoundedCornerShape(64.dp)
+private fun DealtCover(art: String?, size: Dp, t: Float, step: Int = 0) {
+    val e = enter(t, 0f, 1_200f)
+    val shape: Shape = when ((StoryMix.current.cover + step) % StoryMix.COVERS) {
+        1 -> RoundedCornerShape(56.dp)
         2 -> CircleShape
-        3 -> RoundedCornerShape(6.dp)
-        4 -> androidx.compose.foundation.shape.GenericShape { box, _ ->
-            addPath(swell(box.width / 2f, box.height / 2f, box.width * 0.46f, t.coerceAtMost(60_000f) / 700f))
-        }
+        3 -> RoundedCornerShape(10.dp)
+        4 -> RoundedCornerShape(topStartPercent = 28, topEndPercent = 8, bottomStartPercent = 8, bottomEndPercent = 28)
         5 -> RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStartPercent = 8, bottomEndPercent = 8)
-        else -> RoundedCornerShape(20.dp)
+        else -> RoundedCornerShape(24.dp)
     }
     Box(
         Modifier.size(size).graphicsLayer {
-            alpha = p.coerceIn(0f, 1f)
-            when (mix.cover) {
-                0 -> { scaleX = p; scaleY = p; rotationZ = (1f - e) * -12f }
-                1 -> translationY = (1f - e) * -220.dp.toPx()
-                2 -> { scaleX = p; scaleY = p; rotationZ = (t.coerceAtMost(60_000f) / 40f) % 360f }
-                3 -> { rotationZ = -5f + (1f - e) * 30f; translationX = (1f - e) * 260.dp.toPx() }
-                4 -> { scaleX = 0.4f + 0.6f * p; scaleY = scaleX }
-                else -> { rotationY = (1f - e) * 100f; cameraDistance = 16f * density }
-            }
-        }
-            .then(if (mix.cover == 3) Modifier.background(Color(0xFFF4F1EA), shape).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 40.dp) else Modifier)
-            .clip(shape).background(Color.White.copy(alpha = 0.08f)),
-        contentAlignment = Alignment.Center,
+            alpha = e
+            scaleX = 0.92f + 0.08f * e
+            scaleY = scaleX
+            translationY = (1f - e) * 24.dp.toPx()
+        }.clip(shape).background(Color.White.copy(alpha = 0.08f)),
     ) {
         AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        if (mix.cover == 2) Box(Modifier.size(34.dp).clip(CircleShape).background(Ink))
     }
 }
 

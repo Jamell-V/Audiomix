@@ -1541,9 +1541,10 @@ fun SettingsScreen(
                     val chosen = com.music.bitchord.ui.Customize.barDesign.collectAsStateWithLifecycle().value
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Home, title = "Bottom bar style", subtitle = "The mini player above see-through tabs, or the two joined")
                     SegmentedControl(
-                        options = listOf("Spotify", "Joined"),
+                        options = listOf("Separate", "Joined"),
                         selectedIndex = chosen.coerceIn(0, 1),
                         onSelect = { AppSettings.setCustom("bar_design", it) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                     )
                 }
                 row("Corner roundness", "corner", "corners", "round", "radius", "tiles", "covers", "shape") {
@@ -3488,7 +3489,7 @@ internal fun SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = GROUP_INSET)
-            .settingsGlassCard(com.music.bitchord.ui.appCorner(20)),
+            .settingsGlassCard(SETTINGS_CARD),
     ) {
         content()
     }

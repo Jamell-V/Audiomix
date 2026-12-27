@@ -133,6 +133,9 @@ private fun isDarkBg() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 internal fun Modifier.settingsGlassCard(shape: RoundedCornerShape): Modifier =
     clip(shape).background(if (isDarkBg()) Color(0xFF1C1C1F) else Color.White)
 
+/** Every white card in Settings: generously round, on every page. */
+internal val SETTINGS_CARD = RoundedCornerShape(30.dp)
+
 /** Behind the whole of Settings: one soft grey, so the white cards stand out. */
 @Composable
 internal fun SettingsGlassBackdrop(modifier: Modifier = Modifier) {
@@ -191,7 +194,7 @@ private fun GlassList(onOpen: (SettingsCategory) -> Unit) {
             val rows = pages.filter { it.category in members }
             if (rows.isEmpty()) return@forEach
             Text(title, style = MaterialTheme.typography.labelLarge, color = cs.onSurfaceVariant, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 8.dp, top = 16.dp, bottom = 7.dp))
-            Column(Modifier.fillMaxWidth().settingsGlassCard(com.music.bitchord.ui.appCorner(26))) {
+            Column(Modifier.fillMaxWidth().settingsGlassCard(SETTINGS_CARD)) {
                 rows.forEachIndexed { i, page ->
                     if (i > 0) com.music.bitchord.ui.components.HorizontalDivider(
                         Modifier.padding(start = 66.dp), thickness = 1.dp, color = cs.onBackground.copy(alpha = 0.08f),
@@ -222,7 +225,7 @@ private fun GlassList(onOpen: (SettingsCategory) -> Unit) {
 internal fun SettingsPagePreview(section: SettingsCategory) {
     // Audiomix: no preview pictures.
     if (section != SettingsCategory.WIDGET) return
-    Box(Modifier.padding(horizontal = 12.dp).settingsGlassCard(com.music.bitchord.ui.appCorner(26)).padding(vertical = 4.dp)) {
+    Box(Modifier.padding(horizontal = 12.dp).settingsGlassCard(SETTINGS_CARD).padding(vertical = 4.dp)) {
         LiveLookPreview()
     }
 }

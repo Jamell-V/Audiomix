@@ -1015,6 +1015,10 @@ private fun BitChordApp(
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYER))
             return@LaunchedEffect
         }
+        if (com.music.bitchord.data.ShotMode.request == "homesettings") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.HOME_SCREEN))
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "appearance") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect

@@ -993,6 +993,45 @@ object StreamResolver {
      * Called from the playback path — see
      * [ChunkedDataSource][com.music.bitchord.playback.ChunkedDataSource].
      */
+    /**
+     * The same file as [url] from another source, for a song YouTube cut off partway: same
+     * format and same length, so the bytes carry on exactly where they stopped. Blocking.
+     * Also records the refusal. Null when nothing matches.
+     */
+    fun sameFileElsewhere(url: String, responseCode: Int): String? {
+        val videoId = PrismDirect.videoOf(url)
+            ?: InnerTubeXResolver.videoOf(url)
+            ?: recent.entries.firstOrNull { it.value.url == url }?.key
+        val old = url.toHttpUrlOrNull()
+        val itag = old?.queryParameter("itag")
+        val length = old?.queryParameter("clen")
+        onPlaybackRefused(url, responseCode)
+        if (videoId == null || itag == null || length == null) return null
+        recent.remove(videoId)
+        fun same(found: String): Boolean {
+            val parsed = found.toHttpUrlOrNull() ?: return false
+            return found != url && parsed.queryParameter("itag") == itag && parsed.queryParameter("clen") == length
+        }
+        return runCatching {
+            kotlinx.coroutines.runBlocking {
+                kotlinx.coroutines.withTimeoutOrNull(RESCUE_TIMEOUT_MS) {
+                    val first = try {
+                        resolve(videoId)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        null
+                    }
+                    first?.takeIf(::same) ?: newPipeStream(videoId) { list ->
+                        list.firstOrNull { it.second.itag.toString() == itag }?.second
+                    }.url.takeIf(::same)?.also { remember(videoId, it) }
+                }
+            }
+        }.getOrNull()
+    }
+
+    private const val RESCUE_TIMEOUT_MS = 30_000L
+
     fun onPlaybackRefused(url: String, responseCode: Int) {
         if (responseCode !in REFUSAL_CODES) return
         PrismDirect.onRefused(url)

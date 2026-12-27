@@ -51,6 +51,25 @@ object PrismDirect {
 
     fun isOurs(url: String): Boolean = "c=$PROFILE" in url
 
+    /** The video [url] was handed out for. */
+    fun videoOf(url: String): String? = issued[url]
+
+    /** The video's playlist stream (HLS), where YouTube offers one. Blocking. */
+    fun hls(videoId: String): String? =
+        player(videoId)?.obj("streamingData")?.text("hlsManifestUrl")
+
+    /** Picture and sound in one plain MP4 file, the oldest and most widely served. Blocking. */
+    fun muxed(videoId: String, maxHeight: Int): Video? {
+        val res = player(videoId) ?: return null
+        val all = (res.obj("streamingData")?.get("formats") as? JsonArray).orEmpty().filterIsInstance<JsonObject>()
+            .filter { it.text("mimeType")?.startsWith("video/mp4") == true && it.text("url") != null }
+            .sortedByDescending { it.number("height") ?: 0L }
+        val best = all.firstOrNull { (it.number("height") ?: 0L) <= maxHeight } ?: all.lastOrNull() ?: return null
+        val url = best.text("url") ?: return null
+        val height = (best.number("height") ?: 0L).toInt()
+        return Video(url, (best.number("width") ?: 0L).toInt(), height, best.text("mimeType").orEmpty(), listOf(height))
+    }
+
     fun onRefused(url: String) {
         val videoId = issued.remove(url) ?: return
         refused += videoId

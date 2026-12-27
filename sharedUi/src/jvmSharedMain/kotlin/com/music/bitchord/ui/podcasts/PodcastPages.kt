@@ -152,6 +152,40 @@ object PodcastNav {
         ?: com.music.bitchord.ui.home.Loved.shows.firstOrNull { it.title.equals(song.artist, ignoreCase = true) }
         ?: Podcasts.search(song.artist).firstOrNull { it.title.equals(song.artist, ignoreCase = true) }
 
+    /**
+     * What plays after [song], a podcast episode or a book chapter: the rest of its show in
+     * the order its page lists them, and once that is finished, another show (a book after a
+     * book). [queued] holds what is already in the queue.
+     */
+    suspend fun after(song: Song, queued: List<Song>, limit: Int): List<Song> {
+        val ids = queued.mapTo(HashSet()) { it.videoId }
+        val names = queued.mapTo(HashSet()) { it.artist.lowercase() }
+        val show = showFor(song) ?: Podcasts.named(song.artist)
+        if (show != null) {
+            val episodes = Podcasts.feed(show)?.episodes.orEmpty()
+            val at = episodes.indexOfFirst { it.audio == song.videoId }
+            val rest = episodes.drop(at + 1).filter { it.audio !in ids }.take(limit)
+            if (rest.isNotEmpty()) return rest.map { it.song(show) }
+        }
+        val book = show?.genre == "Audiobook"
+        if (book) {
+            for (next in famousBooks("All audiobooks").shuffled().filter { it.title.lowercase() !in names }.take(4)) {
+                val found = LibriVox.book(next.title, next.author, null) ?: continue
+                val chapters = Podcasts.feed(found)?.episodes.orEmpty().filter { it.audio !in ids }.take(limit)
+                if (chapters.isNotEmpty()) return chapters.map { it.song(found) }
+            }
+            return emptyList()
+        }
+        val genre = show?.genre.orEmpty().ifBlank { "popular" }
+        val others = (Podcasts.search(genre).ifEmpty { Podcasts.top(null) })
+            .filter { it.title.lowercase() !in names && it.id != show?.id }.take(40).shuffled()
+        for (next in others.take(4)) {
+            val episodes = Podcasts.feed(next)?.episodes.orEmpty().filter { it.audio !in ids }.take(limit)
+            if (episodes.isNotEmpty()) return episodes.map { it.song(next) }
+        }
+        return emptyList()
+    }
+
     fun open(page: PodcastPage) { stack.add(page) }
     fun back() { if (stack.isNotEmpty()) stack.removeAt(stack.lastIndex) }
     fun close() = stack.clear()

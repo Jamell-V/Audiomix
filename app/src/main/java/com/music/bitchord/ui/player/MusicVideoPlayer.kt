@@ -60,6 +60,13 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MimeTypes
+import androidx.media3.exoplayer.hls.HlsMediaSource
+import kotlinx.coroutines.channels.Channel
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -84,8 +91,13 @@ object MusicVideoEngine {
     private const val TAG = "MusicVideo"
 
     private const val NEWPIPE_ID = "newpipe"
-    private const val WAY_TIMEOUT_MS = 12_000L
-    private const val FIRST_FRAME_TIMEOUT_MS = 20_000L
+    private const val HLS_ID = "prism-hls"
+    private const val MUXED_ID = "prism-muxed"
+
+    /** Links the video server only hands out to an ordinary request, the way it does the sound. */
+    private val plainLinks = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+    private const val WAY_TIMEOUT_MS = 20_000L
+    private const val FIRST_FRAME_TIMEOUT_MS = 12_000L
 
     /** Past this the picture jumps to the audio; under it, its rate is nudged. */
     private const val SEEK_DRIFT_MS = 450L
@@ -141,11 +153,6 @@ object MusicVideoEngine {
     private var watchJob: Job? = null
 
     private val lastError = HashMap<String, String>()
-
-    private val _failed = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
-
-    /** A video whose picture could not be had, and why. */
-    val failed: SharedFlow<Pair<String, String>> = _failed.asSharedFlow()
 
     /** The client that minted the loaded picture, for [refused]. */
     private var loadedProfile: String? = null
@@ -386,23 +393,28 @@ object MusicVideoEngine {
             .any { it.responseCode in REFUSAL_CODES }
 
     /**
-     * [videoId]'s picture, asked each way in turn (Prism's direct request, NewPipe, InnerTubeX,
-     * InnerTubeX as age-restricted). A link is only handed on once its first bytes have been served,
-     * so the player is never given one that would leave it loading. Null when every way failed;
-     * [reason] then says what each one answered.
+     * [videoId]'s picture, asked every way at once; the first link whose first bytes are
+     * really served wins. Null when every way failed; [reason] then says what each answered.
      */
     private suspend fun resolve(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
         val why = ArrayList<String>()
-        val ways = listOf<Pair<String, suspend () -> InnerTubeXResolver.VideoStream?>>(
-            "direct" to {
-                PrismDirect.video(videoId, cap)?.let {
-                    InnerTubeXResolver.VideoStream(
-                        videoId = videoId, url = it.url, width = it.width, height = it.height, mimeType = it.mimeType,
-                        headers = PrismDirect.headers(), heights = it.heights, profileId = PrismDirect.PROFILE_ID,
-                    )
-                }
+        val skip = refused[videoId].orEmpty().toSet()
+        fun direct(url: String, width: Int, height: Int, mime: String, heights: List<Int>, profile: String) =
+            InnerTubeXResolver.VideoStream(
+                videoId = videoId, url = url, width = width, height = height, mimeType = mime,
+                headers = PrismDirect.headers(), heights = heights, profileId = profile,
+            )
+        val first = listOf<Pair<String, suspend () -> InnerTubeXResolver.VideoStream?>>(
+            PrismDirect.PROFILE_ID to {
+                PrismDirect.video(videoId, cap)?.let { direct(it.url, it.width, it.height, it.mimeType, it.heights, PrismDirect.PROFILE_ID) }
             },
-            "newpipe" to {
+            MUXED_ID to {
+                PrismDirect.muxed(videoId, cap)?.let { direct(it.url, it.width, it.height, it.mimeType, it.heights, MUXED_ID) }
+            },
+            HLS_ID to {
+                PrismDirect.hls(videoId)?.let { direct(it, 0, 0, MimeTypes.APPLICATION_M3U8, emptyList(), HLS_ID) }
+            },
+            NEWPIPE_ID to {
                 StreamResolver.newPipePicture(videoId, cap)?.let {
                     InnerTubeXResolver.VideoStream(
                         videoId = videoId, url = it.url, width = it.width, height = it.height, mimeType = it.mimeType,
@@ -410,52 +422,72 @@ object MusicVideoEngine {
                     )
                 }
             },
-            "other" to { InnerTubeXResolver.extractVideo(videoId, cap, refused[videoId].orEmpty()) },
-            "age" to { InnerTubeXResolver.extractVideo(videoId, cap, refused[videoId].orEmpty(), ageRestricted = true) },
+            "other" to { InnerTubeXResolver.extractVideo(videoId, cap, skip) },
         )
-        for ((way, ask) in ways) {
-            val skip = refused[videoId].orEmpty()
-            if (way == "direct" && PrismDirect.PROFILE_ID in skip) continue
-            if (way == "newpipe" && NEWPIPE_ID in skip) continue
-            // Asked on the side, so a way that hangs is left behind rather than waited for.
-            val asked = scope.async(Dispatchers.IO) { runCatching { ask() } }
-            val answer = withTimeoutOrNull(WAY_TIMEOUT_MS) { asked.await() }
-            if (answer == null) {
-                why += "$way: no answer"
-                continue
+        val last = listOf<Pair<String, suspend () -> InnerTubeXResolver.VideoStream?>>(
+            "age" to { InnerTubeXResolver.extractVideo(videoId, cap, skip, ageRestricted = true) },
+        )
+        for (round in listOf(first, last)) {
+            val ways = round.filter { it.first !in skip }
+            val answers = Channel<Triple<String, InnerTubeXResolver.VideoStream?, String>>(Channel.UNLIMITED)
+            for ((way, ask) in ways) {
+                // Asked on the side, so a way that hangs is left behind rather than waited for.
+                scope.launch(Dispatchers.IO) {
+                    val answer: Triple<String, InnerTubeXResolver.VideoStream?, String> = runCatching<Triple<String, InnerTubeXResolver.VideoStream?, String>> {
+                        val stream = ask() ?: return@runCatching Triple(way, null, "no link")
+                        val code = served(stream)
+                        if (code in 200..299) Triple(way, stream, "") else Triple(way, null, "link refused ($code)")
+                    }.getOrElse { Triple(way, null, it.message?.take(50) ?: "failed") }
+                    answers.send(answer)
+                }
             }
-            val stream = answer.getOrNull()
-            if (stream == null) {
-                why += "$way: " + (answer.exceptionOrNull()?.message?.take(60) ?: "no link")
-                continue
+            val silent = ways.map { it.first }.toMutableSet()
+            val found = withTimeoutOrNull(WAY_TIMEOUT_MS) {
+                while (silent.isNotEmpty()) {
+                    val (way, stream, problem) = answers.receive()
+                    silent -= way
+                    if (stream != null) return@withTimeoutOrNull stream
+                    why += "$way: $problem"
+                }
+                null
             }
-            val code = served(stream)
-            if (code !in 200..299) {
-                why += "$way: link refused ($code)"
-                refused.getOrPut(videoId) { HashSet() }.add(stream.profileId)
-                continue
-            }
-            return stream
+            if (found != null) return found
+            silent.forEach { why += "$it: no answer" }
         }
         lastError[videoId] = why.joinToString("; ")
         TrackLog.w(TAG, "video: every way failed: ${lastError[videoId]}", about = videoId)
         return null
     }
 
-    /** The HTTP status for [stream]'s first bytes, or 0 when nothing answered. */
-    private suspend fun served(stream: InnerTubeXResolver.VideoStream): Int = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = okhttp3.Request.Builder().url(stream.url).header("Range", "bytes=0-1023")
+    /**
+     * The HTTP status for [stream]'s first bytes, or 0 when nothing answered. Asked the plain
+     * way first, as the sound is; then the picture's own way.
+     */
+    private fun served(stream: InnerTubeXResolver.VideoStream): Int {
+        fun code(client: okhttp3.OkHttpClient) = runCatching {
+            val request = okhttp3.Request.Builder().url(stream.url)
+            if (stream.mimeType != MimeTypes.APPLICATION_M3U8) request.header("Range", "bytes=0-1023")
             stream.headers.forEach { (name, value) -> request.header(name, value) }
-            probeClient.newCall(request.build()).execute().use { it.code }
+            client.newCall(request.build()).execute().use { it.code }
         }.getOrDefault(0)
+        val plain = code(plainProbe)
+        if (plain in 200..299) {
+            plainLinks.add(stream.url)
+            return plain
+        }
+        plainLinks.remove(stream.url)
+        return if (stream.mimeType == MimeTypes.APPLICATION_M3U8) plain else code(probeClient)
     }
 
     /** The picture's own client: see [VideoServerCalls]. */
     private val pictureClient by lazy { Http.client.newBuilder().addInterceptor(VideoServerCalls).build() }
 
     private val probeClient by lazy {
-        pictureClient.newBuilder().callTimeout(6, java.util.concurrent.TimeUnit.SECONDS).build()
+        pictureClient.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
+
+    private val plainProbe by lazy {
+        Http.client.newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
     }
 
     /** Why the last try for [videoId] found nothing. */
@@ -465,6 +497,7 @@ object MusicVideoEngine {
     fun retry(videoId: String) {
         noPicture.remove(videoId)
         _embedOnly.value = _embedOnly.value - videoId
+        _gaveUp.value = _gaveUp.value - videoId
         overallId = null
         refused.remove(videoId)
         stepDown.remove(videoId)
@@ -498,7 +531,7 @@ object MusicVideoEngine {
     val embedOnly: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = _embedOnly
     private var overallId: String? = null
     private var overallJob: Job? = null
-    private const val OVERALL_TIMEOUT_MS = 15_000L
+    private const val OVERALL_TIMEOUT_MS = 30_000L
 
     /**
      * Our player could not draw [videoId]: the embedded one takes it, and the
@@ -516,10 +549,21 @@ object MusicVideoEngine {
     private val _fellBack = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val fellBack: SharedFlow<String> = _fellBack.asSharedFlow()
 
-    /** The embedded player could not show it either. */
-    internal fun embedFailed(videoId: String) {
+    /** Videos nothing could draw, and why: their box says so rather than turning into a cover. */
+    private val _gaveUp = MutableStateFlow(emptyMap<String, String>())
+    val gaveUp: StateFlow<Map<String, String>> = _gaveUp.asStateFlow()
+
+    /** YouTube's own page could not show it either. */
+    internal fun embedFailed(videoId: String, why: String) {
         _embedOnly.value = _embedOnly.value - videoId
-        _failed.tryEmit(videoId to reason(videoId))
+        _gaveUp.value = _gaveUp.value + (videoId to "${reason(videoId)}; youtube page: $why")
+    }
+
+    /** "Try again" on the box of a video that could not be drawn. */
+    internal fun tryAgain(videoId: String) {
+        retry(videoId)
+        _gaveUp.value = _gaveUp.value - videoId
+        refresh()
     }
 
     private fun load(videoId: String) {
@@ -553,10 +597,18 @@ object MusicVideoEngine {
                 return@launch
             }
             val exo = player ?: return@launch
-            val upstream = OkHttpDataSource.Factory(pictureClient)
+            val upstream = OkHttpDataSource.Factory(if (stream.url in plainLinks) Http.client else pictureClient)
                 .setDefaultRequestProperties(stream.headers)
-            val source = ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(upstream, CHUNK_BYTES))
-                .createMediaSource(MediaItem.fromUri(stream.url))
+            val source = if (stream.mimeType == MimeTypes.APPLICATION_M3U8) {
+                HlsMediaSource.Factory(upstream).createMediaSource(MediaItem.fromUri(stream.url))
+            } else {
+                ProgressiveMediaSource.Factory(ChunkedDataSource.Factory(upstream, CHUNK_BYTES))
+                    .createMediaSource(MediaItem.fromUri(stream.url))
+            }
+            // A playlist holds every size: none past the one asked for.
+            exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
+                .setMaxVideoSize(Int.MAX_VALUE, if (stream.mimeType == MimeTypes.APPLICATION_M3U8) cap else Int.MAX_VALUE)
+                .build()
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
             loadedProfile = stream.profileId
@@ -675,7 +727,7 @@ object MusicVideoEngine {
     private val REFUSAL_CODES = setOf(403, 404, 410)
 
     /** How many refused clients a picture is worth before it's given up — the audio's three. */
-    private const val MAX_REFUSED_CLIENTS = 3
+    private const val MAX_REFUSED_CLIENTS = 5
 }
 
 /**
@@ -698,9 +750,15 @@ internal fun AndroidMusicVideo(
     // Our own player first: a plain picture, with no logo or share button.
     // YouTube's embedded one only takes a video ours could not draw.
     val embedOnly by MusicVideoEngine.embedOnly.collectAsStateWithLifecycle()
+    val gaveUp by MusicVideoEngine.gaveUp.collectAsStateWithLifecycle()
+    gaveUp[videoId]?.let { why ->
+        LaunchedEffect(videoId) { onRenderedChanged(false) }
+        VideoProblem(videoId, why, priority, modifier)
+        return
+    }
     if (videoId in embedOnly) {
         if (foreground) {
-            EmbeddedMusicVideo(videoId, fit, onRenderedChanged, { MusicVideoEngine.embedFailed(videoId) }, modifier)
+            EmbeddedMusicVideo(videoId, fit, onRenderedChanged, { MusicVideoEngine.embedFailed(videoId, it) }, modifier)
         }
         return
     }
@@ -771,5 +829,39 @@ internal fun AndroidMusicVideo(
                 }
             },
         )
+    }
+}
+
+/** Why a video did not come, on its own box, with a way to ask again and to copy the reason. */
+@Composable
+private fun VideoProblem(videoId: String, why: String, priority: Int, modifier: Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.foundation.layout.Column(
+        modifier.background(androidx.compose.ui.graphics.Color.Black).padding(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
+    ) {
+        // The mini player's box is too small for words.
+        if (priority < 1) return@Column
+        androidx.compose.material3.Text("Video didn't load", color = androidx.compose.ui.graphics.Color.White)
+        androidx.compose.material3.Text(
+            why,
+            color = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f),
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            maxLines = 6,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        )
+        androidx.compose.foundation.layout.Row {
+            androidx.compose.material3.TextButton(onClick = { MusicVideoEngine.tryAgain(videoId) }) {
+                androidx.compose.material3.Text("Try again")
+            }
+            androidx.compose.material3.TextButton(onClick = {
+                val clipboard = context.getSystemService(android.content.ClipboardManager::class.java)
+                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Video problem", "$videoId: $why"))
+            }) {
+                androidx.compose.material3.Text("Copy reason")
+            }
+        }
     }
 }

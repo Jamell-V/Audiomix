@@ -374,6 +374,9 @@ object InnerTubeXResolver {
      */
     val sessionGeneration: StateFlow<Int> = _sessionGeneration.asStateFlow()
 
+    /** The video [url] was minted for. */
+    fun videoOf(url: String): String? = minted[url]?.videoId
+
     /** Headers the media fetch for [url] must carry, when InnerTubeX minted it. */
     fun headersFor(url: String): Map<String, String>? = minted[url]?.headers
 

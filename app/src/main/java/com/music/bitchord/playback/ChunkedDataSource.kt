@@ -11,6 +11,7 @@ import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.TransferListener
 import com.music.bitchord.data.innertube.PlayerClient
 import com.music.bitchord.data.innertube.StreamResolver
+import java.io.IOException
 import java.io.InterruptedIOException
 
 /**
@@ -45,6 +46,12 @@ import java.io.InterruptedIOException
 class ChunkedDataSource(
     private val upstream: DataSource,
     private val chunkBytes: Long,
+    /**
+     * A fresh address for the same file when the server refuses this one, or null.
+     * With it, a dropped or refused range is asked for again here, so the player
+     * never sees the error and the song does not stop.
+     */
+    private val rescue: ((DataSpec, Int) -> DataSpec?)? = null,
 ) : DataSource {
 
     private var baseSpec: DataSpec? = null
@@ -56,6 +63,8 @@ class ChunkedDataSource(
 
     /** Set when the request can't be improved on, and is simply forwarded. */
     private var passthrough = false
+
+    private var drops = 0
 
     override fun addTransferListener(transferListener: TransferListener) {
         upstream.addTransferListener(transferListener)
@@ -108,33 +117,65 @@ class ChunkedDataSource(
     }
 
     private fun openChunk() {
-        val length = minOf(rangeBytes, bytesRemaining)
-        val spec = requireNotNull(baseSpec).buildUpon()
-            .setPosition(position)
-            .setLength(length)
-            .build()
-        try {
-            upstream.open(spec)
-        } catch (e: Exception) {
-            // Which client minted the URL is the first thing worth knowing when
-            // a range is refused, and it isn't recoverable from anywhere else by
-            // the time this surfaces as a playback error. A cancelled read-ahead
-            // arrives here too and means nothing — see [AudioCache.prefetchQueue].
-            if (e !is InterruptedIOException) {
-                TrackLog.w(
-                    TAG,
-                    "range $position-${position + length - 1} refused for " +
-                        "${spec.uri.getQueryParameter("c")}: ${e.message}",
-                )
-                // This is the only place a refusal of the *real* fetch is seen.
-                // Left here it is just a failed track; handed back, it is the
-                // one piece of evidence that retiring the client rests on.
-                report(spec, e)
+        var tries = 0
+        while (true) {
+            val length = minOf(rangeBytes, bytesRemaining)
+            val spec = requireNotNull(baseSpec).buildUpon()
+                .setPosition(position)
+                .setLength(length)
+                .build()
+            try {
+                upstream.open(spec)
+                chunkRemaining = length
+                chunkOpen = true
+                return
+            } catch (e: Exception) {
+                // Which client minted the URL is the first thing worth knowing when
+                // a range is refused, and it isn't recoverable from anywhere else by
+                // the time this surfaces as a playback error. A cancelled read-ahead
+                // arrives here too and means nothing — see [AudioCache.prefetchQueue].
+                val cancelled = e is InterruptedIOException && e !is java.net.SocketTimeoutException ||
+                    Thread.currentThread().isInterrupted
+                if (!cancelled) {
+                    TrackLog.w(
+                        TAG,
+                        "range $position-${position + length - 1} refused for " +
+                            "${spec.uri.getQueryParameter("c")}: ${e.message}",
+                    )
+                }
+                runCatching { upstream.close() }
+                val refused = (e as? HttpDataSource.InvalidResponseCodeException)?.responseCode
+                if (!cancelled && rescue != null && tries < MAX_RESCUES) {
+                    tries++
+                    if (refused == null) {
+                        pause(tries)
+                        continue
+                    }
+                    val fresh = rescue.invoke(spec, refused)
+                    if (fresh != null) {
+                        baseSpec = fresh
+                        rangeBytes = minOf(chunkBytes, PlayerClient.rangeBytesFor(fresh.uri.toString()))
+                        continue
+                    }
+                } else if (!cancelled) {
+                    // This is the only place a refusal of the *real* fetch is seen.
+                    // Left here it is just a failed track; handed back, it is the
+                    // one piece of evidence that retiring the client rests on.
+                    report(spec, e)
+                }
+                throw e
             }
-            throw e
         }
-        chunkRemaining = length
-        chunkOpen = true
+    }
+
+    /** A short wait before asking a dropped connection again. */
+    private fun pause(tries: Int) {
+        try {
+            Thread.sleep(700L * tries)
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw InterruptedIOException()
+        }
     }
 
     /**
@@ -163,8 +204,21 @@ class ChunkedDataSource(
                 closeChunk()
                 openChunk()
             }
-            val read = upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            val read = try {
+                upstream.read(buffer, offset, minOf(length.toLong(), chunkRemaining).toInt())
+            } catch (e: IOException) {
+                val cancelled = e is InterruptedIOException && e !is java.net.SocketTimeoutException ||
+                    Thread.currentThread().isInterrupted
+                if (cancelled || rescue == null || ++drops > MAX_RESCUES) throw e
+                TrackLog.w(TAG, "connection dropped at $position, asking again: ${e.message}")
+                runCatching { closeChunk() }
+                chunkRemaining = 0L
+                pause(drops)
+                openChunk()
+                return read(buffer, offset, length)
+            }
             if (read != C.RESULT_END_OF_INPUT) {
+                drops = 0
                 position += read
                 chunkRemaining -= read
                 bytesRemaining -= read
@@ -198,14 +252,17 @@ class ChunkedDataSource(
 
         /** Enough to ride out a truncated range, not enough to hang on a dead one. */
         const val MAX_EMPTY_RANGES = 3
+
+        const val MAX_RESCUES = 5
     }
 
     /** Wraps [upstream]'s sources so everything opened through it is ranged. */
     class Factory(
         private val upstream: DataSource.Factory,
         private val chunkBytes: Long,
+        private val rescue: ((DataSpec, Int) -> DataSpec?)? = null,
     ) : DataSource.Factory {
         override fun createDataSource(): DataSource =
-            ChunkedDataSource(upstream.createDataSource(), chunkBytes)
+            ChunkedDataSource(upstream.createDataSource(), chunkBytes, rescue)
     }
 }

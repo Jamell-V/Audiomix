@@ -295,7 +295,7 @@ private fun fetch(key: String) {
             }
             if (result.isNotEmpty()) {
                 com.music.bitchord.ui.Calm.wait()
-                com.music.bitchord.ui.components.CoverWarm.warm(result.take(12).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
+                com.music.bitchord.ui.components.CoverWarm.warm(result.take(40).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
                 found[key] = result
                 fresh += key
                 keep()
@@ -318,7 +318,7 @@ private fun fetchTracks(key: String) {
         }
         if (songs.isNotEmpty()) {
             com.music.bitchord.ui.Calm.wait()
-            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(12).map { it.thumbnailUrl })
+            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(40).map { it.thumbnailUrl })
             found[key] = ContentFilter.songs(songs).take(30).map { SearchResult.Track(it) }
             keep()
         }

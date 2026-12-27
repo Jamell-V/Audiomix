@@ -87,7 +87,7 @@ private class Feed(query: String) {
                     if (page != null && page.songs.isNotEmpty()) {
                         songs.clear()
                         songs.addAll(page.songs.distinctBy { it.videoId })
-                        com.music.bitchord.ui.components.CoverWarm.warm(page.songs.take(12).map { it.thumbnailUrl })
+                        com.music.bitchord.ui.components.CoverWarm.warm(page.songs.take(40).map { it.thumbnailUrl })
                         next = page.next
                         ended = page.next == null
                         fresh = true
@@ -109,7 +109,7 @@ private class Feed(query: String) {
                     }
                     val new = page.songs.filter { n -> songs.none { it.videoId == n.videoId } }
                     songs.addAll(new)
-                    com.music.bitchord.ui.components.CoverWarm.warm(new.take(12).map { it.thumbnailUrl })
+                    com.music.bitchord.ui.components.CoverWarm.warm(new.take(40).map { it.thumbnailUrl })
                     next = page.next
                     ended = page.next == null
                     if (new.isNotEmpty() || ended) return@runCatching

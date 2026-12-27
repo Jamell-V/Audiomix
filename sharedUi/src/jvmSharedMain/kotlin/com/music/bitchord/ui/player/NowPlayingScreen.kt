@@ -1810,8 +1810,8 @@ fun NowPlayingScreen(
     // How tall that banner is, worked out down in the layout where the sleeve's
     // own geometry is known. Zero until the first measure, which is fine: there
     // is nothing to show that early either.
-    var heroHeight by remember { mutableStateOf(0.dp) }
-    var playerBounds by remember { mutableStateOf(IntSize.Zero) }
+    var heroHeight by remember { mutableStateOf(LastPlayerSize.hero) }
+    var playerBounds by remember { mutableStateOf(LastPlayerSize.bounds) }
     var expandedSquare by remember { mutableStateOf(Rect.Zero) }
     // The bottom of a top-aligned, contained clip in the full-player view.
     // Use measured pixels and the decoded display aspect, never screen constants.
@@ -2789,7 +2789,7 @@ fun NowPlayingScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .onSizeChanged { playerBounds = it }
+                    .onSizeChanged { playerBounds = it; LastPlayerSize.bounds = it }
                     .onGloballyPositioned { playerRoot[0] = it }
                     .then(artistTap)
                     .then(dockHost)
@@ -3588,7 +3588,7 @@ fun NowPlayingScreen(
                         // to notice.
                         val bannerSettled = !lyricsOpen || heroHeight == 0.dp
                         if (bannerSettled && bannerBottom != heroHeight) {
-                            SideEffect { heroHeight = bannerBottom }
+                            SideEffect { heroHeight = bannerBottom; LastPlayerSize.hero = bannerBottom }
                         }
 
                         // Where the sleeve is drawn, as a function of the collapse — see
@@ -3797,6 +3797,9 @@ fun NowPlayingScreen(
                                     // would open bare backdrop down the screen's edges,
                                     // and the mini player's cover does neither.
                                     val share = bannerShare()
+                                    // Never a square card first: until the screen has been
+                                    // measured the cover is not drawn, then it fills at once.
+                                    alpha = if (heroMode && share == 0f) 0f else 1f
                                     val idle = cardScale()
                                     val t = dockT()
                                     val open = idle + (1f - idle) * share
@@ -4887,4 +4890,10 @@ internal fun playerCoverShape(d: com.music.bitchord.ui.PlayerDesign?, bannerShow
         9, 12 -> com.music.bitchord.ui.appCorner(26)
         else -> com.music.bitchord.ui.appCorner(22)
     }
+}
+
+/** Audiomix: the player's size as last measured, so its cover opens already filled. */
+private object LastPlayerSize {
+    var bounds = IntSize.Zero
+    var hero = 0.dp
 }

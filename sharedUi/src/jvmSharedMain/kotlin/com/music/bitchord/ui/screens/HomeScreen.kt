@@ -284,30 +284,54 @@ fun HomeScreen(
             val custom = com.music.bitchord.ui.Customize
             val adult = custom.hideAdult.value == 1
             fun List<Song>.clean() = com.music.bitchord.data.ContentFilter.songs(this)
+            // Audiomix: the page is handed the very same lists and actions until something really
+            // changes, so it is not rebuilt under the finger each time something around it moves.
+            val loaded = (state as? UiState.Success)?.data
+            // What you played yourself is not a suggestion, so Recents is left as it is.
+            val feed = remember(loaded, adult, refreshing) {
+                loaded.orEmpty().withoutAdult(adult).flatMap { shelf ->
+                    val t = shelf.title.lowercase()
+                    if ("recent" in t || "listen again" in t || "keep listening" in t) listOf(shelf)
+                    else com.music.bitchord.data.ContentFilter.shelves(listOf(shelf))
+                }
+            }
+            val pool = remember(aiMixSongs, adult, refreshing) { aiMixSongs.orEmpty().clean() }
+            val picks = remember(aiPicks, adult, refreshing) { aiPicks.orEmpty().clean() }
+            val releases = remember(deckSongs, adult, refreshing) { deckSongs.clean() }
+            val unheard = remember(aiMixSongs, yearInMusic, adult, refreshing) {
+                (newToYou(aiMixSongs, yearInMusic) + aiMixSongs.orEmpty()).distinctBy { it.videoId }.clean()
+            }
+            val profileNow = rememberUpdatedState(header.onProfile)
+            val recentsNow = rememberUpdatedState(header.onShowRecents)
+            val extraNow = rememberUpdatedState(header.extra)
+            val clickNow = rememberUpdatedState(onItemClick)
+            val holdNow = rememberUpdatedState(onItemLongPress)
+            val playNow = rememberUpdatedState(onPlaySongs)
+            val profile: () -> Unit = remember { { profileNow.value() } }
+            val recents: () -> Unit = remember { { recentsNow.value() } }
+            val extra: @Composable () -> Unit = { extraNow.value() }
+            val click: (ShelfItem, String) -> Unit = remember { { item, from -> clickNow.value(item, from) } }
+            val hold: (ShelfItem) -> Unit = remember { { item -> holdNow.value?.invoke(item) } }
+            val play: (List<Song>, Int) -> Unit = remember { { songs, at -> playNow.value?.invoke(songs, at) } }
             SpotifyHomePage(
                 listState = listState,
                 bottomPadding = contentPadding.calculateBottomPadding(),
                 refreshing = refreshing,
-                // What you played yourself is not a suggestion, so Recents is left as it is.
-                feed = (state as? UiState.Success)?.data.orEmpty().withoutAdult(adult).flatMap { shelf ->
-                    val t = shelf.title.lowercase()
-                    if ("recent" in t || "listen again" in t || "keep listening" in t) listOf(shelf)
-                    else com.music.bitchord.data.ContentFilter.shelves(listOf(shelf))
-                },
-                pool = aiMixSongs.orEmpty().clean(),
-                picks = aiPicks.orEmpty().clean(),
-                newReleases = deckSongs.clean(),
-                newToYou = (newToYou(aiMixSongs, yearInMusic) + aiMixSongs.orEmpty()).distinctBy { it.videoId }.clean(),
+                feed = feed,
+                pool = pool,
+                picks = picks,
+                newReleases = releases,
+                newToYou = unheard,
                 yearInMusic = yearInMusic,
                 listenerName = listenerName,
                 signedIn = signedIn,
                 avatarUrl = header.avatarUrl,
-                onProfile = header.onProfile,
-                headerExtra = header.extra,
-                onItemClick = onItemClick,
-                onItemLongPress = onItemLongPress,
-                onPlaySongs = onPlaySongs,
-                onShowRecents = header.onShowRecents,
+                onProfile = profile,
+                headerExtra = extra,
+                onItemClick = click,
+                onItemLongPress = if (onItemLongPress != null) hold else null,
+                onPlaySongs = play,
+                onShowRecents = recents,
                 signIn = if (!signedIn && onSignIn != null) {
                     { SignInBanner(onSignIn = onSignIn, modifier = Modifier.padding(bottom = 16.dp), motion = false) }
                 } else null,

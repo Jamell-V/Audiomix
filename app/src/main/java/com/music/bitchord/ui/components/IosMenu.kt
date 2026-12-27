@@ -1,5 +1,10 @@
 package com.music.bitchord.ui.components
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -227,34 +232,47 @@ fun GroupedMenuQuickCircles(content: @Composable RowScope.() -> Unit) {
 fun RowScope.GroupedMenuQuickCircle(
     icon: ImageVector,
     label: String,
-    hue: Int = 0,
-    /** Audiomix: a fixed colour instead of the theme's hue, lightened on a dark menu. */
-    colour: Color? = null,
+    /** Stays filled, for an action already done. */
+    on: Boolean = false,
     onClick: () -> Unit,
 ) {
     val colors = iosMenuColors()
-    val accent = colour?.let { if (colors.dark) androidx.compose.ui.graphics.lerp(it, Color.White, 0.45f) else it } ?: menuHue(hue)
+    // Audiomix: the chosen Material colour, lightened on a dark menu.
+    val tone = com.music.bitchord.ui.components.accentNow
+    val accent = if (colors.dark) androidx.compose.ui.graphics.lerp(tone, Color.White, 0.5f) else tone
+    val rest = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, tone, if (colors.dark) 0.45f else 0.16f)
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val (lit, flash) = rememberTapFlash()
+    val filled = pressed || lit || on
+    val fill by animateColorAsState(if (filled) accent else rest, tween(if (filled) 60 else 260), label = "circleFill")
+    val glyph by animateColorAsState(if (!filled) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White, tween(60), label = "circleGlyph")
+    val dip by animateFloatAsState(if (pressed || lit) 0.86f else 1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMedium), label = "circleSize")
+    // Opening a picker waits a beat, so the tap is seen before the page changes.
+    val scope = rememberCoroutineScope()
     Column(
         modifier = Modifier
             .weight(1f)
             .clip(com.music.bitchord.ui.appCorner(18))
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null) {
+                flash()
+                scope.launch { delay(140); onClick() }
+            }
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
             modifier = Modifier
                 .size(56.dp)
+                .graphicsLayer { scaleX = dip; scaleY = dip }
                 .clip(CircleShape)
-                .background(accent.copy(alpha = if (pressed) 0.30f else 0.18f)),
+                .background(fill),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = accent,
+                tint = glyph,
                 modifier = Modifier.size(24.dp),
             )
         }
@@ -569,6 +587,11 @@ fun IosMenuRow(
     val colors = iosMenuColors()
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val (lit, flash) = rememberTapFlash()
+    val wash by animateColorAsState(
+        if (pressed || lit) com.music.bitchord.ui.components.accentNow.copy(alpha = 0.26f) else Color.Transparent,
+        tween(if (pressed || lit) 60 else 260), label = "rowTap",
+    )
     val alpha = if (enabled) 1f else 0.4f
     val foreground = labelColor ?: colors.label
     val grouped = LocalGroupedMenu.current
@@ -577,14 +600,14 @@ fun IosMenuRow(
             .fillMaxWidth()
             .padding(horizontal = if (grouped != null) 0.dp else 8.dp)
             .clip(com.music.bitchord.ui.appCorner(14))
-            .background(if (pressed) colors.pressed else Color.Transparent)
+            .background(wash)
             .then(
                 if (onClick != null) {
                     Modifier.clickable(
                         interactionSource = interaction,
                         indication = null,
                         enabled = enabled,
-                        onClick = onClick,
+                        onClick = { flash(); onClick() },
                     )
                 } else {
                     Modifier
@@ -799,4 +822,19 @@ fun <T : Any> IosMenuPopover(
             }
         }
     }
+}
+
+/** True for a short moment after a tap, however brief the touch was. */
+@Composable
+private fun rememberTapFlash(): Pair<Boolean, () -> Unit> {
+    var taps by remember { mutableStateOf(0) }
+    var lit by remember { mutableStateOf(false) }
+    LaunchedEffect(taps) {
+        if (taps > 0) {
+            lit = true
+            delay(420)
+            lit = false
+        }
+    }
+    return lit to { taps++ }
 }

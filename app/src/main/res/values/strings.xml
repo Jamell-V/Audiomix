@@ -1548,4 +1548,12 @@
     <string name="replay_year_summary_minutes">Minutes listened</string>
     <string name="replay_year_mute">Mute the story</string>
     <string name="replay_year_unmute">Unmute the story</string>
+    <string name="app_icon_amx_cream">Cream</string>
+    <string name="app_icon_amx_peach">Peach</string>
+    <string name="app_icon_amx_sage">Sage</string>
+    <string name="app_icon_amx_dusk">Dusk blue</string>
+    <string name="app_icon_amx_rose">Rose</string>
+    <string name="app_icon_amx_sand">Sand</string>
+    <string name="app_icon_amx_night">Night</string>
+    <string name="app_icon_amx_black">Black</string>
 </resources>

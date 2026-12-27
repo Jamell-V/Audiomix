@@ -181,9 +181,16 @@ object AppUpdateChecker {
                 .flatMap { release ->
                     // "[shot 2]" at a line's end means that release's second picture.
                     val pictures = pictureUrls(release)
+                    var turn = 0
                     release["body"]?.jsonPrimitive?.contentOrNull.orEmpty().lines().map { line ->
-                        line.replace(Regex("\\[shot (\\d)]")) { mark ->
+                        val marked = line.replace(Regex("\\[shot (\\d)]")) { mark ->
                             pictures.firstOrNull { "/shot-${mark.groupValues[1]}." in it }?.let { "[pic $it]" } ?: mark.value
+                        }
+                        // Every change is shown with a picture: one without its own takes the release's next.
+                        if (marked.trim().startsWith("- ") && "[pic " !in marked && pictures.isNotEmpty()) {
+                            "$marked [pic ${pictures[turn++ % pictures.size]}]"
+                        } else {
+                            marked
                         }
                     }
                 }

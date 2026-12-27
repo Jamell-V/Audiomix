@@ -27,3 +27,16 @@ internal fun prismSlide(forward: Boolean): ContentTransform {
             .togetherWith(slideOutHorizontally(tween(ms, easing = soft)) { it } + fadeOut(tween(ms / 2, delayMillis = ms / 2)))
     }
 }
+
+/**
+ * Into and out of Settings: a short, quick glide with a fade, so it is there almost
+ * at once. Between Settings pages the same, travelling a little further.
+ */
+internal fun settingsSlide(forward: Boolean, edge: Boolean): ContentTransform {
+    val ms = 200
+    val ease = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f)
+    val far = if (edge) 12 else 6
+    val way = if (forward) 1 else -1
+    return (slideInHorizontally(tween(ms, easing = ease)) { way * it / far } + fadeIn(tween(130, delayMillis = 40)))
+        .togetherWith(slideOutHorizontally(tween(ms, easing = ease)) { -way * it / (far * 2) } + fadeOut(tween(70)))
+}

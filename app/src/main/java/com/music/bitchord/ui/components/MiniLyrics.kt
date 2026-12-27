@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,7 +59,7 @@ internal fun playhead(): Long {
 
 /** The song's progress as a fine, small wave: it flows while playing and lies flat when paused. */
 @Composable
-fun WavyProgress(playing: Boolean, progress: () -> Float, modifier: Modifier = Modifier) {
+fun WavyProgress(playing: Boolean, progress: () -> Float, modifier: Modifier = Modifier, held: () -> Float? = { null }) {
     val ink = MaterialTheme.colorScheme.onBackground
     var phase by remember { mutableFloatStateOf(0f) }
     var at by remember { mutableFloatStateOf(0f) }
@@ -85,7 +88,9 @@ fun WavyProgress(playing: Boolean, progress: () -> Float, modifier: Modifier = M
         val stroke = 2.5.dp.toPx()
         val tall = 1.4.dp.toPx() * height
         val length = 18.dp.toPx()
-        val end = (size.width * if (playing) at else idle).coerceIn(0f, size.width)
+        // While a finger is on the line, the head follows the finger.
+        val finger = held()
+        val end = (size.width * (finger ?: if (playing) at else idle)).coerceIn(0f, size.width)
         fun y(x: Float) = mid + sin(x / length * 2f * PI.toFloat() - phase) * tall
         drawLine(ink.copy(alpha = 0.14f), Offset(end, mid), Offset(size.width, mid), stroke, StrokeCap.Round)
         val wave = Path()
@@ -96,6 +101,61 @@ fun WavyProgress(playing: Boolean, progress: () -> Float, modifier: Modifier = M
             wave.lineTo(x, y(x))
         }
         drawPath(wave, ink.copy(alpha = 0.8f), style = Stroke(stroke, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
-        drawCircle(ink, stroke * 1.4f, Offset(end, y(end)))
+        drawCircle(ink, stroke * if (finger != null) 2.4f else 1.4f, Offset(end, y(end)))
     }
+}
+
+/**
+ * A finger-sized strip over a thin progress line: touch or drag to move along the
+ * song, forwards or back. It keeps the touch to itself, so the bar underneath
+ * neither opens the player nor skips.
+ */
+@Composable
+internal fun ScrubStrip(
+    modifier: Modifier,
+    locked: Boolean,
+    onBlocked: () -> Unit,
+    onSeek: (Float) -> Unit,
+    content: @Composable (held: () -> Float?) -> Unit,
+) {
+    val held = remember { mutableStateOf<Float?>(null) }
+    var touching by remember { mutableStateOf(false) }
+    val seek by androidx.compose.runtime.rememberUpdatedState(onSeek)
+    val blocked by androidx.compose.runtime.rememberUpdatedState(onBlocked)
+    // The player reports its new place a moment after a seek; stay put until then.
+    androidx.compose.runtime.LaunchedEffect(touching, held.value) {
+        if (!touching && held.value != null) {
+            kotlinx.coroutines.delay(700)
+            held.value = null
+        }
+    }
+    androidx.compose.foundation.layout.Box(
+        modifier.pointerInput(locked) {
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                down.consume()
+                if (locked) {
+                    blocked()
+                    return@awaitEachGesture
+                }
+                fun at(x: Float) = (x / size.width).coerceIn(0f, 1f)
+                touching = true
+                held.value = at(down.position.x)
+                try {
+                    while (true) {
+                        val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                        change.consume()
+                        held.value = at(change.position.x)
+                        if (!change.pressed) {
+                            seek(at(change.position.x))
+                            break
+                        }
+                    }
+                } finally {
+                    touching = false
+                }
+            }
+        },
+        contentAlignment = androidx.compose.ui.Alignment.Center,
+    ) { content { held.value } }
 }

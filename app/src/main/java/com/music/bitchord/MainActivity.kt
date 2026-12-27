@@ -426,6 +426,8 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Audiomix: an icon choice that no longer exists goes back to the main one.
+        runCatching { AppIcon.tidy(this) }
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
@@ -1022,6 +1024,14 @@ private fun BitChordApp(
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     // Audiomix: the picture runs open an artist or a playlist straight away (.github/shots.txt).
     LaunchedEffect(Unit) {
+        if (com.music.bitchord.data.ShotMode.request == "settings") {
+            navigator.push(AppRoute.Settings)
+            return@LaunchedEffect
+        }
+        if (com.music.bitchord.data.ShotMode.request == "player") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYER))
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "appearance") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect
@@ -1942,11 +1952,6 @@ private fun BitChordApp(
                 // Make this station — never the queue from before it — what a
                 // fresh process restores, even if it is killed immediately.
                 activeController.commitRadioQueue()
-                Toast.makeText(
-                    context,
-                    context.getString(R.string.radio_started, song.title),
-                    Toast.LENGTH_SHORT,
-                ).show()
             }
         }
     }
@@ -2255,7 +2260,7 @@ private fun BitChordApp(
             title,
         )
     }
-    val addToQueue: (Song) -> Unit = { song ->
+    val queueLast: (Song, Boolean) -> Unit = { song, say ->
         scope.launch {
             if (refusedByHost()) return@launch
             // The end of what the user queued, not the end of the queue: a song
@@ -2283,11 +2288,12 @@ private fun BitChordApp(
                     playbackSourceId = current?.playbackSourceId,
                 ).asQueueEntry(QueueTier.USER_QUEUE)
                 it.addMediaItem(at, queued.toMediaItem())
-                showQueueNotice(context.getString(R.string.song_added_to_queue))
+                if (say) showQueueNotice(context.getString(R.string.song_added_to_queue))
             }
         }
     }
-    val playNext: (Song) -> Unit = { song ->
+    val addToQueue: (Song) -> Unit = { song -> queueLast(song, true) }
+    val queueNext: (Song, Boolean) -> Unit = { song, say ->
         scope.launch {
             if (refusedByHost()) return@launch
             controller?.let {
@@ -2313,10 +2319,11 @@ private fun BitChordApp(
                     playbackSourceId = current?.playbackSourceId,
                 ).asQueueEntry(QueueTier.USER_QUEUE)
                 it.addMediaItem(at, queued.toMediaItem())
-                showQueueNotice(context.getString(R.string.song_will_play_next))
+                if (say) showQueueNotice(context.getString(R.string.song_will_play_next))
             }
         }
     }
+    val playNext: (Song) -> Unit = { song -> queueNext(song, true) }
     val onSongSwipe: (Song) -> Unit = { song ->
         if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
     }
@@ -3492,7 +3499,7 @@ private fun BitChordApp(
                         val from = settingsDepth((initial as? AppDestination.Route)?.entry?.route)
                         val to = settingsDepth((target as? AppDestination.Route)?.entry?.route)
                         if (from != to && (from > 0 || to > 0)) {
-                            com.music.bitchord.ui.components.prismSlide(forward = to > from)
+                            com.music.bitchord.ui.components.settingsSlide(forward = to > from, edge = from == 0 || to == 0)
                         } else if (tabSwap || libraryShowAllSwap) {
                             EnterTransition.None togetherWith ExitTransition.None
                         } else {
@@ -3542,7 +3549,10 @@ private fun BitChordApp(
                     // out from under the identical copy fading in behind it.
                     val key = destination.key
                     // Audiomix: a page is shown once its pictures are in, all together.
-                    com.music.bitchord.ui.components.AllAtOnce(key, skip = destination is AppDestination.Tab) {
+                    com.music.bitchord.ui.components.AllAtOnce(
+                        key,
+                        skip = destination is AppDestination.Tab || settingsDepth((destination as? AppDestination.Route)?.entry?.route) > 0,
+                    ) {
                     val pageRoute = (destination as? AppDestination.Route)?.entry?.route
                     val live = (destination as? AppDestination.Release)?.let { release ->
                         detailStack.lastOrNull()?.takeIf { it.browseId == release.browseId }
@@ -4805,6 +4815,7 @@ private fun BitChordApp(
                             dock = activeDock,
                             pull = playerSheetMotion.takeIf { !reducePlayerMotion },
                             progress = { if (player.durationMs <= 0) 0f else player.position.positionMs.toFloat() / player.durationMs },
+                            onSeek = { fraction -> controller?.seekToFraction(fraction) },
                         )
                     }
                     com.music.bitchord.ui.components.SpotifyTabs(
@@ -4904,6 +4915,7 @@ private fun BitChordApp(
                             autoMixArtwork = miniArtwork,
                             progress = { if (player.durationMs <= 0) 0f else player.position.positionMs.toFloat() / player.durationMs },
                             away = partAway,
+                            onSeek = { fraction -> controller?.seekToFraction(fraction) },
                         )
                         Spacer(Modifier.height(com.music.bitchord.ui.components.dockGap()))
                     }
@@ -5158,9 +5170,10 @@ private fun BitChordApp(
                 fromQueue = fromQueue,
                 signedIn = signedIn,
                 likeStatus = likeStatusOf(song),
-                onPlayNext = { playNext(song); songActions = null },
-                onAddToQueue = { addToQueue(song); songActions = null },
-                onStartRadio = { startRadio(song); songActions = null },
+                // No pop-ups and the menu stays: the button itself shows the tap.
+                onPlayNext = { queueNext(song, false) },
+                onAddToQueue = { queueLast(song, false) },
+                onStartRadio = { startRadio(song) },
                 // Stays open: the row it replaces itself with is the
                 // progress, and closing the sheet would hide the only
                 // answer to "did that work?".
@@ -7306,4 +7319,10 @@ private fun openArtistPage(
             viewModel.openArtistByName(first, songs)
         }
     }
+}
+
+/** Moves to a place along the song, read from the player so it matches the track playing now. */
+private fun androidx.media3.common.Player.seekToFraction(fraction: Float) {
+    val length = duration
+    if (length > 0) seekTo((fraction * length).toLong().coerceIn(0L, (length - SEEK_END_GUARD_MS).coerceAtLeast(0L)))
 }

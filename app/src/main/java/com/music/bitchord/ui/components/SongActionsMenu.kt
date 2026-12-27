@@ -212,6 +212,11 @@ fun SongActionsMenu(
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
+    // The menu stays up after these; the button itself shows that it was done.
+    var done by remember(song.videoId) { mutableStateOf(emptySet<String>()) }
+    val radio = { done = done + "radio"; onStartRadio() }
+    val next = { done = done + "next"; onPlayNext() }
+    val queue = { done = done + "queue"; onAddToQueue() }
     // A menu has no pages to swap, so Song Info opens as a dialog.
     if (showingSongInfo) SongInfoDialog(song) { showingSongInfo = false }
     // Neutral rather than the sleeve's colours: the panel floats over the page
@@ -351,23 +356,23 @@ fun SongActionsMenu(
             )
         }
         ActionRow(
-            icon = SfIcons.Radio,
+            icon = if ("radio" in done) SfIcons.Check else SfIcons.Radio,
             label = stringResource(R.string.start_radio),
             accent = palette.accent,
-            onClick = onStartRadio,
+            onClick = radio,
         )
         if (!fromQueue) {
             ActionRow(
-                icon = SfIcons.PlayNext,
+                icon = if ("next" in done) SfIcons.Check else SfIcons.PlayNext,
                 label = stringResource(R.string.play_next),
                 accent = palette.accent,
-                onClick = onPlayNext,
+                onClick = next,
             )
             ActionRow(
-                icon = SfIcons.PlayLast,
+                icon = if ("queue" in done) SfIcons.Check else SfIcons.PlayLast,
                 label = stringResource(R.string.add_to_queue),
                 accent = palette.accent,
-                onClick = onAddToQueue,
+                onClick = queue,
             )
         }
         DownloadRow(song, palette, isOffline, onDownload)
@@ -485,11 +490,11 @@ fun SongActionsMenu(
                     Toast.makeText(context, R.string.menu_report_copied, Toast.LENGTH_SHORT).show()
                 }
                 GroupedMenuQuickCircles {
-                    GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio), colour = Color(0xFF4F8F1F)) { onStartRadio() }
-                    GroupedMenuQuickCircle(SfIcons.Download, stringResource(R.string.menu_download), colour = Color(0xFF1F8A4C)) { onDownload() }
-                    GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist), colour = Color(0xFF1F8A66)) { onAddToPlaylist() }
+                    GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio), on = "radio" in done) { radio() }
+                    GroupedMenuQuickCircle(SfIcons.Download, stringResource(R.string.menu_download)) { onDownload() }
+                    GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
                     if (showSleepTimer) {
-                        GroupedMenuQuickCircle(SfIcons.SleepTimer, stringResource(R.string.menu_sleep), colour = Color(0xFF14756E)) { pickingSleepTimer = true }
+                        GroupedMenuQuickCircle(SfIcons.SleepTimer, stringResource(R.string.menu_sleep)) { pickingSleepTimer = true }
                     }
                 }
 
@@ -509,8 +514,8 @@ fun SongActionsMenu(
                     add(PlayerRow("dislike", stringResource(R.string.menu_not_for_me), BrokenHeart.Outline, active = disliked, onClick = onToggleDislike))
                     add(PlayerRow("details", stringResource(R.string.menu_song_details), SfIcons.Info) { showingSongInfo = true })
                     if (!fromQueue) {
-                        add(PlayerRow("next", stringResource(R.string.play_next), SfIcons.PlayNext, onClick = onPlayNext))
-                        add(PlayerRow("queue", stringResource(R.string.add_to_queue), SfIcons.PlayLast, onClick = onAddToQueue))
+                        add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) SfIcons.Check else SfIcons.PlayNext, onClick = next))
+                        add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) SfIcons.Check else SfIcons.PlayLast, onClick = queue))
                     }
                 }
                 val lyricRows = buildList {

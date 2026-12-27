@@ -264,7 +264,8 @@ internal fun PlayerScrubber(
         // "Design's own" leave the bar to the player design, as before.
         val chosenBar by com.music.bitchord.ui.Customize.yearProgress.collectAsStateWithLifecycle()
         val customBar = chosenBar.takeIf { it in 0..11 && it != 4 }
-        val ownBar = barDesign != null || customBar != null
+        val flow by com.music.bitchord.ui.Customize.barMain.collectAsStateWithLifecycle()
+        val ownBar = barDesign != null || customBar != null || flow > 0
         Box(Modifier.fillMaxWidth()) {
             ThinSlider(
                 value = shown,
@@ -279,7 +280,11 @@ internal fun PlayerScrubber(
                 inactiveColor = if (ownBar) Color.Transparent else ink?.inactive ?: PlayerInk.color.copy(alpha = 0.26f),
                 markerColor = if (ownBar) Color.Transparent else ink?.marker ?: PlayerInk.color.copy(alpha = 0.5f),
             )
-            if (customBar != null) {
+            if (flow > 0) {
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    com.music.bitchord.ui.components.FlowBar(flow, { shown }, PlayerInk.color, Modifier.fillMaxWidth().height(24.dp))
+                }
+            } else if (customBar != null) {
                 // The picked look, over the invisible slider that still takes the drag.
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     com.music.bitchord.ui.screens.YearProgressBar(
@@ -668,7 +673,7 @@ internal fun TransportRow(
                 )
             }
         } else {
-            // A ring in two greens round the button, over a faint disc.
+            // A ring in two shades of the chosen Material colour, over a faint disc.
             Box(
                 Modifier
                     .size(if (compact) 60.dp else 76.dp)
@@ -676,7 +681,12 @@ internal fun TransportRow(
                     .background(PlayerInk.color.copy(alpha = 0.10f))
                     .border(
                         3.dp,
-                        androidx.compose.ui.graphics.Brush.linearGradient(listOf(Color(0xFF1FA67A), Color(0xFF9BE89A))),
+                        androidx.compose.ui.graphics.Brush.linearGradient(
+                            listOf(
+                                androidx.compose.ui.graphics.lerp(com.music.bitchord.ui.components.PrismViolet, Color.White, 0.15f),
+                                androidx.compose.ui.graphics.lerp(com.music.bitchord.ui.components.PrismViolet, Color.White, 0.6f),
+                            ),
+                        ),
                         CircleShape,
                     ),
                 contentAlignment = Alignment.Center,

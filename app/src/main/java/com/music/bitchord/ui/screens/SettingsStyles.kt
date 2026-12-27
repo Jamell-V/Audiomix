@@ -115,9 +115,9 @@ internal val SETTINGS_PAGES: List<SettingsPageInfo>
 
 private val SETTINGS_PAGES_BASE: List<SettingsPageInfo> by lazy {
     listOf(
-        SettingsPageInfo(SettingsCategory.PLAYER, "Lyrics and controls", Color(0xFF6FA9B4), AmxIcons.Player),
-        SettingsPageInfo(SettingsCategory.THEMES, "Light or dark, colours, corners, text", Color(0xFFCF8793), AmxIcons.Look),
         SettingsPageInfo(SettingsCategory.HOME_SCREEN, "What shows", Color(0xFFD4A06A), AmxIcons.Home),
+        SettingsPageInfo(SettingsCategory.THEMES, "Light or dark, colours, corners, text", Color(0xFFCF8793), AmxIcons.Look),
+        SettingsPageInfo(SettingsCategory.PLAYER, "Lyrics and controls", Color(0xFF6FA9B4), AmxIcons.Player),
         SettingsPageInfo(SettingsCategory.PLAYBACK, "Pausing and queue", Color(0xFF6FA9B4), AmxIcons.Sound),
         SettingsPageInfo(SettingsCategory.DOWNLOADS, "Quality and storage", Color(0xFFA98BC0), AmxIcons.Download),
         SettingsPageInfo(SettingsCategory.YOUR_DATA, "Spotify, other apps, backup", Color(0xFFC28099), AmxIcons.Library),
@@ -171,16 +171,15 @@ internal fun SettingsMainList(onOpen: (SettingsCategory) -> Unit) {
 
 /** The root's groups. */
 private val ROOT_GROUPS = listOf(
-    "Look" to listOf(SettingsCategory.PLAYER, SettingsCategory.THEMES, SettingsCategory.HOME_SCREEN),
+    "Look" to listOf(SettingsCategory.HOME_SCREEN, SettingsCategory.THEMES, SettingsCategory.PLAYER),
     "Music" to listOf(SettingsCategory.PLAYBACK, SettingsCategory.DOWNLOADS, SettingsCategory.YOUR_DATA),
     "App" to listOf(SettingsCategory.MISCELLANEOUS),
 )
 
-/** Light Material blues, a shade for each group. */
-private fun iconBlue(group: String): Color = when (group) {
-    "Music" -> Color(0xFF4FA8EE)
-    "Appearance" -> Color(0xFF56BDF0)
-    else -> Color(0xFF4A9BD9)
+/** The chosen Material colour, a shade for each group. */
+private fun iconShade(group: String): Color {
+    val tone = com.music.bitchord.ui.components.accentNow
+    return androidx.compose.ui.graphics.lerp(tone, Color.White, when (group) { "Music" -> 0.12f; "App" -> 0f; else -> 0.06f })
 }
 
 @Composable
@@ -201,7 +200,7 @@ private fun GlassList(onOpen: (SettingsCategory) -> Unit) {
                         Modifier.fillMaxWidth().clickable { onOpen(page.category) }.heightIn(min = 64.dp).padding(horizontal = 16.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(iconBlue(title)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp).clip(RoundedCornerShape(12.dp)).background(iconShade(title)), contentAlignment = Alignment.Center) {
                             Icon(page.icon, null, tint = Color.White, modifier = Modifier.size(20.dp))
                         }
                         Spacer(Modifier.width(14.dp))

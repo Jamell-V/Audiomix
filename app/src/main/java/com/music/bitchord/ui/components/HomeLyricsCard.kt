@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateContentSize
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.graphics.CompositingStrategy
@@ -90,6 +94,8 @@ private fun HomeLyricsCard() {
     }
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth()
+            // Grows and shrinks gently as words come and go.
+            .animateContentSize(tween(340, easing = FastOutSlowInEasing))
             // The same curve as the tiles above (58 dp high), at every "corners" setting.
             .clip(RoundedCornerShape((58f * (com.music.bitchord.ui.Corners.level * 50 / 60).coerceIn(0, 50) / 100f).dp))
             // Barely there, like the tiles above: a faint wash with a different colour to each side.
@@ -106,14 +112,21 @@ private fun HomeLyricsCard() {
             .clickable { MiniLyrics.open() }
             .padding(horizontal = 22.dp, vertical = 16.dp),
     ) {
-        Text("${song.title} \u2022 ${song.artist}", color = ink.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(
+            "${song.title} \u2022 ${song.artist}", color = ink.copy(alpha = 0.5f), fontSize = 12.sp, maxLines = 1,
+            overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
         if (lines == null) {
             Text(
                 "No synced lyrics for this song yet", color = ink.copy(alpha = 0.45f), fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 4.dp),
+                fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp).fillMaxWidth(),
             )
         } else {
-            Words(lines, Modifier.padding(top = 4.dp).fillMaxWidth().height(CARD_HEIGHT))
+            // The words fade in as the card opens to hold them.
+            val shown = remember(song.videoId) { Animatable(0f) }
+            LaunchedEffect(shown) { shown.animateTo(1f, tween(420, delayMillis = 90)) }
+            Words(lines, Modifier.graphicsLayer { alpha = shown.value }.padding(top = 4.dp).fillMaxWidth().height(CARD_HEIGHT))
         }
     }
 }
@@ -175,7 +188,13 @@ private fun Words(lines: List<LyricLine>, modifier: Modifier) {
                     .blur(soft, BlurredEdgeTreatment.Unbounded).graphicsLayer { this.alpha = alpha }
                 val style = TextStyle(fontSize = 18.sp, lineHeight = 24.sp, fontWeight = FontWeight.ExtraBold)
                 when {
-                    line.isGap -> Text("\u266A \u266A \u266A", color = ink, style = style, modifier = turned)
+                    line.isGap -> {
+                        val until = lines.getOrNull(i + 1)?.timeMs ?: line.endMs
+                        WaitingDots(
+                            through = { ((clock.longValue - line.timeMs).toFloat() / (until - line.timeMs).coerceAtLeast(1L)) },
+                            colour = ink, moving = on && playing, modifier = turned.height(24.dp),
+                        )
+                    }
                     line.isWordSynced -> SungLyricLine(line, clock, style, on, turned, ink)
                     else -> Text(line.text, color = ink, style = style, modifier = turned)
                 }

@@ -1540,7 +1540,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
         }
     }
     Column(
-        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(colour).glassPane(com.music.bitchord.ui.appCorner(10))
+        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(48)).background(colour).glassPane(com.music.bitchord.ui.appCorner(48))
             .clickable(onClick = onOpen).padding(14.dp),
     ) {
         Row {

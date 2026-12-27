@@ -1,5 +1,18 @@
 package com.music.bitchord.ui.replay
 
+import kotlinx.coroutines.delay
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -73,8 +86,40 @@ private const val COUNTED_MS = 60_000L
 
 private fun minutesText(ms: Long) = "%,d".format(ms / 60_000)
 
+// Material's own tones, so every card follows the chosen colour.
 @Composable
-private fun cardFace() = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.055f)
+private fun cardFace() = MaterialTheme.colorScheme.surfaceContainer
+
+@Composable
+private fun richFace() = Brush.linearGradient(
+    listOf(
+        MaterialTheme.colorScheme.primaryContainer,
+        lerp(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.surfaceContainer, 0.65f),
+    ),
+)
+
+private val CARD = RoundedCornerShape(28.dp)
+
+/** Each card drifts up and settles, one after the other; only the first time it is seen. */
+@Composable
+private fun Modifier.riseIn(order: Int): Modifier {
+    var seen by rememberSaveable { mutableStateOf(false) }
+    val at = remember { Animatable(if (seen) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (!seen) {
+            delay(order * 70L)
+            at.animateTo(1f, spring(dampingRatio = 0.82f, stiffness = 130f))
+            seen = true
+        }
+    }
+    return graphicsLayer {
+        alpha = at.value.coerceIn(0f, 1f)
+        translationY = (1f - at.value) * 28.dp.toPx()
+        val grow = 0.96f + 0.04f * at.value
+        scaleX = grow
+        scaleY = grow
+    }
+}
 
 @Composable
 fun LibraryReplayAndStreaks(onOpenReplay: () -> Unit) {
@@ -87,27 +132,29 @@ fun LibraryReplayAndStreaks(onOpenReplay: () -> Unit) {
         hours = ListeningStats.summary(ReplayPeriod.ALL_TIME).hourOfDay
     }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        ReplayEntryCard(month, onOpenReplay)
-        StreakCard(days, hours)
+        Box(Modifier.riseIn(0)) { ReplayEntryCard(month, onOpenReplay) }
+        Box(Modifier.riseIn(1)) { StreakCard(days, hours) }
     }
 }
 
 @Composable
 private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onBackground
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardFace()).clickable(onClick = onOpen).padding(12.dp),
+        Modifier.fillMaxWidth().clip(CARD).background(richFace()).clickable(onClick = onOpen).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ReplayBadge()
-        Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text("Replay", color = ink, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        Column(Modifier.weight(1f).padding(start = 14.dp)) {
+            Text("Replay", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(
                 if (month == null || month.totalMs < COUNTED_MS) "Your listening, any time span" else "${minutesText(month.totalMs)} minutes this month",
-                color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = ink.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        Icon(Icons.Rounded.ChevronRight, null, tint = ink)
+        Box(Modifier.size(34.dp).clip(CircleShape).background(ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
+            Icon(Icons.Rounded.ChevronRight, null, tint = ink, modifier = Modifier.size(22.dp))
+        }
     }
 }
 
@@ -198,10 +245,10 @@ private fun StreakCard(days: Map<LocalDate, Long>, hours: List<Long>) {
     val top = week.maxOf { days[it] ?: 0L }.coerceAtLeast(COUNTED_MS)
 
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardFace())
+        Modifier.fillMaxWidth().clip(CARD).background(cardFace())
             .clickable { more = !more }
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
-            .padding(14.dp),
+            .padding(18.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(
@@ -293,30 +340,57 @@ fun MiniReplayScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReplayPeriod.entries.forEach { p ->
+                    val on = p == period
+                    val face by animateColorAsState(
+                        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh, tween(350), label = "chip",
+                    )
+                    val word by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, tween(350), label = "chipWord")
+                    val round by animateDpAsState(if (on) 20.dp else 12.dp, spring(dampingRatio = 0.6f, stiffness = 300f), label = "chipShape")
                     Text(
-                        p.chip, color = if (p == period) MaterialTheme.colorScheme.background else ink, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(CircleShape).background(if (p == period) ink else ink.copy(alpha = 0.07f))
-                            .clickable { period = p }.padding(horizontal = 14.dp, vertical = 8.dp),
+                        p.chip, color = word, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clip(RoundedCornerShape(round)).background(face)
+                            .clickable { period = p }.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
             }
         }
-        item { StoryCard(period, s) { onPlayStory(period) } }
+        item {
+            // One period melts into the next.
+            AnimatedContent(
+                targetState = period,
+                transitionSpec = {
+                    (fadeIn(tween(500, delayMillis = 90)) + scaleIn(tween(500, delayMillis = 90), initialScale = 0.95f)) togetherWith
+                        fadeOut(tween(220))
+                },
+                label = "period",
+            ) { p -> StoryCard(p, summary?.takeIf { it.period == p }) { onPlayStory(p) } }
+        }
+        if (s != null && !s.isEmpty) item(key = "figures") {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp).riseIn(1),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Figure(s.minutes.toInt(), "Minutes", Modifier.weight(1f))
+                Figure(s.distinctSongs, "Songs", Modifier.weight(1f))
+                Figure(s.distinctArtists, "Artists", Modifier.weight(1f))
+            }
+        }
         val songs = s?.songs.orEmpty().take(5)
         if (songs.isNotEmpty()) item { Heading("Top songs") }
         items(songs.size) { i ->
             val song = songs[i].song
-            Ranked(i, song.title, song.artist, song.thumbnailUrl, round = false, share = songs[i].ms.toFloat() / songs.maxOf { it.ms }.coerceAtLeast(1)) { onPlaySong(song) }
+            Ranked(i, song.title, song.artist, song.thumbnailUrl, round = false, share = songs[i].ms.toFloat() / songs.maxOf { it.ms }.coerceAtLeast(1), count = songs.size) { onPlaySong(song) }
         }
         val artists = s?.artists.orEmpty().take(5)
         if (artists.isNotEmpty()) item { Heading("Top artists") }
         items(artists.size) { i ->
             val a = artists[i]
-            Ranked(i, a.title, "${a.ms / 60_000} minutes", a.artworkUrl, round = true, share = a.ms.toFloat() / artists.maxOf { it.ms }.coerceAtLeast(1), onClick = null)
+            Ranked(i, a.title, "${a.ms / 60_000} minutes", a.artworkUrl, round = true, share = a.ms.toFloat() / artists.maxOf { it.ms }.coerceAtLeast(1), count = artists.size, onClick = null)
         }
         item {
             Row(
-                Modifier.fillMaxWidth().padding(top = 14.dp).clickable(onClick = onOpenHistory).padding(horizontal = 16.dp, vertical = 14.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(CARD).background(cardFace())
+                    .clickable(onClick = onOpenHistory).padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text("Listening history", color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -329,8 +403,9 @@ fun MiniReplayScreen(
 /** The way into the slides: the period's covers fanned out, breathing, with a button to start. */
 @Composable
 private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Unit) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    val grey = MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = MaterialTheme.colorScheme.onPrimaryContainer
+    val grey = ink.copy(alpha = 0.72f)
+    val glow = MaterialTheme.colorScheme.primary
     val ready = s != null && !s.isEmpty
     val covers = s?.songs.orEmpty().take(3).map { it.song.thumbnailUrl }
     var shown by remember(period) { mutableStateOf(false) }
@@ -341,8 +416,13 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
     val minutes by animateIntAsState(if (shown) (s?.minutes ?: 0L).toInt() else 0, tween(900, easing = FastOutSlowInEasing), label = "minutes")
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(RoundedCornerShape(20.dp)).background(cardFace())
-            .clickable(enabled = ready, onClick = onPlay).padding(18.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace())
+            .drawBehind {
+                // Two slow lights drifting behind the covers.
+                drawCircle(glow.copy(alpha = 0.10f), size.width * 0.42f, Offset(size.width * (0.16f + 0.04f * float), size.height * 0.2f))
+                drawCircle(glow.copy(alpha = 0.08f), size.width * 0.34f, Offset(size.width * (0.86f - 0.04f * float), size.height * 0.56f))
+            }
+            .clickable(enabled = ready, onClick = onPlay).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.fillMaxWidth().height(190.dp), contentAlignment = Alignment.Center) {
@@ -374,11 +454,11 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
         )
         if (ready) Row(
             Modifier.padding(top = 14.dp).graphicsLayer { scaleX = 1f + float * 0.02f; scaleY = scaleX }
-                .clip(CircleShape).background(ink).clickable(onClick = onPlay).padding(horizontal = 22.dp, vertical = 12.dp),
+                .clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onPlay).padding(horizontal = 26.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, null, tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(20.dp))
-            Text("Swipe through it", color = MaterialTheme.colorScheme.background, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+            Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
+            Text("Swipe through it", color = MaterialTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }
@@ -396,28 +476,51 @@ private fun Heading(text: String) = Text(
     modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 6.dp),
 )
 
+/** A number that counts up, on its own soft tile. */
 @Composable
-private fun Ranked(index: Int, title: String, line: String, art: String?, round: Boolean, share: Float, onClick: (() -> Unit)?) {
-    val ink = MaterialTheme.colorScheme.onBackground
+private fun Figure(value: Int, label: String, modifier: Modifier) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val n by animateIntAsState(if (shown) value else 0, tween(1100, easing = FastOutSlowInEasing), label = "figure")
+    Column(
+        modifier.clip(RoundedCornerShape(24.dp)).background(cardFace()).padding(vertical = 16.dp, horizontal = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("%,d".format(n), color = MaterialTheme.colorScheme.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun Ranked(index: Int, title: String, line: String, art: String?, round: Boolean, share: Float, count: Int, onClick: (() -> Unit)?) {
+    val first = index == 0
+    val ink = if (first) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
     var shown by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { shown = true }
-    val fill by animateFloatAsState(if (shown) share.coerceIn(0.04f, 1f) else 0f, tween(700, delayMillis = index * 80, easing = FastOutSlowInEasing), label = "fill")
+    val fill by animateFloatAsState(if (shown) share.coerceIn(0.04f, 1f) else 0f, tween(900, delayMillis = index * 90, easing = FastOutSlowInEasing), label = "fill")
+    // One Material list: round at its ends, close in the middle.
+    val top = if (first) 28.dp else 6.dp
+    val foot = if (index == count - 1) 28.dp else 6.dp
     Row(
-        Modifier.fillMaxWidth().then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier).padding(horizontal = 16.dp, vertical = 6.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 1.5.dp).riseIn(index)
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot))
+            .background(if (first) MaterialTheme.colorScheme.primaryContainer else cardFace())
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
+            .padding(horizontal = 14.dp, vertical = if (first) 14.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text("${index + 1}", color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
+        Text("${index + 1}", color = if (first) ink else accent, fontSize = 16.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(24.dp))
         AsyncImage(
             art.artworkAt(226), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(52.dp).clip(if (round) CircleShape else RoundedCornerShape(8.dp)).background(ink.copy(alpha = 0.08f)),
+            modifier = Modifier.size(if (first) 66.dp else 52.dp).clip(if (round) CircleShape else RoundedCornerShape(14.dp)).background(ink.copy(alpha = 0.08f)),
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-            Text(title, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(line, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = ink, fontSize = if (first) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(line, color = ink.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             // How much of the listening this one had, beside the first.
-            Box(Modifier.padding(top = 5.dp).fillMaxWidth().height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.07f))) {
-                Box(Modifier.fillMaxWidth(fill).height(4.dp).clip(CircleShape).background(accent.copy(alpha = 0.6f)))
+            Box(Modifier.padding(top = 6.dp).fillMaxWidth().height(5.dp).clip(CircleShape).background(ink.copy(alpha = 0.09f))) {
+                Box(Modifier.fillMaxWidth(fill).height(5.dp).clip(CircleShape).background(accent.copy(alpha = if (first) 1f else 0.65f)))
             }
         }
     }

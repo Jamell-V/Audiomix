@@ -187,6 +187,8 @@ internal fun SpotifyMiniCard(
             .border(1.dp, ink.copy(alpha = if (light) 0.04f else 0.07f), RoundedCornerShape(18.dp))
             .clickable(onClick = onExpand),
     ) {
+        // On glass the card is clear, so the pane shows through it.
+        if (!glassBarOn()) {
         AnimatedContent(
             targetState = song.thumbnailUrl, transitionSpec = { fadeIn(tween(900)) togetherWith fadeOut(tween(900)) },
             modifier = Modifier.matchParentSize(), label = "miniCover",
@@ -200,6 +202,7 @@ internal fun SpotifyMiniCard(
         }
         val veil = if (light) Color(0xFFF7F6F5) else Color(0xFF17171A)
         Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to veil.copy(alpha = 0.90f), 1f to veil.copy(alpha = 0.97f))))
+        }
         Row(Modifier.padding(start = 6.dp, end = 12.dp, top = 9.dp, bottom = 11.dp), verticalAlignment = Alignment.CenterVertically) {
         AsyncImage(
             model = song.thumbnailUrl.artworkAt(226), contentDescription = null, contentScale = ContentScale.Crop,
@@ -298,7 +301,10 @@ internal fun SpotifyTabs(
     Row(
         Modifier
             .fillMaxWidth()
-            .background(Brush.verticalGradient(0f to page.copy(alpha = 0.35f), 0.45f to page.copy(alpha = 0.82f), 1f to page.copy(alpha = 0.96f)))
+            .then(
+                if (glassBarOn()) Modifier
+                else Modifier.background(Brush.verticalGradient(0f to page.copy(alpha = 0.35f), 0.45f to page.copy(alpha = 0.82f), 1f to page.copy(alpha = 0.96f))),
+            )
             .windowInsetsPadding(floatingBarInsets)
             .padding(top = 0.dp),
     ) {

@@ -506,7 +506,6 @@ class MainActivity : AppCompatActivity() {
                 // Audiomix: the theme's page colour painted under everything, so
                 // Theme, Dark look and Light look actually show.
                 BoxWithConstraints(Modifier.fillMaxSize().background(windowBackground).prismPage(windowBackground)) {
-                    AudiomixBackground(darkTheme, constraints.maxWidth, constraints.maxHeight, windowBackground)
                     BitChordApp(
                         darkTheme = darkTheme,
                         windowWidth = maxWidth,
@@ -569,22 +568,6 @@ class MainActivity : AppCompatActivity() {
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
-    }
-}
-
-/** Audiomix: makes Prism's background from the cover playing now, on the default look. */
-@Composable
-private fun AudiomixBackground(dark: Boolean, width: Int, height: Int, page: androidx.compose.ui.graphics.Color) {
-    val look by com.music.bitchord.ui.Customize.appLook.collectAsStateWithLifecycle()
-    val backdrop by com.music.bitchord.ui.Customize.backdrop.collectAsStateWithLifecycle()
-    val cover by com.music.bitchord.ui.Customize.nowCover.collectAsStateWithLifecycle()
-    val last by com.music.bitchord.ui.Customize.lastCover.collectAsStateWithLifecycle()
-    // Audiomix: a chosen Material colour is a plain tinted page.
-    val tone by com.music.bitchord.ui.Customize.materialColour.collectAsStateWithLifecycle()
-    if (look == 4 && backdrop == 0 && tone == 0 && com.music.bitchord.ui.HomeDesigns.rememberActive() == null) {
-        com.music.bitchord.ui.theme.PrismFrostHost(cover ?: last, width, height, dark, page)
-    } else {
-        androidx.compose.runtime.SideEffect { com.music.bitchord.ui.PrismPage.picture = null }
     }
 }
 

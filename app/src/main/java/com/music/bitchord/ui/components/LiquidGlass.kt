@@ -60,6 +60,13 @@ internal val LocalGlassExport = compositionLocalOf<LayerBackdrop?> { null }
  */
 fun isGlassSupported(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.S
 
+/** Audiomix: the floating mini player and tabs are one pane of glass, so what sits on it draws no floor. */
+@Composable
+fun glassBarOn(): Boolean {
+    val look by com.music.bitchord.ui.Customize.appLook.collectAsStateWithLifecycle()
+    return look == 4 && LocalLiquidGlassEnabled.current && isGlassSupported()
+}
+
 /** Apple-matched defaults (Echo's GlassEffectConfig()), fixed rather than user sliders. */
 private const val VIBRANCY = 1f
 private const val BLUR_RADIUS_DP = 8f
@@ -273,7 +280,7 @@ fun Modifier.liquidGlass(
     val surfaceTintColor = surfaceTint ?: when (glassStyle) {
         1 -> themeTint.copy(alpha = 0.58f)
         2 -> lerp(Color(0xFF08080C), shade, GLASS_THEME_MIX).copy(alpha = 0.62f)
-        3 -> themeTint.copy(alpha = 0.10f)
+        3 -> themeTint.copy(alpha = 0.22f)
         else -> themeTint.copy(alpha = SURFACE_OPACITY)
     }
 

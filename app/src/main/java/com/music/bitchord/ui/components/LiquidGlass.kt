@@ -290,14 +290,7 @@ fun Modifier.liquidGlass(
         effects = {
             colorControls(saturation = 1f + 0.5f * VIBRANCY)
             blur(blurPx)
-            if (!glassPerformance && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                lens(
-                    refractionHeight = lensHeightPx,
-                    refractionAmount = lensAmountPx,
-                    depthEffect = true,
-                    chromaticAberration = false,
-                )
-            }
+            // No lens: bending the picture near the rim drew a second set of corners inside the card.
         },
         highlight = { Highlight.Default },
         shadow = { Shadow.Default },

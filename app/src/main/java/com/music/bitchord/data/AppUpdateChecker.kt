@@ -68,10 +68,10 @@ object AppUpdateChecker {
     private const val CACHE_SUBDIR = "updates"
 
     private const val LATEST_RELEASE_URL =
-        "https://api.github.com/repos/Jamell-V/BitChord/releases/latest"
+        "https://api.github.com/repos/Jamell-V/Audiomix/releases/latest"
 
     private const val ALL_RELEASES_URL =
-        "https://api.github.com/repos/Jamell-V/BitChord/releases?per_page=60"
+        "https://api.github.com/repos/Jamell-V/Audiomix/releases?per_page=60"
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -169,7 +169,7 @@ object AppUpdateChecker {
      */
     suspend fun changesSince(since: String?): String? = withContext(Dispatchers.IO) {
         runCatching {
-            val request = Request.Builder().url("https://api.github.com/repos/Jamell-V/BitChord/releases?per_page=15").build()
+            val request = Request.Builder().url("https://api.github.com/repos/Jamell-V/Audiomix/releases?per_page=15").build()
             val body = updateClient.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null }
                 ?: return@runCatching null
             val here = BuildConfig.VERSION_NAME
@@ -256,11 +256,11 @@ object AppUpdateChecker {
      */
     private fun checkWithoutApi() {
         val client = updateClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
-        val req = Request.Builder().url("https://github.com/Jamell-V/BitChord/releases/latest").build()
+        val req = Request.Builder().url("https://github.com/Jamell-V/Audiomix/releases/latest").build()
         val build = BuildConfig.VERSION_NAME.substringAfterLast('.').toIntOrNull()
         val following = build?.let { "v" + BuildConfig.VERSION_NAME.substringBeforeLast('.') + "." + (it + 1) }
         val there = following != null && client.newCall(
-            Request.Builder().head().url("https://github.com/Jamell-V/BitChord/releases/download/$following/Audiomix-app.apk").build(),
+            Request.Builder().head().url("https://github.com/Jamell-V/Audiomix/releases/download/$following/Audiomix-app.apk").build(),
         ).execute().use { it.code in 300..399 }
         val tag = if (there) following!! else {
             val location = client.newCall(req).execute().use { it.header("Location") } ?: return
@@ -268,11 +268,11 @@ object AppUpdateChecker {
         }
         val latest = tag.removePrefix("v")
         if (!isNewer(latest, BuildConfig.VERSION_NAME)) return
-        val base = "https://github.com/Jamell-V/BitChord/releases/download/$tag/"
+        val base = "https://github.com/Jamell-V/Audiomix/releases/download/$tag/"
         val file = if (Build.SUPPORTED_ABIS.contains("arm64-v8a")) "Audiomix-app_arm64-v8a.apk" else "Audiomix-app.apk"
         _available.value = UpdateInfo(
             version = latest,
-            releaseUrl = "https://github.com/Jamell-V/BitChord/releases/tag/$tag",
+            releaseUrl = "https://github.com/Jamell-V/Audiomix/releases/tag/$tag",
             apkUrl = base + file,
             notes = "A new version of Audiomix is ready.",
         )

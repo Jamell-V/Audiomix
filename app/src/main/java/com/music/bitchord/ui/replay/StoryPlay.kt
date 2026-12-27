@@ -457,7 +457,7 @@ internal fun BoxScope.Donut(title: String, parts: List<Pair<String, Long>>, t: F
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp).graphicsLayer { arrive(StoryMix.current.motion, ease(t, 900f + i * 150f)) }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(14.dp).clip(CircleShape).background(colors[i % colors.size]))
             Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).padding(start = 12.dp))
-            Text("${v * 100 / total}%", color = colors[i % colors.size], fontSize = 17.sp, fontWeight = FontWeight.Bold)
+            Text("${v * 100 / total}%", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -137,13 +139,20 @@ fun Modifier.playerMenuSurface(
 ): Modifier {
     val reduceDynamicBlur by PlayerSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     val frost = LocalPlayerFrost.current
+    val tone = com.music.bitchord.ui.components.accentNow
+    // Thinner slab on glass, so more shows through.
+    @Suppress("NAME_SHADOWING")
+    val slabAlpha = if (com.music.bitchord.ui.GlassLook.level == 0) slabAlpha else slabAlpha * 0.82f
     return clip(shape).then(
         when {
             reduceDynamicBlur || (frost == null && hazeState == null) -> Modifier.background(MenuFrostDark)
             frost != null -> with(frost) { Modifier.frostPanel(shape, MenuFrostDark.copy(alpha = slabAlpha)) }
             else -> Modifier.liveMenuFrost(hazeState!!, MenuFrostDark, slabAlpha)
         },
-    )
+    ).drawBehind {
+        // The chosen Material colour, washing down from the top.
+        drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(tone.copy(alpha = 0.26f), tone.copy(alpha = 0.04f))))
+    }.glassPane(shape, strength = 0.35f)
 }
 
 /**

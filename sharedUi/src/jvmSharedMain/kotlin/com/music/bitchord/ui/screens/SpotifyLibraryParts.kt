@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -141,24 +142,40 @@ internal fun LazyListScope.spotifyLibrary(
     val folderEntries = folders
         .sortedBy { when (it.item.browseId) { "local:all" -> 0; "local:downloads" -> 1; else -> 2 } }
         .map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }
-    val all = listOf(liked, podcasts, audiobooks) + folderEntries + others +
-        deviceItems.map { LibraryEntry(it, 2, "On this phone") } +
-        oneEach.sortedBy { rank[it.item.title.lowercase()] ?: Int.MAX_VALUE }.take(TOP_ARTISTS)
-    val shown = if (chip < 0) all else all.filter { it.kind == chip }
-    // One lazy row each, so only what is on screen is drawn.
-    if (grid) {
-        val rows = shown.chunked(3)
-        items(rows.size) { i ->
-            Row(Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                rows[i].forEach { e -> GridEntry(e, Modifier.weight(1f), onItemClick, onItemLongPress) }
-                repeat(3 - rows[i].size) { Spacer(Modifier.weight(1f)) }
+    val mine = listOf(liked, podcasts, audiobooks)
+    val phone = deviceItems.map { LibraryEntry(it, 2, "On this phone") }
+    val topTen = oneEach.sortedBy { rank[it.item.title.lowercase()] ?: Int.MAX_VALUE }.take(TOP_ARTISTS)
+    val more = marked.map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }
+    // Sorted into kinds, each kind on one soft card of its own.
+    val groups = listOf(
+        "Your likes" to mine,
+        "On this phone" to folderEntries + phone,
+        "Playlists" to others.filter { it.kind == 0 },
+        "Albums" to others.filter { it.kind == 2 },
+        "Podcasts" to others.filter { it.kind == 1 },
+        "Artists" to topTen,
+        "More" to if (chip < 0) more else emptyList(),
+    ).map { (name, list) -> name to if (chip < 0) list else list.filter { it.kind == chip } }
+        .filter { it.second.isNotEmpty() }
+    // One lazy row each, so only what is on screen is drawn; the rows of a kind join into its card.
+    groups.forEach { (name, list) ->
+        if (grid) {
+            val rows = list.chunked(3)
+            items(rows.size, key = { "sp-lib-$name-grid-$it" }) { i ->
+                CardPiece(name, first = i == 0, last = i == rows.lastIndex) {
+                    Row(Modifier.padding(horizontal = 14.dp, vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        rows[i].forEach { e -> GridEntry(e, Modifier.weight(1f), onItemClick, onItemLongPress) }
+                        repeat(3 - rows[i].size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        } else {
+            items(list.size, key = { "sp-lib-$name-$it" }) { i ->
+                CardPiece(name, first = i == 0, last = i == list.lastIndex) { ListEntry(list[i], onItemClick, onItemLongPress) }
             }
         }
-    } else {
-        items(shown.size) { i -> ListEntry(shown[i], onItemClick, onItemLongPress) }
     }
-    if (chip < 0) items(marked.size) { i -> LinkEntry(marked[i], onItemClick) }
-    if (shown.isEmpty()) {
+    if (groups.isEmpty()) {
         item {
             Text(
                 "Nothing here yet.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp,
@@ -170,6 +187,28 @@ internal fun LazyListScope.spotifyLibrary(
 }
 
 private fun counted(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
+
+/** One row's share of a kind's card: the name and round top on the first, the round foot on the last. */
+@Composable
+private fun CardPiece(name: String, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val top = if (first) 28.dp else 0.dp
+    val foot = if (last) 28.dp else 0.dp
+    Column(
+        Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = if (last) 12.dp else 0.dp).fillMaxWidth()
+            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot))
+            .background(androidx.compose.ui.graphics.lerp(colors.surfaceContainer, colors.primaryContainer, 0.45f))
+            .padding(top = if (first) 8.dp else 0.dp, bottom = if (last) 8.dp else 0.dp),
+    ) {
+        if (first) {
+            Text(
+                name, color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+            )
+        }
+        content()
+    }
+}
 
 @Composable
 private fun LibraryHeader(onNewPlaylist: () -> Unit) {
@@ -199,6 +238,7 @@ private fun LibraryChips() {
             maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
             modifier = size.clip(RoundedCornerShape(50))
                 .background(if (on) ink else ink.copy(alpha = 0.07f))
+                .glassPane(RoundedCornerShape(50))
                 .clickable { SpotifyLibraryState.chip.value = if (on) -1 else i }
                 .padding(vertical = 8.dp),
         )
@@ -223,7 +263,7 @@ private fun LibrarySortRow() {
 private fun EntryArt(e: LibraryEntry, modifier: Modifier) {
     val item = e.item
     val ink = MaterialTheme.colorScheme.onBackground
-    val shape = if (e.kind == 3) CircleShape else com.music.bitchord.ui.appCorner(4)
+    val shape = if (e.kind == 3) CircleShape else RoundedCornerShape(18.dp)
     Box(modifier.clip(shape).background(ink.copy(alpha = 0.08f))) {
         if (e.icon != null && item.thumbnailUrl == null) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
@@ -240,10 +280,10 @@ private fun ListEntry(e: LibraryEntry, onClick: (ShelfItem) -> Unit, onLongPress
     val ink = MaterialTheme.colorScheme.onBackground
     Row(
         Modifier.fillMaxWidth().combinedClickable(onClick = { e.open?.invoke() ?: onClick(e.item) }, onLongClick = { if (e.open == null) onLongPress(e.item) })
-            .padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        EntryArt(e, Modifier.size(64.dp))
+        EntryArt(e, Modifier.size(60.dp))
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(e.item.title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(e.line, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 2.dp))
@@ -259,22 +299,5 @@ private fun GridEntry(e: LibraryEntry, modifier: Modifier, onClick: (ShelfItem) 
         EntryArt(e, Modifier.fillMaxWidth())
         Text(e.item.title, color = ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp))
         Text(e.line, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-    }
-}
-
-@Composable
-private fun LinkEntry(link: LibraryLink, onClick: (ShelfItem) -> Unit) {
-    val ink = MaterialTheme.colorScheme.onBackground
-    Row(
-        Modifier.fillMaxWidth().clickable { onClick(link.item) }.padding(horizontal = PAGE_GUTTER, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.size(64.dp).clip(com.music.bitchord.ui.appCorner(4)).background(ink.copy(alpha = 0.08f)), contentAlignment = Alignment.Center) {
-            Icon(link.icon, null, tint = ink, modifier = Modifier.size(28.dp))
-        }
-        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-            Text(link.item.title, color = ink, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(link.item.subtitle.ifBlank { "Folder" }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, maxLines = 1)
-        }
     }
 }

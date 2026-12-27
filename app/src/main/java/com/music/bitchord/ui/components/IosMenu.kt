@@ -2,6 +2,7 @@ package com.music.bitchord.ui.components
 
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import com.music.bitchord.ui.glassPane
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.animateColorAsState
@@ -364,10 +365,11 @@ fun Modifier.iosMenuPanel(
     val blurs = translucent && !reduceDynamicBlur
     val backdropFrost = blurs && backdrop != null && isGlassSupported()
     val hazeFrost = blurs && !backdropFrost && hazeState != null
+    val glass = com.music.bitchord.ui.GlassLook.level > 0
     val fill = fillOverride ?: if (backdropFrost || hazeFrost) {
         // Thinner on a dark panel while its rows are blended, which takes them
         // further into the colour behind; plain rows want the denser slab back.
-        colors.fill.copy(alpha = if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f)
+        colors.fill.copy(alpha = (if (!colors.dark) 0.72f else if (plain) 0.80f else 0.60f) * if (glass) 0.82f else 1f)
     } else {
         colors.fill
     }
@@ -399,6 +401,7 @@ fun Modifier.iosMenuPanel(
                 ),
             shape,
         )
+        .glassPane(shape, strength = if (colors.dark) 0.35f else 0.8f)
 }
 
 /** The shadow the menu panel casts. */

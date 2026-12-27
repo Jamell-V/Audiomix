@@ -18,4 +18,5 @@ object PrismPage {
 fun Modifier.prismPage(fallback: Color): Modifier = clipToBounds().drawBehind {
     drawRect(fallback)
     PrismPage.picture?.let { drawImage(it) }
+    glassGlows()
 }

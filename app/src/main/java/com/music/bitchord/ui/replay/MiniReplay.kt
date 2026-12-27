@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.replay
 
+import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
@@ -141,14 +142,15 @@ fun LibraryReplayAndStreaks(onOpenReplay: () -> Unit) {
 private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onPrimaryContainer
     Row(
-        Modifier.fillMaxWidth().clip(CARD).background(richFace()).clickable(onClick = onOpen).padding(16.dp),
+        Modifier.fillMaxWidth().clip(CARD).background(richFace()).glassPane(CARD).clickable(onClick = onOpen).padding(16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ReplayBadge()
+        val counted = month?.takeIf { it.totalMs >= COUNTED_MS }
+        ReplayBadge(minutesText(counted?.totalMs ?: 0L))
         Column(Modifier.weight(1f).padding(start = 14.dp)) {
             Text("Replay", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (month == null || month.totalMs < COUNTED_MS) "Your listening, any time span" else "${minutesText(month.totalMs)} minutes this month",
+                if (counted == null) "Your listening, any time span" else "Minutes this month",
                 color = ink.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
@@ -158,42 +160,40 @@ private fun ReplayEntryCard(month: ReplaySummary?, onOpen: () -> Unit) {
     }
 }
 
-/** A circle in the chosen Material colour: an arrow running round a small play mark. */
+/** A circle in the chosen Material colour with this month's minutes in the middle of it. */
 @Composable
-private fun ReplayBadge() {
+private fun ReplayBadge(minutes: String) {
     val accent = com.music.bitchord.ui.components.accentNow
-    androidx.compose.foundation.Canvas(Modifier.size(46.dp)) {
-        drawCircle(
+    // Sized in dp so a large phone font never pushes the number out of the circle.
+    val size = with(androidx.compose.ui.platform.LocalDensity.current) {
+        when {
+            minutes.length <= 3 -> 21.dp
+            minutes.length == 4 -> 18.dp
+            minutes.length == 5 -> 16.dp
+            else -> 13.dp
+        }.toSp()
+    }
+    Box(
+        Modifier.size(60.dp).clip(CircleShape).background(
             androidx.compose.ui.graphics.Brush.linearGradient(
                 listOf(androidx.compose.ui.graphics.lerp(accent, Color.White, 0.22f), accent),
             ),
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            minutes, color = Color.White, fontSize = size, lineHeight = size, fontWeight = FontWeight.Bold,
+            maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            style = androidx.compose.material3.LocalTextStyle.current.merge(
+                androidx.compose.ui.text.TextStyle(
+                    platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false),
+                    lineHeightStyle = androidx.compose.ui.text.style.LineHeightStyle(
+                        androidx.compose.ui.text.style.LineHeightStyle.Alignment.Center,
+                        androidx.compose.ui.text.style.LineHeightStyle.Trim.Both,
+                    ),
+                ),
+            ),
         )
-        val u = size.width / 46f
-        val line = androidx.compose.ui.graphics.drawscope.Stroke(
-            width = 2.8f * u,
-            cap = androidx.compose.ui.graphics.StrokeCap.Round,
-            join = androidx.compose.ui.graphics.StrokeJoin.Round,
-        )
-        // The ring, open at the top left, and the head pointing back into the gap.
-        drawArc(
-            Color.White, startAngle = -90f, sweepAngle = 295f, useCenter = false,
-            topLeft = androidx.compose.ui.geometry.Offset(11f * u, 11f * u),
-            size = androidx.compose.ui.geometry.Size(24f * u, 24f * u), style = line,
-        )
-        val head = androidx.compose.ui.graphics.Path().apply {
-            moveTo(27f * u, 6.5f * u)
-            lineTo(22.5f * u, 11f * u)
-            lineTo(27f * u, 15.5f * u)
-        }
-        drawPath(head, Color.White, style = line)
-        val play = androidx.compose.ui.graphics.Path().apply {
-            moveTo(20.2f * u, 18.6f * u)
-            lineTo(28.4f * u, 23f * u)
-            lineTo(20.2f * u, 27.4f * u)
-            close()
-        }
-        drawPath(play, Color.White)
-        drawPath(play, Color.White, style = line)
     }
 }
 
@@ -245,7 +245,7 @@ private fun StreakCard(days: Map<LocalDate, Long>, hours: List<Long>) {
     val top = week.maxOf { days[it] ?: 0L }.coerceAtLeast(COUNTED_MS)
 
     Column(
-        Modifier.fillMaxWidth().clip(CARD).background(cardFace())
+        Modifier.fillMaxWidth().clip(CARD).background(cardFace()).glassPane(CARD)
             .clickable { more = !more }
             .animateContentSize(spring(dampingRatio = 0.8f, stiffness = Spring.StiffnessMediumLow))
             .padding(18.dp),
@@ -389,7 +389,7 @@ fun MiniReplayScreen(
         }
         item {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(CARD).background(cardFace())
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 18.dp).clip(CARD).background(cardFace()).glassPane(CARD)
                     .clickable(onClick = onOpenHistory).padding(horizontal = 20.dp, vertical = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -416,7 +416,7 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
     val minutes by animateIntAsState(if (shown) (s?.minutes ?: 0L).toInt() else 0, tween(900, easing = FastOutSlowInEasing), label = "minutes")
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace())
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace()).glassPane(CARD)
             .drawBehind {
                 // Two slow lights drifting behind the covers.
                 drawCircle(glow.copy(alpha = 0.10f), size.width * 0.42f, Offset(size.width * (0.16f + 0.04f * float), size.height * 0.2f))
@@ -483,7 +483,7 @@ private fun Figure(value: Int, label: String, modifier: Modifier) {
     LaunchedEffect(Unit) { shown = true }
     val n by animateIntAsState(if (shown) value else 0, tween(1100, easing = FastOutSlowInEasing), label = "figure")
     Column(
-        modifier.clip(RoundedCornerShape(24.dp)).background(cardFace()).padding(vertical = 16.dp, horizontal = 6.dp),
+        modifier.clip(RoundedCornerShape(24.dp)).background(cardFace()).glassPane(RoundedCornerShape(24.dp)).padding(vertical = 16.dp, horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text("%,d".format(n), color = MaterialTheme.colorScheme.primary, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1)

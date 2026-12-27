@@ -353,7 +353,22 @@ fun BitChordTheme(
     val tone by com.music.bitchord.ui.Customize.materialColour.collectAsState()
     val picked = MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
     if ((tone > 0 || appLook == 4) && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme).toned(picked, darkTheme)
-    androidx.compose.runtime.SideEffect { com.music.bitchord.ui.components.accentNow = picked.accent }
+    // Audiomix: liquid glass over the whole app: every card tone turns see-through.
+    val glassOn by com.music.bitchord.data.settings.AppSettings.liquidGlass.collectAsState()
+    val glassStyle by com.music.bitchord.ui.Customize.glassStyle.collectAsState()
+    val glass = if (!glassOn || !com.music.bitchord.ui.components.isGlassSupported()) 0 else when (glassStyle) { 3 -> 1; 1 -> 2; else -> 3 }
+    if (glass > 0) {
+        fun see(c: Color) = c.copy(alpha = when (glass) { 1 -> 0.45f; 2 -> 0.72f; else -> 0.58f })
+        scheme = scheme.copy(
+            surfaceContainer = see(scheme.surfaceContainer), surfaceContainerHighest = see(scheme.surfaceContainerHighest),
+            surfaceVariant = see(scheme.surfaceVariant), primaryContainer = see(scheme.primaryContainer),
+            secondaryContainer = see(scheme.secondaryContainer),
+        )
+    }
+    androidx.compose.runtime.SideEffect {
+        com.music.bitchord.ui.components.accentNow = picked.accent
+        com.music.bitchord.ui.GlassLook.level = glass
+    }
     MaterialTheme(
         colorScheme = scheme,
         typography = (when (font) {

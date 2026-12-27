@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
+import com.music.bitchord.ui.softRaise
 import com.music.bitchord.ui.components.prismChip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,8 +92,10 @@ internal fun SpotifyQuickGrid(
                         Modifier
                             .weight(1f)
                             .height(56.dp)
+                            .softRaise(com.music.bitchord.ui.appCorner(6))
                             .clip(com.music.bitchord.ui.appCorner(6))
                             .background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.07f))
+                            .glassPane(com.music.bitchord.ui.appCorner(6))
                             .longPressMenuClickable(onClick = { onClick(item) }, onLongClick = onLongPress?.let { lp -> { lp(item) } }, markId = item.videoId)
                             .contextClick(onLongPress?.let { lp -> { lp(item) } }),
                         verticalAlignment = Alignment.CenterVertically,

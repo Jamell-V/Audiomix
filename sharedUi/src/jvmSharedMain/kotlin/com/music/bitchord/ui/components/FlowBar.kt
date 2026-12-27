@@ -77,7 +77,7 @@ fun FlowBar(
     // White ink means a dark surface: the colour is lifted to stay bright on it.
     val dark = ink.luminance() > 0.5f
     val base = PrismViolet
-    val accent = if (dark) lerp(base, Color.White, 0.38f) else base
+    val accent = if (dark) lerp(base, Color.White, 0.46f) else lerp(base, Color.White, 0.18f)
     val light = lerp(accent, Color.White, 0.55f)
     Canvas(modifier.graphicsLayer {}) {
         val finger = held()
@@ -118,8 +118,8 @@ private fun DrawScope.aurora(f: Float, accent: Color, light: Color, ink: Color, 
         drawLine(flow, Offset(0f, y), Offset(x, y), thick, StrokeCap.Round)
     }
     val breath = 1f + 0.18f * sin(phase * TAU * 0.6f) * life
-    val halo = 11.dp.toPx() * breath * grown
-    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.6f), Color.Transparent), Offset(x, y), halo), halo, Offset(x, y))
+    val halo = 13.dp.toPx() * breath * grown
+    drawCircle(Brush.radialGradient(listOf(light.copy(alpha = 0.42f), Color.Transparent), Offset(x, y), halo), halo, Offset(x, y))
     drawCircle(Color.White, 4.dp.toPx() * grown, Offset(x, y))
 }
 
@@ -129,7 +129,7 @@ private fun DrawScope.waves(f: Float, accent: Color, light: Color, ink: Color, p
     val x = size.width * f
     track(x, ink, 2.dp.toPx())
     val floor = y + 1.dp.toPx()
-    val tall = size.height * 0.42f
+    val tall = size.height * 0.34f
     fun swell(colour: Color, alpha: Float, length: Float, speed: Float, height: Float) {
         val path = Path().apply { moveTo(0f, floor) }
         var p = 0f
@@ -144,35 +144,34 @@ private fun DrawScope.waves(f: Float, accent: Color, light: Color, ink: Color, p
         path.close()
         drawPath(path, colour.copy(alpha = alpha))
     }
-    swell(accent, 0.35f, 74.dp.toPx(), 0.55f, tall)
-    swell(light, 0.35f, 52.dp.toPx(), -0.4f, tall * 0.75f)
-    swell(accent, 0.55f, 38.dp.toPx(), 0.8f, tall * 0.5f)
-    if (x > 0.5f) drawLine(accent, Offset(0f, y), Offset(x, y), 3.dp.toPx(), StrokeCap.Round)
-    drawCircle(Color.White, 4.5.dp.toPx() * grown, Offset(x, y))
-    drawCircle(accent, 2.dp.toPx() * grown, Offset(x, y))
+    swell(accent, 0.24f, 96.dp.toPx(), 0.4f, tall)
+    swell(light, 0.24f, 70.dp.toPx(), -0.3f, tall * 0.75f)
+    swell(accent, 0.36f, 52.dp.toPx(), 0.55f, tall * 0.5f)
+    if (x > 0.5f) drawLine(accent, Offset(0f, y), Offset(x, y), 4.dp.toPx(), StrokeCap.Round)
+    drawCircle(light.copy(alpha = 0.28f), 9.dp.toPx() * grown, Offset(x, y))
+    drawCircle(light, 5.5.dp.toPx() * grown, Offset(x, y))
 }
 
 /** A smooth running squiggle up to an upright handle. */
 private fun DrawScope.squiggle(f: Float, accent: Color, ink: Color, phase: Float, life: Float, grown: Float) {
     val y = center.y
-    val thick = 3.5.dp.toPx()
+    val thick = 4.dp.toPx()
     val gap = 6.dp.toPx()
     val x = (size.width * f).coerceIn(2.dp.toPx(), size.width - 2.dp.toPx())
     track(x + gap, ink, thick)
     val path = Path().apply { moveTo(0f, y) }
-    val length = 22.dp.toPx()
-    val amp = 3.2.dp.toPx() * life
+    val length = 32.dp.toPx()
+    val amp = 2.6.dp.toPx() * life
     var p = 0f
     val end = x - gap
     while (p <= end) {
         val ease = (p / 18.dp.toPx()).coerceAtMost(1f)
-        path.lineTo(p, y + sin(p / length * TAU - phase * TAU * 0.9f) * amp * ease)
+        path.lineTo(p, y + sin(p / length * TAU - phase * TAU * 0.6f) * amp * ease)
         p += 2f
     }
     if (end > 0f) drawPath(path, accent, style = Stroke(thick, cap = StrokeCap.Round, join = StrokeJoin.Round))
-    val w = 4.dp.toPx() * grown
-    val h = 16.dp.toPx() * grown
-    drawRoundRect(accent, Offset(x - w / 2, y - h / 2), Size(w, h), CornerRadius(w / 2, w / 2))
+    drawCircle(accent.copy(alpha = 0.25f), 10.dp.toPx() * grown, Offset(x, y))
+    drawCircle(accent, 6.dp.toPx() * grown, Offset(x, y))
 }
 
 /** A brushed-metal rod with a slow glint passing over it and a polished knob. */

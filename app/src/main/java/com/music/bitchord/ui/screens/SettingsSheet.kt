@@ -4609,13 +4609,13 @@ private fun FlowBarPicker() {
     val at = play.animateFloat(0.15f, 0.85f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "at")
     Column(Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, top = 6.dp, bottom = 14.dp)) {
         SegmentedControl(
-            options = listOf("Both", "Main player", "Mini player"),
+            options = listOf("Both", "Main", "Mini"),
             selectedIndex = where,
             onSelect = { where = it },
         )
         com.music.bitchord.ui.components.FLOW_BAR_NAMES.forEachIndexed { style, name ->
             val on = if (where == 0) main == style && mini == style else chosen == style
-            val shape = com.music.bitchord.ui.appCorner(18)
+            val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
             Column(
                 Modifier
                     .padding(top = 10.dp)
@@ -4627,7 +4627,7 @@ private fun FlowBarPicker() {
                     )
                     .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape)
                     .clickable { choose(style) }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
             ) {
                 Text(name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 val ink = MaterialTheme.colorScheme.onSurface

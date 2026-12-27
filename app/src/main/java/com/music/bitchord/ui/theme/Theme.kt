@@ -372,17 +372,18 @@ fun BitChordTheme(
         shapes = if (font.isPrism) PrismShapes else MaterialTheme.shapes,
         content = {
             androidx.compose.runtime.CompositionLocalProvider(
-                androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(color = Color(0xFF4C6FD0)),
+                androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
+                    color = picked.accent,
+                    rippleAlpha = androidx.compose.material3.RippleAlpha(
+                        draggedAlpha = 0.1f, focusedAlpha = 0.1f, hoveredAlpha = 0.06f, pressedAlpha = 0.09f,
+                    ),
+                ),
                 content = {
                     // Inside the other, so it stands in for the ripple MaterialTheme sets.
-                    if (appLook == 4) {
-                        androidx.compose.runtime.CompositionLocalProvider(
-                            androidx.compose.foundation.LocalIndication provides SoftPress,
-                            content = content,
-                        )
-                    } else {
-                        content()
-                    }
+                    androidx.compose.runtime.CompositionLocalProvider(
+                        androidx.compose.foundation.LocalIndication provides SoftPress,
+                        content = content,
+                    )
                 },
             )
         },

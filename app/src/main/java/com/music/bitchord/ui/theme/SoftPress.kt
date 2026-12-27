@@ -1,7 +1,7 @@
 package com.music.bitchord.ui.theme
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.IndicationNodeFactory
 import androidx.compose.foundation.interaction.InteractionSource
@@ -34,10 +34,10 @@ private class SoftPressNode(private val source: InteractionSource) : Modifier.No
                 if (touch !is PressInteraction) return@collect
                 moving?.cancel()
                 moving = launch {
-                    // In at once, then a soft spring back with no wobble.
-                    level.animateTo(1f, tween(70))
+                    // Eases in, then melts away slowly.
+                    level.animateTo(1f, tween(130, easing = FastOutSlowInEasing))
                     if (touch !is PressInteraction.Press) {
-                        level.animateTo(0f, spring(dampingRatio = 0.75f, stiffness = 520f))
+                        level.animateTo(0f, tween(460, easing = FastOutSlowInEasing))
                     }
                 }
             }
@@ -51,12 +51,12 @@ private class SoftPressNode(private val source: InteractionSource) : Modifier.No
             drawContent()
             return
         }
-        scale(1f - 0.035f * p) { this@draw.drawContent() }
+        scale(1f - 0.045f * p) { this@draw.drawContent() }
         // A rounded, faint wash: a square patch of colour reads as hard.
         drawRoundRect(
-            Color(0xFF4C6FD0),
-            alpha = (0.09f * p).coerceIn(0f, 1f),
-            cornerRadius = CornerRadius(minOf(16.dp.toPx(), size.minDimension / 2f)),
+            com.music.bitchord.ui.components.accentNow,
+            alpha = (0.13f * p).coerceIn(0f, 1f),
+            cornerRadius = CornerRadius(minOf(26.dp.toPx(), size.minDimension / 2f)),
         )
     }
 }

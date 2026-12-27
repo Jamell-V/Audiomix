@@ -9,6 +9,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -30,17 +31,20 @@ fun Modifier.appear(rise: Boolean = true): Modifier {
     val p = remember { Animatable(0f) }
     var seen by remember { mutableStateOf(false) }
     var placed by remember { mutableStateOf(false) }
-    LaunchedEffect(seen) { if (seen) p.animateTo(1f, tween(480, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(seen) { if (seen) p.animateTo(1f, tween(620, easing = FastOutSlowInEasing)) }
     // Something never laid on a screen (a picture being made) is shown all the same.
     LaunchedEffect(Unit) { delay(1200); if (!placed) seen = true }
+    // Once it has arrived it costs nothing while scrolling.
+    val done by remember { derivedStateOf { p.value >= 1f } }
+    if (done) return this
     return onGloballyPositioned {
         placed = true
         if (!seen && it.positionInRoot().y < it.findRootCoordinates().size.height - 8) seen = true
     }.graphicsLayer {
         val v = p.value
         alpha = v
-        if (rise) translationY = (1f - v) * 56.dp.toPx()
-        val s = 0.9f + 0.1f * v
+        if (rise) translationY = (1f - v) * 120.dp.toPx()
+        val s = 0.8f + 0.2f * v
         scaleX = s
         scaleY = s
     }

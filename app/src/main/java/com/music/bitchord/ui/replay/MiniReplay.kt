@@ -79,7 +79,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.model.Song
@@ -347,7 +346,7 @@ fun MiniReplayScreen(
         item {
             val measurer = rememberTextMeasurer()
             val density = LocalDensity.current
-            val style = LocalTextStyle.current.merge(TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
+            val style = LocalTextStyle.current.merge(androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold))
             BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                 val words = ReplayPeriod.entries.map { p ->
                     with(density) { measurer.measure(p.chip, style, maxLines = 1, softWrap = false).size.width.toDp() }

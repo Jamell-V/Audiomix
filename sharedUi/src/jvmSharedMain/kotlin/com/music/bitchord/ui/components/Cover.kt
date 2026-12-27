@@ -1,7 +1,6 @@
 package com.music.bitchord.ui.components
 
 import com.music.bitchord.ui.glassOver
-import com.music.bitchord.ui.appear
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,7 +59,7 @@ fun cardArt(url: String?, title: String, subtitle: String): String? {
 fun Cover(url: String?, label: String?, modifier: Modifier = Modifier, px: Int = 544) {
     var bars by remember(url) { mutableStateOf(false) }
     // Every cover takes the glass shine; its card or corner gives it the edge.
-    Box(modifier.appear(rise = false).clipToBounds().glassOver(androidx.compose.ui.graphics.RectangleShape, rim = false)) {
+    Box(modifier.clipToBounds().glassOver(androidx.compose.ui.graphics.RectangleShape, rim = false)) {
         AsyncImage(
             url.artworkAt(px), label, contentScale = ContentScale.Crop,
             onSuccess = {

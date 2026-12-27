@@ -69,10 +69,20 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
     @kotlin.OptIn(ExperimentalComposeUiApi::class)
     override fun onCreate() {
         super.onCreate()
-        com.music.bitchord.ui.components.CoverWarm.load = { url ->
-            SingletonImageLoader.get(this).enqueue(
-                coil3.request.ImageRequest.Builder(this).data(url).size(64).memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
-            )
+        // Audiomix: covers fetched ahead go two at a time, so those on the screen are never
+        // kept waiting; when too many are asked for, the oldest are let go.
+        val ahead = kotlinx.coroutines.channels.Channel<String>(120, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+        com.music.bitchord.ui.components.CoverWarm.load = { url -> ahead.trySend(url) }
+        val warming = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        repeat(2) {
+            warming.launch {
+                for (url in ahead) runCatching {
+                    SingletonImageLoader.get(this@BitChordApplication).execute(
+                        coil3.request.ImageRequest.Builder(this@BitChordApplication).data(url).size(64)
+                            .memoryCachePolicy(coil3.request.CachePolicy.DISABLED).build(),
+                    )
+                }
+            }
         }
         com.music.bitchord.data.CrashNote.install(this)
         // The player is drawn by the shared UI module; this is what it reads

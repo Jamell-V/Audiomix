@@ -44,7 +44,7 @@ internal object Mixes {
         filled[key] = lines.firstOrNull()?.toLongOrNull() ?: 0L
         val saved = lines.drop(1).map { it.split('\t') }.filter { it.size == 5 }
             .map { Song(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) }
-        com.music.bitchord.ui.components.CoverWarm.warm(saved.take(40).map { it.thumbnailUrl })
+        com.music.bitchord.ui.components.CoverWarm.warm(saved.take(8).map { it.thumbnailUrl })
         mutableStateOf(saved)
     }
 
@@ -97,7 +97,7 @@ internal object Mixes {
 
     private fun keep(key: String, songs: List<Song>, at: Long = System.currentTimeMillis()) {
         pool(key).value = songs
-        com.music.bitchord.ui.components.CoverWarm.warm(songs.take(40).map { it.thumbnailUrl })
+        com.music.bitchord.ui.components.CoverWarm.warm(songs.take(8).map { it.thumbnailUrl })
         filled[key] = at
         fun clean(s: String?) = s.orEmpty().replace('\t', ' ').replace('\n', ' ')
         CustomizeStore.saveText?.invoke(

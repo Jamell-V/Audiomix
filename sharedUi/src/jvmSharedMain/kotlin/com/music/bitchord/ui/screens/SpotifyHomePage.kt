@@ -295,7 +295,7 @@ private fun fetch(key: String) {
             }
             if (result.isNotEmpty()) {
                 com.music.bitchord.ui.Calm.wait()
-                com.music.bitchord.ui.components.CoverWarm.warm(result.take(40).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
+                com.music.bitchord.ui.components.CoverWarm.warm(result.take(8).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
                 found[key] = result
                 fresh += key
                 keep()
@@ -318,7 +318,7 @@ private fun fetchTracks(key: String) {
         }
         if (songs.isNotEmpty()) {
             com.music.bitchord.ui.Calm.wait()
-            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(40).map { it.thumbnailUrl })
+            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(8).map { it.thumbnailUrl })
             found[key] = ContentFilter.songs(songs).take(30).map { SearchResult.Track(it) }
             keep()
         }
@@ -1548,7 +1548,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
             .clickable(onClick = onOpen).padding(14.dp),
     ) {
         Row {
-            Cover(if (data.about != null) data.art else officialArt(data.art, data.line.substringBefore(" \u2022 "), data.name), null, Modifier.size(80.dp).clip(com.music.bitchord.ui.artCorner(4)).glassOver(com.music.bitchord.ui.artCorner(4)), 226)
+            Cover((if (data.about != null) data.art else officialArt(data.art, data.line.substringBefore(" \u2022 "), data.name)) ?: data.songs.firstOrNull()?.thumbnailUrl, null, Modifier.size(80.dp).clip(com.music.bitchord.ui.artCorner(4)).glassOver(com.music.bitchord.ui.artCorner(4)), 226)
             Column(Modifier.weight(1f).padding(start = 14.dp, top = 2.dp)) {
                 Text(data.name, color = Color.White, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
                 Text(data.line, color = soft, fontSize = 14.sp, lineHeight = 19.sp)

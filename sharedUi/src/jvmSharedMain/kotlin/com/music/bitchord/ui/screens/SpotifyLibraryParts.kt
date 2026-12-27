@@ -188,25 +188,28 @@ internal fun LazyListScope.spotifyLibrary(
 
 private fun counted(n: Int, word: String) = "$n $word" + if (n == 1) "" else "s"
 
-/** One row's share of a kind's card: the name and round top on the first, the round foot on the last. */
+/**
+ * One row on a mild card of its own, a hair apart from the next, as the Replay lists its artists:
+ * large round corners at the two ends of a kind, small ones in between. The kind's name sits above.
+ */
 @Composable
 private fun CardPiece(name: String, first: Boolean, last: Boolean, content: @Composable () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val top = if (first) 28.dp else 0.dp
-    val foot = if (last) 28.dp else 0.dp
-    Column(
-        Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = if (last) 12.dp else 0.dp).fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot))
-            .background(androidx.compose.ui.graphics.lerp(colors.surfaceContainer, colors.primaryContainer, 0.45f))
-            .padding(top = if (first) 8.dp else 0.dp, bottom = if (last) 8.dp else 0.dp),
-    ) {
+    val top = if (first) 28.dp else 6.dp
+    val foot = if (last) 28.dp else 6.dp
+    val shape = RoundedCornerShape(topStart = top, topEnd = top, bottomStart = foot, bottomEnd = foot)
+    Column(Modifier.fillMaxWidth().padding(bottom = if (last) 8.dp else 0.dp)) {
         if (first) {
             Text(
-                name, color = colors.primary, fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 6.dp),
+                name, color = colors.onBackground, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 10.dp, bottom = 8.dp),
             )
         }
-        content()
+        Box(
+            Modifier.padding(horizontal = PAGE_GUTTER, vertical = 1.5.dp).fillMaxWidth()
+                .clip(shape).background(colors.surfaceContainer).glassPane(shape)
+                .padding(vertical = 3.dp),
+        ) { content() }
     }
 }
 

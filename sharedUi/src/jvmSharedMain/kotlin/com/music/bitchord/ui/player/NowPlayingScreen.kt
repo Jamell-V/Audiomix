@@ -4171,7 +4171,7 @@ fun NowPlayingScreen(
                                 val screen = if (playerBounds.width > 0) playerBounds.width else boxWidthPx
                                 fun frameWidth(margin: Int) = if (fillsCover) screen else screen - margin * 2
                                 fun frameHeight(width: Int, side: Int): Int = when {
-                                    fillsCover -> -bannerTopPx + side + groupTop.roundToPx()
+                                    fillsCover -> -bannerTopPx + side + with(density) { groupTop.roundToPx() }
                                     cropped -> side
                                     else -> (width / aspect).roundToInt()
                                 }

@@ -483,7 +483,8 @@ private fun YearBackdrop(slide: YearSlide, palette: com.music.bitchord.ui.player
 @Composable
 private fun paletteFor(year: ReplayYear, slide: YearSlide): com.music.bitchord.ui.player.MeshPalette {
     val artwork = year.clips[slide]?.thumbnailUrl ?: year.data.summary.songs.firstOrNull()?.song?.thumbnailUrl
-    return rememberArtworkColors(artwork).rotated(slide.hue)
+    // Audiomix: the recap turns to new colours every time it is opened.
+    return rememberArtworkColors(artwork).rotated(slide.hue + YearTwist.degrees)
 }
 
 /**

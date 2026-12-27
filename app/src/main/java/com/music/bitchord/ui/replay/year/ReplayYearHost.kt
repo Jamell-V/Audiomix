@@ -28,6 +28,7 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
     BackHandler(enabled = sharing != null) { sharing = null }
 
     if (open) {
+        androidx.compose.runtime.remember { YearTwist.turn() }
         ReplayYearStories(
             year = year,
             onClose = onClose,
@@ -45,5 +46,15 @@ fun ReplayYearHost(year: ReplayYear?, open: Boolean, onClose: () -> Unit) {
         ) {
             ReplayYearShareSheet(year = year, slide = slide, onDismiss = { sharing = null })
         }
+    }
+}
+
+/** Audiomix: how far this opening of the year recap turns its colours. */
+internal object YearTwist {
+    var degrees = 0f
+        private set
+
+    fun turn() {
+        degrees = (degrees + 70f + kotlin.random.Random.nextFloat() * 220f) % 360f
     }
 }

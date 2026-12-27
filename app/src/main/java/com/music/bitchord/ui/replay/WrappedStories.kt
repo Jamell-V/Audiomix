@@ -116,11 +116,20 @@ fun WrappedStories(
     holder: String = "",
     /** Every reveal finished and nothing moving on its own: for the update pictures. */
     still: Boolean = false,
+    /** For the update pictures: open on a surprise. */
+    surpriseFirst: Boolean = false,
 ) {
+    val mix = remember { StoryMix.deal() }
     val calm by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceMotion = calm || still
-    val pages = remember(summary, holder) { buildPages(summary, holder) }
-    val first = remember(pages) { pages.indexOfFirst { it.share == start }.coerceAtLeast(0).let { if (start == ReplayStoryPage.INTRO) 0 else it } }
+    val pages = remember(summary, holder) { buildPages(summary, holder, mix) }
+    val first = remember(pages) {
+        when {
+            surpriseFirst -> pages.indexOfFirst { it.surprise }
+            start == ReplayStoryPage.INTRO -> 0
+            else -> pages.indexOfFirst { it.share == start }
+        }.coerceAtLeast(0)
+    }
     val pager = rememberPagerState(initialPage = first) { pages.size }
     val scope = rememberCoroutineScope()
     var held by remember { mutableStateOf(false) }
@@ -159,7 +168,7 @@ fun WrappedStories(
 
     Box(Modifier.fillMaxSize().background(Ink)) {
         // One flowing ground under every page, so it moves with the swipe instead of being cut.
-        Fluid({ pager.currentPage + pager.currentPageOffsetFraction }, { clockMs }, still = reduceMotion)
+        StoryGround(mix, { pager.currentPage + pager.currentPageOffsetFraction }, { clockMs }, still = reduceMotion)
         VerticalPager(
             state = pager,
             modifier = Modifier.fillMaxSize(),
@@ -176,11 +185,7 @@ fun WrappedStories(
             Box(
                 Modifier.fillMaxSize().graphicsLayer {
                     val off = ((pager.currentPage - i) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f)
-                    val away = kotlin.math.abs(off)
-                    alpha = 1f - away * 0.9f
-                    scaleX = 1f - away * 0.14f
-                    scaleY = 1f - away * 0.14f
-                    translationY = off * size.height * 0.22f
+                    turnPage(mix.turn, off)
                 }.pointerInput(Unit) {
                     detectTapGestures(
                         onPress = { held = true; tryAwaitRelease(); held = false },
@@ -193,6 +198,7 @@ fun WrappedStories(
                     )
                 },
             ) {
+                if (i == current) StorySprinkle(p.sprinkle, mix.seed + i, t)
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -263,23 +269,32 @@ fun WrappedStories(
 
 // ── Pages ───────────────────────────────────────────────────────────────────
 
-private val Ink: Color get() = lerp(accentNow, Color.Black, 0.88f)
+private val Ink: Color get() = lerp(StoryMix.current.accent, Color.Black, 0.88f)
 
 /** Lighter and darker steps of the chosen colour: white mixed in above 0, black below. */
-private fun tone(x: Float): Color = if (x >= 0f) lerp(accentNow, Color.White, x) else lerp(accentNow, Color.Black, -x)
+private fun tone(x: Float): Color = if (x >= 0f) lerp(StoryMix.current.accent, Color.White, x) else lerp(StoryMix.current.accent, Color.Black, -x)
+
+private fun other(x: Float): Color = lerp(StoryMix.current.second, Color.White, x)
 
 private val Pale: Color get() = tone(0.62f)
 private val Bright: Color get() = tone(0.76f)
 private val Cream: Color get() = tone(0.88f)
-private val Soft: Color get() = tone(0.69f)
+private val Soft: Color get() = other(0.66f)
 private val Light: Color get() = tone(0.52f)
 
 private val Glide = tween<Float>(720, easing = FastOutSlowInEasing)
-private val CARD = RoundedCornerShape(28.dp)
+private val CARD: Shape get() = RoundedCornerShape(StoryMix.current.corner.dp)
 
 /** A story card: a tonal surface, or a pane when glass is on. */
 private fun Modifier.storyCard(shape: Shape = CARD): Modifier = clip(shape)
-    .background(if (GlassLook.level == 0) tone(-0.50f).copy(alpha = 0.88f) else glassFill(tone(0.30f).copy(alpha = 0.50f)))
+    .background(
+        when {
+            GlassLook.level != 0 -> Brush.linearGradient(listOf(glassFill(tone(0.30f).copy(alpha = 0.50f)), glassFill(tone(0.30f).copy(alpha = 0.50f))))
+            StoryMix.current.face == 0 -> Brush.linearGradient(listOf(tone(-0.50f).copy(alpha = 0.88f), tone(-0.50f).copy(alpha = 0.88f)))
+            StoryMix.current.face == 1 -> Brush.linearGradient(listOf(tone(-0.30f).copy(alpha = 0.85f), lerp(StoryMix.current.second, Color.Black, 0.55f).copy(alpha = 0.85f)))
+            else -> Brush.linearGradient(listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.07f)))
+        },
+    )
     .glassPane(shape)
 
 private class Page(
@@ -287,96 +302,270 @@ private class Page(
     val song: Song?,
     val share: ReplayStoryPage,
     val shareable: Boolean = false,
+    val sprinkle: Int = 0,
+    val surprise: Boolean = false,
     val draw: @Composable BoxScope.(t: Float) -> Unit,
 )
 
-private fun buildPages(s: ReplaySummary, holder: String): List<Page> = buildList {
+/**
+ * The pages of one opening. Every choice comes from [mix]'s seed, so the story holds still while
+ * it is open and is dealt afresh the next time: its words, the order of its chapters, how each
+ * chapter is told, and which surprises are slipped in where.
+ */
+private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Page> {
+    val dice = kotlin.random.Random(mix.seed + 7)
     val songs = s.songs
     val top = songs.firstOrNull()?.song
     fun songOf(artist: String?): Song? = artist?.let { a -> songs.firstOrNull { it.song.artist.contains(a, ignoreCase = true) }?.song }
+    fun any(): Song? = if (songs.isEmpty()) null else songs[dice.nextInt(songs.size)].song
+    fun sprinkle(): Int = if (dice.nextInt(5) < 2) 1 + dice.nextInt(5) else 0
     val name = holder.ifBlank { "you" }
+    val span = s.periodWord()
+    val thisSpan = if (s.period.name == "ALL_TIME") "all this time" else if (s.period.name == "TODAY") "today" else "this $span"
+    fun times(n: Int) = if (n == 1) "once" else if (n == 2) "twice" else "$n times"
 
-    add(Page(5_500f, top, ReplayStoryPage.INTRO) { t -> BuckleUp(name, t) })
+    val intro = run {
+        val line = dice.oneOf("Buckle up, $name", "Here we go, $name", "Ready, $name?", "Press play, $name", "Your story, $name", "Lights down, $name", "Turn it up, $name", "Hello again, $name")
+        val song = top
+        when (dice.nextInt(3)) {
+            0 -> Page(5_500f, song, ReplayStoryPage.INTRO, sprinkle = sprinkle()) { t -> BuckleUp(line, t) }
+            1 -> Page(6_000f, song, ReplayStoryPage.INTRO, sprinkle = sprinkle()) { t -> Countdown("Your $span, played back.", line, t) }
+            else -> Page(6_000f, song, ReplayStoryPage.INTRO) { t -> Gift("Something is inside.", line, t) }
+        }
+    }
+
+    val chapters = mutableListOf<List<Page>>()
 
     // The minutes, tallied.
-    add(Page(4_000f, songs.getOrNull(1)?.song ?: top, ReplayStoryPage.MINUTES) { t ->
-        Centered(t) { Big("You listened a lot this ${s.periodWord()}", Bright, 36.sp, t, 0f); Small("We kept a tally.", t, 600f) }
-    })
-    add(Page(8_000f, songs.getOrNull(1)?.song ?: top, ReplayStoryPage.MINUTES, shareable = true) { t -> Tally(s.minutes, t) })
+    chapters += buildList {
+        val song = any()
+        val head = dice.oneOf("You listened a lot $thisSpan", "The music barely stopped", "Your speaker earned its rest", "That was a lot of listening", "Time well spent", "You and the play button: close friends")
+        val sub = dice.oneOf("We kept a tally.", "We were counting.", "Here comes the number.", "Take a guess.", "Hold on to something.")
+        add(Page(4_000f, song, ReplayStoryPage.MINUTES, sprinkle = sprinkle()) { t -> Centered(t) { Big(head, Bright, 36.sp, t, 0f); Small(sub, t, 600f) } })
+        val cheers = dice.oneOf(listOf("Nice", "Stupendous", "Wow wow wow"), listOf("Warming up", "Look at you", "Legendary"), listOf("Good", "Better", "Unbelievable"), listOf("Okay", "Oh my", "Stop it now"), listOf("Sweet", "Serious", "Champion"))
+        val cheer = dice.oneOf("Every one of them counted.", "That's dedication.", "Your ears say thank you.", "Not a minute wasted.", "Keep it spinning.")
+        add(
+            when (dice.nextInt(3)) {
+                0 -> Page(8_000f, song, ReplayStoryPage.MINUTES, true, sprinkle()) { t -> Tally(s.minutes, cheers, t) }
+                1 -> Page(7_000f, song, ReplayStoryPage.MINUTES, true, sprinkle()) { t -> RingTally(s.minutes, cheer, t) }
+                else -> Page(7_000f, song, ReplayStoryPage.MINUTES, true, sprinkle()) { t -> RollTally(s.minutes, cheers.last(), t) }
+            },
+        )
+    }
 
-    // Genres.
-    if (s.genres.isNotEmpty()) {
-        add(Page(4_000f, songs.getOrNull(2)?.song ?: top, ReplayStoryPage.GENRES) { t ->
-            Centered(t) { Big("You jumped between ${s.genres.size} genres", Soft, 36.sp, t, 0f); Small("Your calves must be sore.", t, 700f) }
-        })
-        add(Page(8_000f, songs.getOrNull(2)?.song ?: top, ReplayStoryPage.GENRES, shareable = true) { t -> GenreList(s.genres, t) })
+    if (s.genres.isNotEmpty()) chapters += buildList {
+        val song = any()
+        val n = s.genres.size
+        val head = dice.oneOf("You jumped between $n genres", "$n genres, one pair of ears", "Your taste took $n turns", "You visited $n sounds", "$n flavours of music")
+        val sub = dice.oneOf("Your calves must be sore.", "No passport needed.", "Variety suits you.", "Some stayed longer than others.", "Let's see the favourites.")
+        val list = dice.oneOf("Your top genres", "The sounds you chose", "What you reached for", "Your sound, ranked")
+        add(Page(4_000f, song, ReplayStoryPage.GENRES, sprinkle = sprinkle()) { t -> Centered(t) { Big(head, Soft, 36.sp, t, 0f); Small(sub, t, 700f) } })
+        add(
+            if (dice.nextBoolean() || n < 2) Page(8_000f, song, ReplayStoryPage.GENRES, true, sprinkle()) { t -> GenreList(s.genres, list, t) }
+            else Page(8_000f, song, ReplayStoryPage.GENRES, true, sprinkle()) { t -> Donut(list, s.genres.take(5).map { it.title to it.ms }, t) },
+        )
     }
 
     // Sound status.
-    val status = soundStatus(s)
-    add(Page(4_500f, songs.getOrNull(3)?.song ?: top, ReplayStoryPage.HABITS) { t -> Chemistry(t) })
-    add(Page(8_000f, songs.getOrNull(3)?.song ?: top, ReplayStoryPage.HABITS, shareable = true) { t -> StatusReveal(status, t) })
+    chapters += buildList {
+        val song = any()
+        val status = soundStatus(s)
+        val line = dice.oneOf("You and your music had chemistry", "There was a spark", "This looks serious", "Your music has been talking about you", "Something is going on between you and these songs")
+        val ask = dice.oneOf("So, what's your sound status?", "Let's make it official.", "Shall we name it?", "Here's what we see.")
+        add(Page(4_500f, song, ReplayStoryPage.HABITS) { t -> Chemistry(line, ask, t) })
+        add(Page(8_000f, song, ReplayStoryPage.HABITS, true, sprinkle()) { t -> StatusReveal(status, t) })
+    }
 
     // The countdown to your top song.
-    if (songs.isNotEmpty()) {
-        add(Page(4_500f, songs.getOrNull(4)?.song ?: top, ReplayStoryPage.SONGS) { t ->
-            Centered(t) {
-                Big("${grouped(s.distinctSongs.toLong())} songs kept you company", Soft, 34.sp, t, 0f)
-                Small("But one rose above them all. Cue the countdown.", t, 900f)
-            }
-        })
-        val count = songs.size.coerceAtMost(5)
-        for (rank in count downTo 2) {
+    if (songs.isNotEmpty()) chapters += buildList {
+        val kept = grouped(s.distinctSongs.toLong())
+        val head = dice.oneOf("$kept songs kept you company", "$kept songs came by", "You played $kept different songs", "$kept songs, and a favourite")
+        val sub = dice.oneOf("But one rose above them all. Cue the countdown.", "Only one can wear the crown.", "Let's count down to the big one.", "You might know which one won.")
+        add(Page(4_500f, any(), ReplayStoryPage.SONGS, sprinkle = sprinkle()) { t -> Centered(t) { Big(head, Soft, 34.sp, t, 0f); Small(sub, t, 900f) } })
+        for (rank in songs.size.coerceAtMost(5) downTo 2) {
             val r = songs[rank - 1]
-            add(Page(5_000f, r.song, ReplayStoryPage.SONGS) { t -> CoverReveal("#$rank", r.song.thumbnailUrl, r.song.title, r.song.artist, "You played this ${r.plays} times.", Soft, t) })
+            val line = dice.oneOf("You played this ${times(r.plays)}.", "Played ${times(r.plays)}, loved every time.", "It came back ${times(r.plays)}.", "${times(r.plays).replaceFirstChar { it.uppercase() }} on your watch.")
+            val kicker = dice.oneOf("#$rank", "Number $rank", "In place $rank", "$rank")
+            add(Page(5_000f, r.song, ReplayStoryPage.SONGS) { t -> CoverReveal(kicker, r.song.thumbnailUrl, r.song.title, r.song.artist, line, Soft, t) })
         }
         val one = songs.first()
-        add(Page(7_000f, one.song, ReplayStoryPage.SONGS, shareable = true) { t ->
-            CoverReveal("Your top song", one.song.thumbnailUrl, one.song.title, one.song.artist, "${one.plays} plays, ${grouped(one.ms / 60_000)} minutes. Nothing came close.", Cream, t, big = true)
+        val crown = dice.oneOf("Your top song", "The winner", "Your number one", "The one and only", "Champion song")
+        val won = dice.oneOf("Nothing came close.", "No contest.", "It owned your $span.", "You couldn't let it go.")
+        add(Page(7_000f, one.song, ReplayStoryPage.SONGS, true, 1) { t ->
+            CoverReveal(crown, one.song.thumbnailUrl, one.song.title, one.song.artist, "${if (one.plays == 1) "1 play" else "${one.plays} plays"}, ${grouped(one.ms / 60_000)} minutes. $won", Cream, t, big = true)
         })
-        add(Page(8_000f, one.song, ReplayStoryPage.SONGS, shareable = true) { t -> RankedList("Your top songs", songs.take(5).map { Row4(it.song.thumbnailUrl, it.song.title, it.song.artist) }, Soft, t) })
+        val head2 = dice.oneOf("Your top songs", "The ones on repeat", "Your five favourites", "Songs that stayed")
+        val five = songs.take(5)
+        val arts = five.map { it.song.thumbnailUrl }
+        val titles = five.map { it.song.title }
+        add(
+            when (dice.nextInt(3)) {
+                0 -> Page(8_000f, one.song, ReplayStoryPage.SONGS, true) { t -> RankedList(head2, five.map { Row4(it.song.thumbnailUrl, it.song.title, it.song.artist) }, Soft, t) }
+                1 -> Page(8_000f, one.song, ReplayStoryPage.SONGS, true) { t -> Podium(head2, arts, titles, t) }
+                else -> Page(8_000f, one.song, ReplayStoryPage.SONGS, true) { t -> Mosaic(head2, arts, titles, t) }
+            },
+        )
     }
 
     // The crate of albums.
-    if (s.albums.isNotEmpty()) {
-        add(Page(5_000f, songOf(s.albums.first().subtitle) ?: top, ReplayStoryPage.ALBUMS) { t -> Crate(s.distinctAlbums, s.albums.first().artworkUrl, t) })
-        add(Page(30_000f, songOf(s.albums.first().subtitle) ?: top, ReplayStoryPage.ALBUMS, shareable = true) { t ->
-            AlbumStack(s.albums.take(5).reversed(), songs.map { it.song }, t)
-        })
-        add(Page(8_000f, top, ReplayStoryPage.ALBUMS, shareable = true) { t -> RankedList("Your top albums", s.albums.take(5).map { Row4(it.artworkUrl, it.title, it.subtitle.orEmpty()) }, Pale, t) })
+    if (s.albums.isNotEmpty()) chapters += buildList {
+        val first = s.albums.first()
+        val song = songOf(first.subtitle) ?: top
+        add(Page(5_000f, song, ReplayStoryPage.ALBUMS) { t -> Crate(s.distinctAlbums, first.artworkUrl, t) })
+        if (dice.nextBoolean()) add(Page(30_000f, song, ReplayStoryPage.ALBUMS, true) { t -> AlbumStack(s.albums.take(5).reversed(), songs.map { it.song }, t) })
+        val head = dice.oneOf("Your top albums", "Records you lived in", "Front to back favourites", "Your shelf")
+        val five = s.albums.take(5)
+        val arts = five.map { it.artworkUrl }
+        val titles = five.map { it.title }
+        add(
+            when (dice.nextInt(3)) {
+                0 -> Page(8_000f, song, ReplayStoryPage.ALBUMS, true) { t -> RankedList(head, five.map { Row4(it.artworkUrl, it.title, it.subtitle.orEmpty()) }, Pale, t) }
+                1 -> Page(8_000f, song, ReplayStoryPage.ALBUMS, true) { t -> Podium(head, arts, titles, t) }
+                else -> Page(8_000f, song, ReplayStoryPage.ALBUMS, true) { t -> Mosaic(head, arts, titles, t) }
+            },
+        )
     }
 
-    // When you listen, as a ticket.
+    // When you listen.
     s.peakHour?.let { hour ->
-        add(Page(5_000f, songs.getOrNull(1)?.song ?: top, ReplayStoryPage.HABITS) { t ->
-            Centered(t) { Big("We booked you a one way ticket to your listening hour", Bright, 30.sp, t, 0f); Small("Window seat, you're welcome.", t, 900f) }
-        })
-        add(Page(7_000f, songs.getOrNull(1)?.song ?: top, ReplayStoryPage.HABITS, shareable = true) { t -> HourReveal(hour, s.hourOfDay, t) })
+        chapters += buildList {
+            val song = any()
+            val head = dice.oneOf("We booked you a one way ticket to your listening hour", "There's one hour that's all yours", "Your music has a favourite time", "Guess when you press play most")
+            val sub = dice.oneOf("Window seat, you're welcome.", "Check the clock.", "Right on time.", "Not a minute late.")
+            add(Page(5_000f, song, ReplayStoryPage.HABITS) { t -> Centered(t) { Big(head, Bright, 30.sp, t, 0f); Small(sub, t, 900f) } })
+            add(Page(7_000f, song, ReplayStoryPage.HABITS, true, sprinkle()) { t -> HourReveal(hour, s.hourOfDay, t) })
+        }
     }
 
     // The artists, sealed in a trading card pack.
-    if (s.artists.isNotEmpty()) {
-        add(Page(6_000f, songOf(s.artists.first().title) ?: top, ReplayStoryPage.ARTISTS) { t -> CardPack(s.distinctArtists, t) })
-        val stack = s.artists.take(5).drop(1).reversed()
-        if (stack.isNotEmpty()) {
-            add(Page(30_000f, songOf(stack.first().title) ?: top, ReplayStoryPage.ARTISTS) { t ->
-                ArtistStack(stack, s.artists.size.coerceAtMost(5), ::songOf, t, s.totalMs)
-            })
-        }
+    if (s.artists.isNotEmpty()) chapters += buildList {
         val a1 = s.artists.first()
-        add(Page(7_500f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, shareable = true) { t -> TopArtist(a1, songOf(a1.title), t, s.totalMs) })
-        add(Page(8_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, shareable = true) { t -> ArtistCircles(s.artists.take(5), t) })
+        add(Page(6_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS) { t -> CardPack(s.distinctArtists, t) })
+        val stack = s.artists.take(5).drop(1).reversed()
+        if (stack.isNotEmpty() && dice.nextBoolean()) add(Page(30_000f, songOf(stack.first().title) ?: top, ReplayStoryPage.ARTISTS) { t -> ArtistStack(stack, s.artists.size.coerceAtMost(5), ::songOf, t, s.totalMs) })
+        add(Page(7_500f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, true, sprinkle()) { t -> TopArtist(a1, songOf(a1.title), t, s.totalMs) })
+        val head = dice.oneOf("Your top artists", "The voices you kept", "Your line-up", "Who had your ear")
+        val five = s.artists.take(5)
+        val arts = five.map { it.artworkUrl }
+        val titles = five.map { it.title }
+        add(
+            when (dice.nextInt(3)) {
+                0 -> Page(8_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, true) { t -> ArtistCircles(five, t) }
+                1 -> Page(8_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, true) { t -> Podium(head, arts, titles, t) }
+                else -> Page(8_000f, songOf(a1.title) ?: top, ReplayStoryPage.ARTISTS, true) { t -> Mosaic(head, arts, titles, t) }
+            },
+        )
     }
 
-    add(Page(7_000f, songs.getOrNull(2)?.song ?: top, ReplayStoryPage.HABITS) { t -> Numbers(s, t) })
+    // Numbers, the biggest day and the clock.
+    run {
+        val song = any()
+        val head = dice.oneOf("Your $span in numbers", "The count", "By the numbers", "Add it all up")
+        val tiles = listOf("songs" to s.distinctSongs, "artists" to s.distinctArtists, "albums" to s.distinctAlbums, "plays" to s.totalPlays)
+        val extra = sprinkle()
+        chapters += listOf(
+            if (dice.nextBoolean()) Page(7_000f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> Numbers(s, t) }
+            else Page(7_000f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> Coins(head, tiles, t) },
+        )
+    }
     s.busiestDay?.let { day ->
-        add(Page(6_500f, songs.getOrNull(3)?.song ?: top, ReplayStoryPage.HABITS) { t -> BigDay(day, s.busiestDayMs, t) })
+        val song = any()
+        val head = dice.oneOf("One day stood out", "Your biggest day", "Remember this one?", "The day you couldn't stop")
+        val extra = sprinkle()
+        chapters += listOf(
+            if (dice.nextBoolean()) Page(6_500f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> BigDay(day, s.busiestDayMs, t) }
+            else Page(6_500f, song, ReplayStoryPage.HABITS, sprinkle = extra) { t -> CalendarDay(head, day, s.busiestDayMs / 60_000, t) },
+        )
     }
     if (s.hourOfDay.sum() > 0) {
-        add(Page(7_500f, songs.getOrNull(4)?.song ?: top, ReplayStoryPage.HABITS) { t -> DayParts(s.hourOfDay, t) })
+        val song = any()
+        val parts = listOf("Morning" to (5..11), "Afternoon" to (12..16), "Evening" to (17..20), "Night" to (21..28))
+            .map { (part, range) -> part to range.sumOf { s.hourOfDay.getOrNull(it % 24) ?: 0L } }
+        val head = dice.oneOf("Around the clock", "Your day in music", "Sun up to lights out", "When the songs played")
+        chapters += listOf(
+            if (dice.nextBoolean()) Page(7_500f, song, ReplayStoryPage.HABITS) { t -> DayParts(s.hourOfDay, t) }
+            else Page(7_500f, song, ReplayStoryPage.HABITS) { t -> Donut(head, parts, t) },
+        )
     }
 
-    add(Page(9_000f, top, ReplayStoryPage.SUMMARY, shareable = true) { t -> Summary(s, name, t) })
+    // ── The surprises: three or four of these, never the same set in the same places. ──
+    val surprises = buildList<() -> Page> {
+        if (songs.size >= 3) add {
+            val order = listOf(0, 1, 2).shuffled(dice)
+            val ask = dice.oneOf("Which one did you play most?", "Can you spot your number one?", "One of these won. Which?")
+            Page(12_000f, any(), ReplayStoryPage.SONGS, surprise = true) { t -> GuessGame(songs.take(3), order, ask, t) }
+        }
+        if (s.artists.isNotEmpty()) add {
+            val a = s.artists.first()
+            val title = dice.oneOf("A secret card", "Something hidden", "Wipe to find out")
+            Page(12_000f, songOf(a.title) ?: top, ReplayStoryPage.ARTISTS, surprise = true) { t ->
+                ScratchCard(title, a.title, "had more of your time than anyone: ${grouped(a.ms / 60_000)} minutes.", t, t > 60_000f)
+            }
+        }
+        add {
+            val title = dice.oneOf("Your music fortune", "What's coming next", "A word from your playlist")
+            val fortune = dice.oneOf(
+                "A song you haven't met yet is about to become your favourite.",
+                "Someone will ask you what's playing, and you'll be proud to say.",
+                "Your next party will need exactly your queue.",
+                "An old favourite is on its way back to you.",
+                "The right chorus will find you on a hard day.",
+                "You will sing loudly and get every word right.",
+                "A new artist is going to stay a long while.",
+                "Your best listening day is still ahead.",
+                "Somebody will borrow your taste, and call it theirs.",
+                "A long drive is coming, and you already have the songs.",
+            )
+            Page(10_000f, any(), ReplayStoryPage.HABITS, sprinkle = 3, surprise = true) { t -> Fortune(title, fortune, t, t > 60_000f) }
+        }
+        if (songs.size >= 4) add {
+            val title = dice.oneOf("Spin for a song", "Wheel of favourites", "Let fate pick")
+            val turns = dice.nextFloat()
+            Page(14_000f, any(), ReplayStoryPage.SONGS, surprise = true) { t -> Wheel(songs.take(6), title, turns, t) }
+        }
+        if (s.artists.size >= 3) add {
+            val title = dice.oneOf("Your artists, floating", "Pop one open", "Your little universe")
+            Page(11_000f, any(), ReplayStoryPage.ARTISTS, surprise = true) { t -> Bubbles(s.artists, title, t) }
+        }
+        add {
+            val hour = s.peakHour ?: 12
+            val (award, why) = dice.oneOf(
+                "Golden Ears" to "For ${grouped(s.minutes)} minutes of careful listening.",
+                "Explorer" to "For giving ${grouped(s.distinctArtists.toLong())} artists a chance.",
+                "Replay Royalty" to "For knowing what you like and playing it again.",
+                (if (hour >= 20 || hour < 5) "Night Owl" else if (hour < 11) "Early Bird" else "Daylight DJ") to "For your loyal listening hour.",
+                "Party Keeper" to "For making sure the songs never stop.",
+                "Deep Crate Digger" to "For ${grouped(s.distinctSongs.toLong())} different songs.",
+            )
+            Page(8_000f, any(), ReplayStoryPage.HABITS, sprinkle = 1, surprise = true) { t -> Award(name, award, why, t) }
+        }
+        val arts = (songs.map { it.song.thumbnailUrl } + s.albums.map { it.artworkUrl }).filterNotNull().distinct()
+        if (songs.size >= 3) add {
+            val title = dice.oneOf("Your wall of sound", "Everything, everywhere", "A gallery of your $span")
+            Page(8_000f, any(), ReplayStoryPage.ALBUMS, surprise = true) { t -> CoverWall(arts.ifEmpty { List(9) { null } }, title, t) }
+        }
+        if (s.minutes >= 30) add {
+            val m = s.minutes
+            val options = listOf(
+                Triple("In other words", m / 90, "football matches, back to back"),
+                Triple("Picture this", m / 360, "bus rides from Lusaka to Livingstone"),
+                Triple("Or put another way", m / 45, "lunch breaks full of music"),
+                Triple("Same as", m / 3, "kettles of water brought to the boil"),
+                Triple("That's like", m / 120, "films, without the popcorn"),
+                Triple("Imagine", m / 25, "walks around the block, twice over"),
+            ).filter { it.second >= 2 }
+            val pick = options.getOrNull(if (options.isEmpty()) 0 else dice.nextInt(options.size)) ?: Triple("In other words", m, "minutes of good company")
+            Page(8_000f, any(), ReplayStoryPage.MINUTES, surprise = true) { t -> Picture(pick.first, pick.second, pick.third, t) }
+        }
+    }.shuffled(dice).take(3 + dice.nextInt(2)).map { it() }
+
+    // Chapters in a new order, the surprises dropped between them.
+    val middle = chapters.shuffled(dice).toMutableList()
+    surprises.forEach { middle.add(dice.nextInt(middle.size + 1), listOf(it)) }
+
+    val poster = dice.nextBoolean()
+    val last = Page(9_000f, top, ReplayStoryPage.SUMMARY, true, 1) { t -> if (poster) SummaryPoster(s, name, t) else Summary(s, name, t) }
+    return listOf(intro) + middle.flatten() + last
 }
 
 private fun ReplaySummary.periodWord(): String = when (period.name) {
@@ -407,7 +596,7 @@ private fun Big(text: String, color: Color, size: TextUnit, t: Float, at: Float,
     Text(
         text, color = color, fontSize = size, lineHeight = size * 0.98f, fontWeight = FontWeight.Bold,
         letterSpacing = (-0.01f * size.value).sp, textAlign = TextAlign.Center,
-        modifier = modifier.fillMaxWidth().rise(enter(t, at)),
+        modifier = modifier.fillMaxWidth().graphicsLayer { arrive(StoryMix.current.motion, enter(t, at)) },
     )
 }
 
@@ -424,71 +613,12 @@ private fun BoxScope.Centered(t: Float, content: @Composable () -> Unit) {
     Column(Modifier.align(Alignment.Center).fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { content() }
 }
 
-// ── The flowing ground ──────────────────────────────────────────────────────
-
-private val Anchors = listOf(
-    listOf(Offset(0.10f, 0.06f), Offset(0.95f, 0.30f), Offset(0.05f, 0.80f), Offset(0.85f, 0.98f)),
-    listOf(Offset(0.85f, 0.10f), Offset(0.10f, 0.45f), Offset(0.90f, 0.72f), Offset(0.20f, 0.96f)),
-    listOf(Offset(0.50f, -0.02f), Offset(0.98f, 0.62f), Offset(0.02f, 0.62f), Offset(0.50f, 1.02f)),
-    listOf(Offset(0.05f, 0.28f), Offset(0.80f, 0.04f), Offset(0.30f, 1.00f), Offset(0.96f, 0.70f)),
-)
-
-/** A round shape whose edge slowly swells and sinks. */
-private fun blob(cx: Float, cy: Float, r: Float, phase: Float): Path {
-    val n = 8
-    val points = List(n) { i ->
-        val a = i * 2f * PI.toFloat() / n
-        val rr = r * (1f + 0.16f * sin(phase * 0.8f + i * 2.1f) + 0.08f * sin(phase * 1.3f + i * 3.7f))
-        Offset(cx + rr * kotlin.math.cos(a), cy + rr * sin(a))
-    }
-    fun mid(a: Offset, b: Offset) = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
-    return Path().apply {
-        val start = mid(points[n - 1], points[0])
-        moveTo(start.x, start.y)
-        for (i in 0 until n) {
-            val next = mid(points[i], points[(i + 1) % n])
-            quadraticTo(points[i].x, points[i].y, next.x, next.y)
-        }
-        close()
-    }
-}
-
-@Composable
-private fun Fluid(position: () -> Float, ms: () -> Float, still: Boolean) {
-    val shades = listOf(tone(0.08f), tone(0.40f), tone(0f), tone(-0.20f))
-    val top = tone(-0.76f)
-    val bottom = tone(-0.90f)
-    Canvas(Modifier.fillMaxSize()) {
-        val w = size.width
-        val h = size.height
-        val time = if (still) 0f else ms() / 1000f
-        val at = position().coerceAtLeast(0f)
-        val step = at.toInt()
-        val f = FastOutSlowInEasing.transform((at - step).coerceIn(0f, 1f))
-        drawRect(Brush.verticalGradient(listOf(top, bottom)))
-        shades.forEachIndexed { k, c ->
-            val a = Anchors[step % Anchors.size][k]
-            val b = Anchors[(step + 1) % Anchors.size][k]
-            val cx = w * (a.x + (b.x - a.x) * f + 0.08f * sin(time * 0.40f + k * 1.7f))
-            val cy = h * (a.y + (b.y - a.y) * f + 0.04f * sin(time * 0.31f + k * 2.3f))
-            val r = w * (0.50f + 0.06f * sin(time * 0.55f + k))
-            drawPath(
-                blob(cx, cy, r, time + k * 3f + at * 2f),
-                Brush.radialGradient(
-                    0f to c.copy(alpha = 0.55f), 0.7f to c.copy(alpha = 0.28f), 1f to c.copy(alpha = 0.04f),
-                    center = Offset(cx, cy), radius = r * 1.2f,
-                ),
-            )
-        }
-    }
-}
-
 // ── Intro ───────────────────────────────────────────────────────────────────
 
 @Composable
-private fun BoxScope.BuckleUp(name: String, t: Float) {
+private fun BoxScope.BuckleUp(line: String, t: Float) {
     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        Big("Buckle up, $name", Pale, 40.sp, t, 200f)
+        Big(line, Pale, 40.sp, t, 200f)
         Spacer(Modifier.height(28.dp))
         // A finger, nudging upwards.
         val bob = sin(t / 1000f * 2f * PI.toFloat() * 0.9f) * 10f
@@ -503,10 +633,9 @@ private fun BoxScope.BuckleUp(name: String, t: Float) {
 // ── The tally ───────────────────────────────────────────────────────────────
 
 @Composable
-private fun BoxScope.Tally(minutes: Long, t: Float) {
+private fun BoxScope.Tally(minutes: Long, cheers: List<String>, t: Float) {
     // The count climbs in three leaps, cheering louder each time.
     val stops = listOf(0.04f, 0.3f, 1f)
-    val cheers = listOf("Nice", "Stupendous", "Wow wow wow wow")
     val colors = listOf(Light, Bright, Cream)
     val step = ((t - 300f) / 2_200f).toInt().coerceIn(0, 2)
     val within = enter(t, 300f + step * 2_200f, 1_600f)
@@ -524,9 +653,9 @@ private fun BoxScope.Tally(minutes: Long, t: Float) {
 // ── Genres ──────────────────────────────────────────────────────────────────
 
 @Composable
-private fun BoxScope.GenreList(genres: List<RankedEntry>, t: Float) {
+private fun BoxScope.GenreList(genres: List<RankedEntry>, head: String, t: Float) {
     Column(Modifier.align(Alignment.Center).fillMaxWidth()) {
-        Big("Your top genres", Soft, 26.sp, t, 0f)
+        Big(head, Soft, 26.sp, t, 0f)
         Spacer(Modifier.height(18.dp))
         genres.take(5).forEachIndexed { i, g ->
             val p = enter(t, 500f + i * 220f)
@@ -561,13 +690,13 @@ private fun soundStatus(s: ReplaySummary): Status {
 }
 
 @Composable
-private fun BoxScope.Chemistry(t: Float) {
+private fun BoxScope.Chemistry(line: String, ask: String, t: Float) {
     // Glossy hearts and charms floating in, top and bottom.
     Glossy(Modifier.align(Alignment.TopStart).offset(x = 6.dp, y = 0.dp).size(110.dp), t, 0f, Soft, Pale, heart = true)
     Glossy(Modifier.align(Alignment.TopEnd).offset(y = 30.dp).size(130.dp), t, 200f, Bright, tone(0.05f), heart = false)
     Glossy(Modifier.align(Alignment.BottomStart).offset(x = 20.dp).size(120.dp), t, 400f, tone(0.20f), Cream, heart = true)
     Glossy(Modifier.align(Alignment.BottomEnd).size(100.dp), t, 600f, tone(0.35f), Pale, heart = false)
-    Centered(t) { Big("You and your music had chemistry", Bright, 32.sp, t, 300f); Small("So, what's your sound status?", t, 1000f) }
+    Centered(t) { Big(line, Bright, 32.sp, t, 300f); Small(ask, t, 1000f) }
 }
 
 /** A glossy, iridescent charm: a heart, or a padlock. */
@@ -614,18 +743,49 @@ private fun BoxScope.StatusReveal(st: Status, t: Float) {
 @Composable
 private fun BoxScope.CoverReveal(kicker: String, art: String?, title: String, sub: String, line: String, color: Color, t: Float, big: Boolean = false) {
     Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-        val p = pop(t, 0f, 900f)
-        AsyncImage(
-            art, null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(if (big) 310.dp else 290.dp)
-                .graphicsLayer { scaleX = p; scaleY = p; rotationZ = (1f - enter(t, 0f, 900f)) * -12f; alpha = p.coerceIn(0f, 1f) }
-                .clip(RoundedCornerShape(20.dp)).background(Color.White.copy(alpha = 0.08f)),
-        )
+        DealtCover(art, if (big) 300.dp else 270.dp, t)
         Spacer(Modifier.height(22.dp))
         Text(kicker, color = color, fontWeight = FontWeight.Bold, fontSize = if (big) 18.sp else 22.sp, modifier = Modifier.rise(enter(t, 600f)))
         Big(title, color, 28.sp, t, 800f)
         Text(sub, color = color.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp).rise(enter(t, 1000f)))
         Small(line, t, 1500f)
+    }
+}
+
+/** The cover in this opening's shape: square, very round, record, instant photo, living blob or arch. */
+@Composable
+private fun DealtCover(art: String?, size: Dp, t: Float) {
+    val mix = StoryMix.current
+    val p = pop(t, 0f, 900f)
+    val e = enter(t, 0f, 1_100f)
+    val shape: Shape = when (mix.cover) {
+        1 -> RoundedCornerShape(64.dp)
+        2 -> CircleShape
+        3 -> RoundedCornerShape(6.dp)
+        4 -> androidx.compose.foundation.shape.GenericShape { box, _ ->
+            addPath(swell(box.width / 2f, box.height / 2f, box.width * 0.46f, t.coerceAtMost(60_000f) / 700f))
+        }
+        5 -> RoundedCornerShape(topStartPercent = 50, topEndPercent = 50, bottomStartPercent = 8, bottomEndPercent = 8)
+        else -> RoundedCornerShape(20.dp)
+    }
+    Box(
+        Modifier.size(size).graphicsLayer {
+            alpha = p.coerceIn(0f, 1f)
+            when (mix.cover) {
+                0 -> { scaleX = p; scaleY = p; rotationZ = (1f - e) * -12f }
+                1 -> translationY = (1f - e) * -220.dp.toPx()
+                2 -> { scaleX = p; scaleY = p; rotationZ = (t.coerceAtMost(60_000f) / 40f) % 360f }
+                3 -> { rotationZ = -5f + (1f - e) * 30f; translationX = (1f - e) * 260.dp.toPx() }
+                4 -> { scaleX = 0.4f + 0.6f * p; scaleY = scaleX }
+                else -> { rotationY = (1f - e) * 100f; cameraDistance = 16f * density }
+            }
+        }
+            .then(if (mix.cover == 3) Modifier.background(Color(0xFFF4F1EA), shape).padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 40.dp) else Modifier)
+            .clip(shape).background(Color.White.copy(alpha = 0.08f)),
+        contentAlignment = Alignment.Center,
+    ) {
+        AsyncImage(art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+        if (mix.cover == 2) Box(Modifier.size(34.dp).clip(CircleShape).background(Ink))
     }
 }
 
@@ -638,7 +798,15 @@ private fun BoxScope.RankedList(head: String, rows: List<Row4>, color: Color, t:
         Spacer(Modifier.height(20.dp))
         rows.forEachIndexed { i, r ->
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp).graphicsLayer { val p = enter(t, 400f + i * 220f); alpha = p; translationX = (1f - p) * 220f }
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).graphicsLayer {
+                    val p = enter(t, 400f + i * 220f)
+                    when (StoryMix.current.list) {
+                        0 -> { alpha = p; translationX = (1f - p) * 220f }
+                        1 -> { alpha = p; translationX = (1f - p) * if (i % 2 == 0) -260f else 260f }
+                        2 -> { alpha = p; scaleX = 0.6f + 0.4f * p; scaleY = scaleX }
+                        else -> { alpha = p; rotationX = (1f - p) * 90f; translationY = (1f - p) * 60f }
+                    }
+                }
                     .storyCard(RoundedCornerShape(22.dp)).padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -941,7 +1109,7 @@ private fun BoxScope.Summary(s: ReplaySummary, name: String, t: Float) {
 // ── Soundtrack from inside a page ───────────────────────────────────────────
 
 /** Lets a page change the song, for the card on top of a stack. */
-private val LocalPickTrack = androidx.compose.runtime.staticCompositionLocalOf<(Song?) -> Unit> { {} }
+internal val LocalPickTrack = androidx.compose.runtime.staticCompositionLocalOf<(Song?) -> Unit> { {} }
 
 // ── A stack of cards: swipe the top one away, tap to flip it ───────────────
 
@@ -981,7 +1149,7 @@ private fun SwipeStack(
                             // The next cards rise up as the top one leaves.
                             val d = depth - pull
                             scaleX = 1f - 0.05f * d; scaleY = 1f - 0.05f * d
-                            translationY = 26.dp.toPx() * d
+                            translationY = 11.dp.toPx() * d
                             rotationZ = (if (k % 2 == 0) 3f else -3f) * d
                         }
                     }
@@ -1120,7 +1288,7 @@ private fun BoxScope.AlbumStack(albums: List<RankedEntry>, songs: List<Song>, t:
                 },
             )
         }
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(48.dp))
         Text(a.title, color = Pale, fontWeight = FontWeight.Bold, fontSize = 26.sp, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(a.subtitle.orEmpty(), color = Color.White.copy(alpha = 0.85f), fontWeight = FontWeight.Bold, fontSize = 14.sp)
         Text("← Swipe to browse →   ·   Tap to flip", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 10.dp))

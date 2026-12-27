@@ -1,8 +1,12 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
 story; wait 4
+story; wait 4
+storyfun; wait 4
 storygenres; tap 50 40; wait 3
 storyend; pull; wait 3
+replaypage; wait 9
+replaypage; wait 9
 settings; wait 8
 homesettings; wait 8
 home; wait 8

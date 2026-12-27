@@ -1,5 +1,10 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import com.music.bitchord.ui.glassPane
 import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.lerp
@@ -333,11 +338,15 @@ fun MiniReplayScreen(
     val s = summary?.takeIf { it.period == period }
 
     LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
-        // Wrapped onto a second line where needed, so no period is ever cut at the edge.
+        // One row that slides sideways, running off the edge of the screen.
         item {
-            FlowRow(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp),
+            val row = rememberScrollState()
+            var at by remember { mutableStateOf(IntArray(ReplayPeriod.entries.size)) }
+            // The chosen period is brought into view.
+            LaunchedEffect(period, at) { row.animateScrollTo((at[period.ordinal] - 160).coerceAtLeast(0), tween(450, easing = FastOutSlowInEasing)) }
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(row).padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 ReplayPeriod.entries.forEach { p ->
                     val on = p == period
@@ -347,8 +356,13 @@ fun MiniReplayScreen(
                     val word by animateColorAsState(if (on) MaterialTheme.colorScheme.onPrimary else ink, tween(350), label = "chipWord")
                     val round by animateDpAsState(if (on) 20.dp else 12.dp, spring(dampingRatio = 0.6f, stiffness = 300f), label = "chipShape")
                     Text(
-                        p.chip, color = word, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.clip(RoundedCornerShape(round)).background(face)
+                        p.chip, color = word, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false,
+                        modifier = Modifier
+                            .onGloballyPositioned { c ->
+                                val x = c.positionInParent().x.toInt()
+                                if (at[p.ordinal] != x) at = at.copyOf().also { it[p.ordinal] = x }
+                            }
+                            .clip(RoundedCornerShape(round)).background(face)
                             .clickable { period = p }.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
@@ -410,18 +424,20 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
     val covers = s?.songs.orEmpty().take(3).map { it.song.thumbnailUrl }
     var shown by remember(period) { mutableStateOf(false) }
     LaunchedEffect(period, ready) { if (ready) shown = true }
+    // Audiomix: dressed differently on every visit.
+    val look = remember { CardLook.deal() }
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val from = Color.hsv(look.hue, if (dark) 0.45f else 0.16f, if (dark) 0.34f else 0.98f)
+    val to = Color.hsv((look.hue + look.gap + 360f) % 360f, if (dark) 0.40f else 0.24f, if (dark) 0.22f else 0.92f)
+    val strong = Color.hsv(look.hue, 0.55f, if (dark) 0.78f else 0.46f)
     val spread by animateFloatAsState(if (shown) 1f else 0f, spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessLow), label = "spread")
     val pulse = rememberInfiniteTransition(label = "story")
     val float by pulse.animateFloat(-1f, 1f, infiniteRepeatable(tween(2200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
     val minutes by animateIntAsState(if (shown) (s?.minutes ?: 0L).toInt() else 0, tween(900, easing = FastOutSlowInEasing), label = "minutes")
 
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(richFace()).glassPane(CARD)
-            .drawBehind {
-                // Two slow lights drifting behind the covers.
-                drawCircle(glow.copy(alpha = 0.10f), size.width * 0.42f, Offset(size.width * (0.16f + 0.04f * float), size.height * 0.2f))
-                drawCircle(glow.copy(alpha = 0.08f), size.width * 0.34f, Offset(size.width * (0.86f - 0.04f * float), size.height * 0.56f))
-            }
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).clip(CARD).background(Brush.linearGradient(listOf(from, to))).glassPane(CARD)
+            .drawBehind { look.backdrop(this, strong, float) }
             .clickable(enabled = ready, onClick = onPlay).padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -431,17 +447,16 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
                 val art = covers.getOrNull(at) ?: return@forEach
                 AsyncImage(
                     art.artworkAt(544), null, contentScale = ContentScale.Crop,
-                    modifier = Modifier.graphicsLayer {
-                        translationX = side * 78.dp.toPx() * spread
-                        translationY = (if (side == 0f) float * 5f else -float * 3f).dp.toPx()
-                        rotationZ = side * 10f * spread + float * 1.2f
-                    }.size(if (side == 0f) 160.dp else 122.dp).clip(RoundedCornerShape(14.dp)).background(ink.copy(alpha = 0.08f)),
+                    modifier = Modifier.graphicsLayer { look.place(this, side, spread, float) }
+                        .size(if (side == 0f) 156.dp else 118.dp)
+                        .clip(if (look.arrangement == 3) CircleShape else RoundedCornerShape(look.corner.dp))
+                        .background(ink.copy(alpha = 0.08f)),
                 )
             }
             if (covers.isEmpty()) Icon(Icons.Rounded.Replay, null, tint = grey, modifier = Modifier.size(72.dp))
         }
         Text(
-            "Your Replay \u2022 ${period.chip}", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+            look.title + " \u2022 ${period.chip}", color = ink, fontSize = 19.sp, fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center, modifier = Modifier.padding(top = 12.dp),
         )
         Text(
@@ -454,11 +469,11 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
         )
         if (ready) Row(
             Modifier.padding(top = 14.dp).graphicsLayer { scaleX = 1f + float * 0.02f; scaleY = scaleX }
-                .clip(CircleShape).background(MaterialTheme.colorScheme.primary).clickable(onClick = onPlay).padding(horizontal = 26.dp, vertical = 14.dp),
+                .clip(CircleShape).background(strong).clickable(onClick = onPlay).padding(horizontal = 26.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(20.dp))
-            Text("Swipe through it", color = MaterialTheme.colorScheme.onPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
+            Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, null, tint = if (dark) Color.Black else Color.White, modifier = Modifier.size(20.dp))
+            Text(look.button, color = if (dark) Color.Black else Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 6.dp))
         }
     }
 }

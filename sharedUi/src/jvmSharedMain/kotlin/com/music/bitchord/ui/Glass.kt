@@ -1,5 +1,6 @@
 package com.music.bitchord.ui
 
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -40,68 +41,60 @@ fun glassFill(base: Color): Color = when (GlassLook.level) {
  * The light on a pane: a sheen under what the card holds and a bright rim round it. Put after the
  * card's background. Does nothing with glass off.
  */
-fun Modifier.glassPane(shape: Shape, strength: Float = 1f): Modifier = drawWithContent {
+fun Modifier.glassPane(shape: Shape, strength: Float = 1f): Modifier = drawWithCache {
     val level = GlassLook.level
-    if (level == 0) {
-        drawContent()
-        return@drawWithContent
-    }
+    if (level == 0) return@drawWithCache onDrawWithContent { drawContent() }
     val outline = shape.createOutline(size, layoutDirection, this)
     val sheen = when (level) {
         1 -> listOf(0.16f, 0.02f, 0.06f)
         2 -> listOf(0.22f, 0.14f, 0.16f)
         else -> listOf(0.40f, 0.03f, 0.18f)
     }
-    drawOutline(
-        outline,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = sheen[0] * strength),
-            0.5f to Color.White.copy(alpha = sheen[1] * strength),
-            1f to Color.White.copy(alpha = sheen[2] * strength),
-            start = Offset.Zero, end = Offset(size.width, size.height),
-        ),
+    val fill = Brush.linearGradient(
+        0f to Color.White.copy(alpha = sheen[0] * strength),
+        0.5f to Color.White.copy(alpha = sheen[1] * strength),
+        1f to Color.White.copy(alpha = sheen[2] * strength),
+        start = Offset.Zero, end = Offset(size.width, size.height),
     )
-    drawContent()
     val edge = when (level) { 1 -> 0.55f; 2 -> 0.40f; else -> 0.85f }
-    drawOutline(
-        outline,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = edge),
-            0.45f to Color.White.copy(alpha = 0.06f),
-            1f to accentNow.copy(alpha = edge * 0.45f),
-            start = Offset.Zero, end = Offset(size.width, size.height),
-        ),
-        style = Stroke(if (level == 3) 1.6.dp.toPx() else 1.dp.toPx()),
+    val rimLight = Brush.linearGradient(
+        0f to Color.White.copy(alpha = edge),
+        0.45f to Color.White.copy(alpha = 0.06f),
+        1f to accentNow.copy(alpha = edge * 0.45f),
+        start = Offset.Zero, end = Offset(size.width, size.height),
     )
+    val line = Stroke(if (level == 3) 1.6.dp.toPx() else 1.dp.toPx())
+    onDrawWithContent {
+        drawOutline(outline, fill)
+        drawContent()
+        drawOutline(outline, rimLight, style = line)
+    }
 }
 
 /** The same light laid over a picture, so cards filled with art are glass too. Does nothing with glass off. */
-fun Modifier.glassOver(shape: Shape, rim: Boolean = true): Modifier = drawWithContent {
-    drawContent()
+fun Modifier.glassOver(shape: Shape, rim: Boolean = true): Modifier = drawWithCache {
     val level = GlassLook.level
-    if (level == 0) return@drawWithContent
+    if (level == 0) return@drawWithCache onDrawWithContent { drawContent() }
     val outline = shape.createOutline(size, layoutDirection, this)
     val shine = when (level) { 1 -> 0.20f; 2 -> 0.26f; else -> 0.34f }
-    drawOutline(
-        outline,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = shine),
-            0.45f to Color.White.copy(alpha = if (level == 2) 0.10f else 0.02f),
-            1f to Color.White.copy(alpha = shine * 0.4f),
-            start = Offset.Zero, end = Offset(size.width, size.height),
-        ),
+    val fill = Brush.linearGradient(
+        0f to Color.White.copy(alpha = shine),
+        0.45f to Color.White.copy(alpha = if (level == 2) 0.10f else 0.02f),
+        1f to Color.White.copy(alpha = shine * 0.4f),
+        start = Offset.Zero, end = Offset(size.width, size.height),
     )
-    if (!rim) return@drawWithContent
-    drawOutline(
-        outline,
-        Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.7f),
-            0.45f to Color.White.copy(alpha = 0.08f),
-            1f to Color.White.copy(alpha = 0.35f),
-            start = Offset.Zero, end = Offset(size.width, size.height),
-        ),
-        style = Stroke(1.dp.toPx()),
+    val rimLight = Brush.linearGradient(
+        0f to Color.White.copy(alpha = 0.7f),
+        0.45f to Color.White.copy(alpha = 0.08f),
+        1f to Color.White.copy(alpha = 0.35f),
+        start = Offset.Zero, end = Offset(size.width, size.height),
     )
+    val line = Stroke(1.dp.toPx())
+    onDrawWithContent {
+        drawContent()
+        drawOutline(outline, fill)
+        if (rim) drawOutline(outline, rimLight, style = line)
+    }
 }
 
 /**

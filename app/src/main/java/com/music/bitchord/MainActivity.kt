@@ -425,6 +425,12 @@ internal fun inPageOrder(shown: List<String>, page: List<String>): Boolean {
 
 
 class MainActivity : AppCompatActivity() {
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        // Audiomix: background loading holds back while the screen is in use.
+        com.music.bitchord.ui.Calm.touched()
+        return super.dispatchTouchEvent(ev)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Audiomix: an icon choice that no longer exists goes back to the main one.

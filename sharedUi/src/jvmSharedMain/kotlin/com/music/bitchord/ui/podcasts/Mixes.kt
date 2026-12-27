@@ -29,7 +29,7 @@ import kotlinx.coroutines.sync.withPermit
 internal object Mixes {
     private const val KEEP = 120
     private const val STALE = 6 * 60 * 60 * 1000L
-    private const val AT_ONCE = 6
+    private const val AT_ONCE = 3
 
     private val pools = HashMap<String, MutableState<List<Song>>>()
     private val filled = HashMap<String, Long>()
@@ -158,6 +158,6 @@ internal object Mixes {
 
     private suspend fun spread(keys: List<String>, job: suspend (String) -> Unit) = coroutineScope {
         val gate = Semaphore(AT_ONCE)
-        keys.forEach { key -> launch { gate.withPermit { runCatching { job(key) }.onFailure { if (it is CancellationException) throw it } } } }
+        keys.forEach { key -> launch { gate.withPermit { com.music.bitchord.ui.Calm.wait(); runCatching { job(key) }.onFailure { if (it is CancellationException) throw it } } } }
     }
 }

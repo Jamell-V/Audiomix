@@ -153,6 +153,7 @@ object OfflineAhead {
                 for (song in songs) {
                     if (!onWifi(context)) return
                     keep += song.videoId
+                    com.music.bitchord.ui.Calm.wait()
                     if (!save(context, song, keep)) return
                 }
                 OfflineShelf.songs = saved()

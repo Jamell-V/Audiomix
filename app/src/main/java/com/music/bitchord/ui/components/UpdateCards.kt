@@ -1,5 +1,19 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.windowInsetsPadding
 import android.content.Context
 import android.content.Intent
@@ -178,50 +192,95 @@ fun WhatsNewTour() {
         }
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth()) { i ->
             val c = pages[i]
-            // The page being swiped to grows and brightens as it arrives; its words rise after its picture.
-            val away = ((pager.currentPage - i) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f).let { kotlin.math.abs(it) }
-            val rise = remember { androidx.compose.animation.core.Animatable(0f) }
-            LaunchedEffect(pager.currentPage == i) {
-                if (pager.currentPage == i) rise.animateTo(1f, androidx.compose.animation.core.tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
-                else rise.snapTo(0f)
-            }
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 32.dp).graphicsLayer {
-                    alpha = 1f - 0.7f * away
-                    scaleX = 1f - 0.12f * away
-                    scaleY = 1f - 0.12f * away
-                },
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-            ) {
-                // A real picture of the app with this change in it.
-                c.picture?.let {
-                    coil3.compose.AsyncImage(
-                        it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                        modifier = Modifier.weight(1f, fill = false).clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp)),
-                    )
-                }
-                Column(
-                    Modifier.graphicsLayer { alpha = rise.value; translationY = (1f - rise.value) * 36.dp.toPx() },
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Spacer(Modifier.height(28.dp))
-                    Text(c.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, textAlign = TextAlign.Center)
-                    if (c.detail.isNotEmpty()) {
-                        Spacer(Modifier.height(12.dp))
-                        Text(c.detail, style = MaterialTheme.typography.bodyLarge, color = cs.onBackground.copy(alpha = 0.7f), textAlign = TextAlign.Center)
-                    }
-                }
-            }
+            TourPage(c, here = pager.currentPage == i) { ((pager.currentPage - i) + pager.currentPageOffsetFraction).coerceIn(-1f, 1f) }
         }
         Row(Modifier.padding(8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             if (pages.size <= 20) repeat(pages.size) { i ->
-                Box(Modifier.size(7.dp).clip(CircleShape).background(if (i == pager.currentPage) cs.primary else cs.onBackground.copy(alpha = 0.2f)))
+                // The page's dot stretches softly into a short bar.
+                val on = i == pager.currentPage
+                val wide by animateDpAsState(if (on) 22.dp else 7.dp, spring(dampingRatio = 0.8f, stiffness = 220f), label = "dot")
+                val tone by animateColorAsState(if (on) cs.primary else cs.onBackground.copy(alpha = 0.18f), tween(420), label = "dotTone")
+                Box(Modifier.width(wide).height(7.dp).clip(CircleShape).background(tone))
             } else Text("${pager.currentPage + 1} of ${pages.size}", color = cs.onBackground.copy(alpha = 0.6f))
         }
         Button(
-            onClick = { if (pager.currentPage == pages.lastIndex) done() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+            onClick = { if (pager.currentPage == pages.lastIndex) done() else scope.launch { pager.animateScrollToPage(pager.currentPage + 1, animationSpec = tween(560, easing = FastOutSlowInEasing)) } },
             modifier = Modifier.padding(vertical = 12.dp).width(180.dp).height(48.dp),
         ) { Text(if (pager.currentPage == pages.lastIndex) "Done" else "Next") }
     }
+    }
+}
+
+/**
+ * One change: its picture floats up into a soft glow and keeps breathing gently, then
+ * the label, the title and the sentence follow one after another. [away] is how far the
+ * page is from the middle, for the picture to drift a little behind the swipe.
+ */
+@Composable
+private fun TourPage(c: ChangeItem, here: Boolean, away: () -> Float) {
+    val cs = MaterialTheme.colorScheme
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(here) {
+        if (here) rise.animateTo(1f, tween(1100, easing = LinearEasing)) else rise.snapTo(0f)
+    }
+    // Each part takes its own stretch of the one clock, easing in softly.
+    fun part(from: Float) = FastOutSlowInEasing.transform(((rise.value - from) / 0.55f).coerceIn(0f, 1f))
+    val idle = rememberInfiniteTransition(label = "tourIdle")
+    val float = idle.animateFloat(-1f, 1f, infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
+    Column(
+        Modifier.fillMaxSize().padding(horizontal = 30.dp).graphicsLayer {
+            alpha = 1f - 0.85f * kotlin.math.abs(away())
+        },
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+    ) {
+        c.picture?.let {
+            Box(
+                Modifier.weight(1f, fill = false)
+                    .graphicsLayer {
+                        val t = part(0f)
+                        alpha = t
+                        val grow = 0.9f + 0.1f * t - 0.06f * kotlin.math.abs(away())
+                        scaleX = grow
+                        scaleY = grow
+                        translationY = (1f - t) * 60.dp.toPx() + float.value * 5.dp.toPx()
+                        translationX = away() * 70.dp.toPx()
+                    }
+                    .drawBehind {
+                        drawCircle(
+                            Brush.radialGradient(listOf(cs.primary.copy(alpha = 0.3f), Color.Transparent), radius = size.maxDimension * 0.72f),
+                            radius = size.maxDimension * 0.72f,
+                        )
+                    },
+            ) {
+                coil3.compose.AsyncImage(
+                    it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+                    modifier = Modifier
+                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+                        .border(1.dp, cs.onBackground.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(26.dp)),
+                )
+            }
+        }
+        fun Modifier.follow(from: Float) = graphicsLayer {
+            val t = part(from)
+            alpha = t
+            translationY = (1f - t) * 22.dp.toPx()
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            c.tag, color = cs.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
+            modifier = Modifier.follow(0.18f).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 5.dp),
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            c.title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = cs.onBackground,
+            textAlign = TextAlign.Center, modifier = Modifier.follow(0.28f),
+        )
+        if (c.detail.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                c.detail, style = MaterialTheme.typography.bodyLarge, color = cs.onBackground.copy(alpha = 0.7f),
+                textAlign = TextAlign.Center, modifier = Modifier.follow(0.4f),
+            )
+        }
     }
 }

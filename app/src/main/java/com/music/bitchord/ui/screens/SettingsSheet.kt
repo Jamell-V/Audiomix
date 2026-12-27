@@ -1770,6 +1770,11 @@ fun SettingsScreen(
                     )
                 }
             }
+        if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Progress bar") {
+            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "metal", "mini") {
+                FlowBarPicker()
+            }
+        }
             if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Lyrics") {
                 row("Lyrics style", "lyrics", "animation", "word", "pop", "gradient", "style") {
                     val wordPop by AppSettings.lyricWordPop.collectAsStateWithLifecycle()
@@ -1930,11 +1935,6 @@ fun SettingsScreen(
             }
         }
         // Audiomix: no Liquid Glass — the app is plain and solid everywhere, so its switch and options are gone.
-        if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Progress bar") {
-            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "metal", "mini") {
-                FlowBarPicker()
-            }
-        }
         if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Player screen") {
             row("Keep screen on", "awake", "sleep", "screen") {
                 val on = com.music.bitchord.ui.Customize.playerScreenOn.collectAsStateWithLifecycle().value == 1

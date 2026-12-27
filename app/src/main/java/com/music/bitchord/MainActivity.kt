@@ -1028,6 +1028,10 @@ private fun BitChordApp(
             navigator.push(AppRoute.Settings)
             return@LaunchedEffect
         }
+        if (com.music.bitchord.data.ShotMode.request == "player") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYER))
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "appearance") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect

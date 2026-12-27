@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.components
 
+import dev.chrisbanes.haze.HazeTint
+import dev.chrisbanes.haze.HazeStyle
+import dev.chrisbanes.haze.materials.ExperimentalHazeMaterialsApi
+import dev.chrisbanes.haze.HazeState
+import com.music.bitchord.data.settings.AppSettings
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import coil3.toBitmap
@@ -117,6 +123,7 @@ fun PlayerMenuSheet(
     onDismiss: () -> Unit,
     /** Sends the song's link out; null hides the share button. */
     onShare: ((Song) -> Unit)? = null,
+    haze: HazeState? = null,
     content: @Composable (Song) -> Unit,
 ) {
     // Kept after it closes, so the sheet can slide away still showing the song.
@@ -159,9 +166,9 @@ fun PlayerMenuSheet(
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
                         .clip(shape)
-                        .background(androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, MaterialTheme.colorScheme.onBackground, 0.035f)).glassPane(shape)
-                        // Audiomix: a solid panel, not glass.
-                        .background(MaterialTheme.colorScheme.background)
+                        // Solid with glass off; otherwise clear, frosted or liquid like the rest of the app.
+                        .then(menuGlass(haze, MaterialTheme.colorScheme.background))
+                        .glassPane(shape)
                         .pointerInput(Unit) {
                             detectVerticalDragGestures(
                                 onDragStart = { drag = 0f },
@@ -260,3 +267,22 @@ fun PlayerMenuSheet(
     }
 }
 
+
+@OptIn(ExperimentalHazeMaterialsApi::class)
+@Composable
+private fun menuGlass(haze: HazeState?, base: Color): Modifier {
+    val level = com.music.bitchord.ui.GlassLook.level
+    val noBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
+    return when {
+        level == 0 -> Modifier.background(base)
+        haze == null || noBlur -> Modifier.background(base.copy(alpha = 0.94f))
+        else -> Modifier.optimizedHazeEffect(
+            state = haze,
+            style = HazeStyle(
+                backgroundColor = base,
+                tints = listOf(HazeTint(base.copy(alpha = when (level) { 1 -> 0.55f; 2 -> 0.74f; else -> 0.62f }))),
+                blurRadius = when (level) { 1 -> 14.dp; 2 -> 44.dp; else -> 26.dp },
+            ),
+        )
+    }
+}

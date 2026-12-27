@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.GlassLook
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.ui.graphics.graphicsLayer
@@ -618,19 +619,19 @@ internal fun TransportRow(
                 androidx.compose.material.icons.Icons.Rounded.SkipPrevious,
                 contentDescription = stringResource(Res.string.widget_previous),
                 tint = PlayerInk.color.copy(alpha = if (previousEnabled) 1f else 0.4f),
-                modifier = Modifier.size(44.dp).clip(CircleShape).clickable(enabled = previousEnabled, onClick = onPrevious),
+                modifier = Modifier.size(52.dp).playerGlassDisc().clickable(enabled = previousEnabled, onClick = onPrevious).padding(4.dp),
             )
             Box(
-                Modifier.size(68.dp).clip(CircleShape).background(PlayerInk.color).glassPane(CircleShape).clickable(onClick = onPlayPause),
+                Modifier.size(68.dp).clip(CircleShape).background(if (GlassLook.level == 0) PlayerInk.color else PlayerInk.color.copy(alpha = 0.22f)).glassPane(CircleShape).clickable(onClick = onPlayPause),
                 contentAlignment = Alignment.Center,
             ) {
                 if (isLoading) {
-                    CircularProgressIndicator(color = Color.Black, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
+                    CircularProgressIndicator(color = if (GlassLook.level == 0) Color.Black else PlayerInk.color, strokeWidth = 3.dp, modifier = Modifier.size(30.dp))
                 } else {
                     androidx.compose.material3.Icon(
                         if (isPlaying) androidx.compose.material.icons.Icons.Rounded.Pause else androidx.compose.material.icons.Icons.Rounded.PlayArrow,
                         contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
-                        tint = Color.Black,
+                        tint = if (GlassLook.level == 0) Color.Black else PlayerInk.color,
                         modifier = Modifier.size(42.dp),
                     )
                 }
@@ -639,7 +640,7 @@ internal fun TransportRow(
                 androidx.compose.material.icons.Icons.Rounded.SkipNext,
                 contentDescription = stringResource(Res.string.widget_next),
                 tint = PlayerInk.color.copy(alpha = if (nextEnabled) 1f else 0.4f),
-                modifier = Modifier.size(44.dp).clip(CircleShape).clickable(enabled = nextEnabled, onClick = onNext),
+                modifier = Modifier.size(52.dp).playerGlassDisc().clickable(enabled = nextEnabled, onClick = onNext).padding(4.dp),
             )
         }
         return
@@ -653,6 +654,7 @@ internal fun TransportRow(
     ) {
         TransportGlyph(
             icon = Res.drawable.ic_player_previous,
+            modifier = Modifier.playerGlassDisc(),
             contentDescription = stringResource(Res.string.widget_previous),
             size = skipSize,
             touchSize = PLAYER_SKIP_TOUCH_SIZE,
@@ -705,6 +707,7 @@ internal fun TransportRow(
         }
         TransportGlyph(
             icon = Res.drawable.ic_player_next,
+            modifier = Modifier.playerGlassDisc(),
             contentDescription = stringResource(Res.string.widget_next),
             size = skipSize,
             touchSize = PLAYER_SKIP_TOUCH_SIZE,
@@ -1123,7 +1126,7 @@ internal fun CircleGlyph(
             Modifier
                 .matchParentSize()
                 .vibrantChrome(chrome)
-                .background(discFill(chrome, discAlpha)),
+                .background(discFill(chrome, discAlpha)).glassPane(CircleShape),
         )
         // Outside the blend: the rim is light catching the edge, not ink.
         Box(Modifier.matchParentSize().glassRim(CircleShape))
@@ -1418,6 +1421,7 @@ private fun Pill(
         modifier = modifier
             .height(BOTTOM_ACTION_SIZE)
             .clip(CircleShape)
+            .glassPane(CircleShape)
             .animateContentSize(
                 animationSpec = spring(
                     dampingRatio = 0.82f,
@@ -2492,3 +2496,9 @@ internal fun BusyIcon(icon: ImageVector, label: String?, tint: Color, size: Dp) 
         Icon(icon, label, tint = tint, modifier = Modifier.size(size))
     }
 }
+
+/** A disc of glass behind a player button, when a glass look is on; nothing otherwise. */
+@Composable
+private fun Modifier.playerGlassDisc(): Modifier =
+    if (GlassLook.level == 0) this
+    else clip(CircleShape).background(PlayerInk.color.copy(alpha = 0.10f)).glassPane(CircleShape)

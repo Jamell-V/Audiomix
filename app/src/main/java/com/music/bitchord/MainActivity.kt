@@ -5451,6 +5451,7 @@ private fun BitChordApp(
                     // Audiomix: the player's menu slides up from the bottom as a sheet.
                     val playerMenuSong = songActions?.takeIf { songMenuOrigin == null && menuFromPlayer && !menuFromQueue }
                     com.music.bitchord.ui.components.PlayerMenuSheet(
+                        haze = playerMenuHaze,
                         song = playerMenuSong,
                         liked = playerMenuSong?.let { likeStatusOf(it) == LikeStatus.LIKE } ?: false,
                         onToggleLike = { toggleLikeOf(it) },

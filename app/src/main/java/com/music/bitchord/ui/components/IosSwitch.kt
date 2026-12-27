@@ -32,9 +32,10 @@ fun IosSwitch(
         },
         enabled = enabled,
         colors = colors ?: SwitchDefaults.colors(
-            checkedTrackColor = Color(0xFF7BD67B),
+            // Audiomix: the chosen Material colour.
+            checkedTrackColor = androidx.compose.ui.graphics.lerp(accentNow, Color.White, 0.2f),
             checkedThumbColor = Color.White,
-            checkedIconColor = Color(0xFF1B6B22),
+            checkedIconColor = accentNow,
         ),
     )
 }

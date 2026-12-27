@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
@@ -165,6 +166,7 @@ internal fun SpotifyMiniCard(
     val halfLast = half(edges.second)
     // Where the finger is on the line, while there is one.
     var finger by remember { mutableStateOf<() -> Float?>({ null }) }
+    val flow by com.music.bitchord.ui.Customize.barMini.collectAsStateWithLifecycle()
     BoxWithConstraints(Modifier.fillMaxWidth()) {
     val tabCentre = maxWidth / (tabCount.coerceAtLeast(1) * 2)
     val startEdge = (tabCentre - halfFirst - 10.dp).coerceAtLeast(8.dp)
@@ -178,7 +180,7 @@ internal fun SpotifyMiniCard(
             // The progress line rests on the card's top edge, along its straight part only.
             .drawWithContent {
                 drawContent()
-                meteorProgress((finger() ?: progress()).coerceIn(0f, 1f), line, ink.copy(alpha = 0.10f), finger() != null)
+                if (flow == 0) meteorProgress((finger() ?: progress()).coerceIn(0f, 1f), line, ink.copy(alpha = 0.10f), finger() != null)
             }
             .clip(RoundedCornerShape(18.dp))
             // The big player's own colours: the cover, blurred, under a soft veil; fainter at the foot.
@@ -220,7 +222,11 @@ internal fun SpotifyMiniCard(
     ScrubStrip(
         Modifier.align(Alignment.TopCenter).padding(start = startEdge + 18.dp, end = endEdge + 18.dp).fillMaxWidth().height(SCRUB_ABOVE + 12.dp),
         controlsLocked, onBlockedControl, onSeek,
-    ) { held -> SideEffect { finger = held } }
+    ) { held ->
+        SideEffect { finger = held }
+        // A chosen bar sits where the plain line did, on the card's top edge.
+        if (flow > 0) FlowBar(flow, progress, ink, Modifier.fillMaxWidth().height(24.dp), held)
+    }
     }
 }
 

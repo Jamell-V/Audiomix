@@ -642,7 +642,12 @@ fun MiniPlayer(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ScrubStrip(Modifier.weight(0.7f).padding(start = 22.dp).fillMaxHeight(), controlsLocked, onBlockedControl, onSeek) { held ->
-                    WavyProgress(MiniLyrics.playing, MiniLyrics.progress, Modifier.fillMaxWidth().height(10.dp), held)
+                    val flow by com.music.bitchord.ui.Customize.barMini.collectAsStateWithLifecycle()
+                    if (flow > 0) {
+                        FlowBar(flow, MiniLyrics.progress, ink, Modifier.fillMaxWidth().height(24.dp), held)
+                    } else {
+                        WavyProgress(MiniLyrics.playing, MiniLyrics.progress, Modifier.fillMaxWidth().height(10.dp), held)
+                    }
                 }
                 Row(Modifier.weight(0.3f), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) { buttons() }
             }

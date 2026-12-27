@@ -280,9 +280,15 @@ object Customize {
     /** How strong the design's colours are, 0..100. */
     val hdStrength = MutableStateFlow(45)
 
+    /** The animated progress bar on the main player and on the mini player: 0 the standard one, 1..4 see FLOW_BAR_NAMES. */
+    val barMain = MutableStateFlow(0)
+    val barMini = MutableStateFlow(0)
+
     /** Every setting by its saved name. */
     val all: Map<String, MutableStateFlow<Int>> = mapOf(
         "mini_bar" to miniBar,
+        "bar_main" to barMain,
+        "bar_mini" to barMini,
         "pause_on_mute" to pauseOnMute,
         "player_screen_on" to playerScreenOn,
         "lock_portrait" to lockPortrait,

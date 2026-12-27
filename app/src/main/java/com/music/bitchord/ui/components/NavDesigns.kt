@@ -386,14 +386,14 @@ internal fun SpotifyBottomBar(
                 // The chosen tab sits in a pale blue pill, which fades in as softly as it leaves.
                 val light = page.luminance() > 0.5f
                 val pill by androidx.compose.animation.animateColorAsState(
-                    if (on) { if (light) Color(0xFFD0DAFE) else Color(0xFF2F3B66) } else Color.Transparent,
+                    if (on) androidx.compose.ui.graphics.lerp(page, accentNow, if (light) 0.25f else 0.6f) else Color.Transparent,
                     androidx.compose.animation.core.spring(stiffness = 500f), label = "tabPill",
                 )
                 Box(Modifier.clip(RoundedCornerShape(50)).background(pill).padding(horizontal = 18.dp, vertical = 3.dp)) {
                     // Picked by the tab, not its place: Search and Library have swapped.
                     Icon(
                         templateIcon(tab.icon, tabs.size) ?: tab.icon, contentDescription = tab.label,
-                        tint = if (onPage && on) { if (light) Color(0xFF001A4D) else Color(0xFFDBE1FF) } else color,
+                        tint = if (onPage && on) { if (light) androidx.compose.ui.graphics.lerp(accentNow, Color.Black, 0.5f) else androidx.compose.ui.graphics.lerp(accentNow, Color.White, 0.8f) } else color,
                         modifier = Modifier.size(26.dp),
                     )
                 }

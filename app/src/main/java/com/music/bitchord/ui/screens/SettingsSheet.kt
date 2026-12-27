@@ -1,6 +1,11 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.music.bitchord.ui.screens
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.material.icons.outlined.Info
 import com.music.bitchord.ui.icons.SfIcons
 import android.content.Context
@@ -1925,6 +1930,11 @@ fun SettingsScreen(
             }
         }
         // Audiomix: no Liquid Glass — the app is plain and solid everywhere, so its switch and options are gone.
+        if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Progress bar") {
+            row("Progress bar style", "progress", "bar", "wave", "waves", "squiggle", "glow", "metal", "mini") {
+                FlowBarPicker()
+            }
+        }
         if (shows(SettingsCategory.PLAYER)) SearchableSettingsGroup(search, header = "Player screen") {
             row("Keep screen on", "awake", "sleep", "screen") {
                 val on = com.music.bitchord.ui.Customize.playerScreenOn.collectAsStateWithLifecycle().value == 1
@@ -4579,6 +4589,57 @@ private fun SettingsAccount(signedIn: Boolean, account: Account?, onSignIn: () -
         if (signedIn) Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             androidx.compose.material3.TextButton(onClick = onSwitch) { Text("Switch or add account", color = MaterialTheme.colorScheme.onSurface) }
             androidx.compose.material3.TextButton(onClick = onSignOut) { Text(stringResource(R.string.sign_out), color = MaterialTheme.colorScheme.onSurface) }
+        }
+    }
+}
+
+/** Audiomix: the animated progress bars, for the main player, the mini player or both, each shown moving. */
+@Composable
+private fun FlowBarPicker() {
+    val main = com.music.bitchord.ui.Customize.barMain.collectAsStateWithLifecycle().value
+    val mini = com.music.bitchord.ui.Customize.barMini.collectAsStateWithLifecycle().value
+    var where by remember { mutableStateOf(if (main == mini) 0 else 1) }
+    val chosen = if (where == 2) mini else main
+    fun choose(style: Int) {
+        if (where != 2) AppSettings.setCustom("bar_main", style)
+        if (where != 1) AppSettings.setCustom("bar_mini", style)
+    }
+    // The previews play along as a song would.
+    val play = rememberInfiniteTransition(label = "barPreview")
+    val at = play.animateFloat(0.15f, 0.85f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "at")
+    Column(Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, top = 6.dp, bottom = 14.dp)) {
+        SegmentedControl(
+            options = listOf("Both", "Main player", "Mini player"),
+            selectedIndex = where,
+            onSelect = { where = it },
+        )
+        com.music.bitchord.ui.components.FLOW_BAR_NAMES.forEachIndexed { style, name ->
+            val on = if (where == 0) main == style && mini == style else chosen == style
+            val shape = com.music.bitchord.ui.appCorner(18)
+            Column(
+                Modifier
+                    .padding(top = 10.dp)
+                    .fillMaxWidth()
+                    .clip(shape)
+                    .background(
+                        if (on) com.music.bitchord.ui.components.accentNow.copy(alpha = 0.18f)
+                        else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
+                    )
+                    .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape)
+                    .clickable { choose(style) }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                val ink = MaterialTheme.colorScheme.onSurface
+                if (style == 0) {
+                    Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.CenterStart) {
+                        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.16f)))
+                        Box(Modifier.fillMaxWidth(0.45f).height(4.dp).clip(CircleShape).background(ink.copy(alpha = 0.8f)))
+                    }
+                } else {
+                    com.music.bitchord.ui.components.FlowBar(style, { at.value }, ink, Modifier.fillMaxWidth().height(26.dp))
+                }
+            }
         }
     }
 }

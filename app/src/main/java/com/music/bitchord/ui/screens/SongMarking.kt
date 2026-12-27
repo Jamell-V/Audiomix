@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -122,7 +123,7 @@ internal fun MarkBar(
                 .fillMaxWidth()
                 .shadow(18.dp, shape)
                 .clip(shape)
-                .background(cs.surface)
+                .background(cs.surface).glassPane(shape)
                 .padding(vertical = 10.dp),
         ) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -138,7 +139,7 @@ internal fun MarkBar(
                     modifier = Modifier.clip(CircleShape).clickable { if (everything) marks.clear() else marks.all(everyKey) }.padding(8.dp),
                 )
                 Box(
-                    Modifier.size(34.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.07f)).clickable { onClear() },
+                    Modifier.size(34.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.07f)).glassPane(CircleShape).clickable { onClear() },
                     contentAlignment = Alignment.Center,
                 ) { Icon(com.music.bitchord.ui.icons.PrismGlyphs.Close, "Done", tint = cs.onSurface, modifier = Modifier.size(18.dp)) }
             }
@@ -167,7 +168,7 @@ private fun MarkButton(icon: ImageVector, label: String, onClick: () -> Unit, ti
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(
-            Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.09f)),
+            Modifier.size(44.dp).clip(CircleShape).background(tint.copy(alpha = 0.09f)).glassPane(CircleShape),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = tint, modifier = Modifier.size(22.dp)) }
         Text(

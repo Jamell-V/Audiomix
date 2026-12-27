@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.discover
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
 import android.content.Context
 import android.content.Intent
@@ -357,7 +358,7 @@ private fun DiscoverFeed(
         ) {
             Text(
                 toast.orEmpty(), color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                modifier = Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(6)).background(Color.White).padding(horizontal = 16.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(6)).background(Color.White).glassPane(com.music.bitchord.ui.appCorner(6)).padding(horizontal = 16.dp, vertical = 14.dp),
             )
         }
     }
@@ -430,7 +431,7 @@ private fun FeedColumn(
 private fun SkeletonCard(empty: Boolean) {
     Box(
         Modifier.fillMaxSize().padding(bottom = 34.dp).clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp))
-            .background(Color(0xFF242424)),
+            .background(Color(0xFF242424)).glassPane(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp)),
         contentAlignment = Alignment.Center,
     ) {
         if (empty) {
@@ -441,7 +442,7 @@ private fun SkeletonCard(empty: Boolean) {
         Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().navigationBarsPadding().padding(16.dp)) {
             Box(Modifier.width(180.dp).height(18.dp).clip(com.music.bitchord.ui.appCorner(4)).background(Color.White.copy(alpha = 0.08f)))
             Spacer(Modifier.height(14.dp))
-            Box(Modifier.fillMaxWidth().height(64.dp).clip(com.music.bitchord.ui.appCorner(12)).background(Color.White.copy(alpha = 0.06f)))
+            Box(Modifier.fillMaxWidth().height(64.dp).clip(com.music.bitchord.ui.appCorner(12)).background(Color.White.copy(alpha = 0.06f)).glassPane(com.music.bitchord.ui.appCorner(12)))
         }
     }
 }
@@ -496,7 +497,7 @@ private fun SongCard(
     Box(
         Modifier.fillMaxSize()
             .clip(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp, topStart = 0.dp, topEnd = 0.dp))
-            .background(color),
+            .background(color).glassPane(RoundedCornerShape(bottomStart = 26.dp, bottomEnd = 26.dp, topStart = 0.dp, topEnd = 0.dp)),
     ) {
         BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).navigationBarsPadding()) {
             val coverSize = maxWidth * 0.64f
@@ -507,20 +508,20 @@ private fun SongCard(
                     Modifier.size(coverSize).graphicsLayer { scaleX = scale; scaleY = scale }
                         .shadow(18.dp, com.music.bitchord.ui.appCorner(4))
                         .clip(com.music.bitchord.ui.appCorner(4))
-                        .background(Color.Black.copy(alpha = 0.2f))
+                        .background(Color.Black.copy(alpha = 0.2f)).glassPane(com.music.bitchord.ui.appCorner(4))
                         .clickable(onClick = onToggle),
                     contentAlignment = Alignment.Center,
                 ) {
                     AsyncImage(cover, song.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     if (loading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
                     else if (here && !playing) {
-                        Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = Color.White, modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).padding(10.dp))
+                        Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = Color.White, modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).glassPane(CircleShape).padding(10.dp))
                     }
                 }
                 if (hint) {
                     Row(
                         Modifier.align(Alignment.CenterEnd).padding(end = 34.dp).offset(y = (-coverSize * 0.22f))
-                            .clip(com.music.bitchord.ui.appCorner(6)).background(Color.White).padding(horizontal = 10.dp, vertical = 6.dp),
+                            .clip(com.music.bitchord.ui.appCorner(6)).background(Color.White).glassPane(com.music.bitchord.ui.appCorner(6)).padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(com.music.bitchord.ui.icons.PrismGlyphs.ArrowBack, null, tint = Color.Black, modifier = Modifier.size(14.dp))
@@ -536,7 +537,7 @@ private fun SongCard(
                     val openArtist = { onOpenArtist(artist?.channelId ?: song.artistId) }
                     AsyncImage(
                         artist?.picture ?: cover, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).clickable(onClick = openArtist),
+                        modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).glassPane(CircleShape).clickable(onClick = openArtist),
                     )
                     Column(Modifier.padding(start = 10.dp).weight(1f, fill = false).clickable(onClick = openArtist)) {
                         Text(song.artist, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -582,7 +583,7 @@ private fun SongCard(
                 // A soft white fill grows across the bar as the snippet plays, showing where it is.
                 val fill = rememberProgress(progress)
                 Row(
-                    Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(Color.White.copy(alpha = 0.12f))
+                    Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(Color.White.copy(alpha = 0.12f)).glassPane(com.music.bitchord.ui.appCorner(10))
                         .drawBehind {
                             drawRect(Color.White.copy(alpha = 0.22f), size = Size(size.width * fill(), size.height))
                         }

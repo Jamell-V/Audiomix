@@ -121,7 +121,7 @@ internal fun SpotifyQuickGrid(
 
 @Composable
 private fun SpotCover(item: ShelfItem, modifier: Modifier, shape: androidx.compose.ui.graphics.Shape) {
-    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f))) {
+    Box(modifier.clip(shape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.08f)).glassPane(shape)) {
         if (com.music.bitchord.ui.components.isLikedMusicId(item.browseId)) {
             com.music.bitchord.ui.components.LikedMusicArt(Modifier.fillMaxWidth().aspectRatio(1f))
             return@Box

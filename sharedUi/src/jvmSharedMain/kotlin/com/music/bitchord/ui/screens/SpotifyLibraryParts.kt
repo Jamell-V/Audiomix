@@ -267,7 +267,7 @@ private fun EntryArt(e: LibraryEntry, modifier: Modifier) {
     val item = e.item
     val ink = MaterialTheme.colorScheme.onBackground
     val shape = if (e.kind == 3) CircleShape else RoundedCornerShape(18.dp)
-    Box(modifier.clip(shape).background(ink.copy(alpha = 0.08f))) {
+    Box(modifier.clip(shape).background(ink.copy(alpha = 0.08f)).glassPane(shape)) {
         if (e.icon != null && item.thumbnailUrl == null) {
             Box(Modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
                 Icon(e.icon, null, tint = ink.copy(alpha = 0.55f), modifier = Modifier.fillMaxWidth(0.45f).aspectRatio(1f))

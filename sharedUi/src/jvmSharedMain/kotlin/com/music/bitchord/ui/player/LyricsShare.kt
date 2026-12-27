@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -396,7 +397,7 @@ private fun RowScope.PickAction(
     Row(
         modifier = modifier
             .clip(com.music.bitchord.ui.appCorner(14))
-            .background(background)
+            .background(background).glassPane(com.music.bitchord.ui.appCorner(14))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 15.dp),
         horizontalArrangement = Arrangement.Center,

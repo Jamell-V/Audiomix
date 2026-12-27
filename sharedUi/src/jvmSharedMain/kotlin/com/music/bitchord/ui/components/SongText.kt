@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassOver
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -43,7 +44,7 @@ fun Modifier.thumbnailBorder(shape: Shape): Modifier = composed {
         width = 1.dp,
         color = if (isSystemInDarkTheme()) Color.White.copy(alpha = 0.15f) else Color.Black.copy(alpha = 0.15f),
         shape = shape
-    )
+    ).glassOver(shape)
 }
 
 /**

@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.infiniteRepeatable
@@ -550,7 +551,7 @@ fun SettingsScreen(
                     .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 10.dp)
                     .height(56.dp)
                     .clip(pill)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh).glassPane(pill)
                     .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), pill)
                     .padding(horizontal = 10.dp),
             ) {
@@ -1183,7 +1184,7 @@ fun SettingsScreen(
                                         .border(2.dp, if (on) t.accent else Color.Transparent, CircleShape)
                                         .padding(5.dp)
                                         .clip(CircleShape)
-                                        .background(t.accent),
+                                        .background(t.accent).glassPane(CircleShape),
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     if (on) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
@@ -3153,7 +3154,7 @@ internal fun AccountCard(
                     Modifier
                         .padding(horizontal = GROUP_INSET)
                         .clip(GroupShape)
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .background(MaterialTheme.colorScheme.surfaceVariant).glassPane(GroupShape)
                 },
             )
             .then(
@@ -3178,7 +3179,7 @@ internal fun AccountCard(
                 modifier = Modifier
                     .size(52.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outline),
+                    .background(MaterialTheme.colorScheme.outline).glassPane(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
@@ -3735,7 +3736,7 @@ internal fun Badge(text: String) {
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
             .clip(com.music.bitchord.ui.appCorner(5))
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f))
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)).glassPane(com.music.bitchord.ui.appCorner(5))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
 }
@@ -4093,7 +4094,7 @@ private fun ThemePresets() {
                         .fillMaxWidth()
                         .aspectRatio(1f)
                         .clip(com.music.bitchord.ui.appCorner(18))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(p.swatch))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(p.swatch)).glassPane(com.music.bitchord.ui.appCorner(18))
                         .then(
                             if (on) Modifier.border(3.dp, MaterialTheme.colorScheme.onBackground, com.music.bitchord.ui.appCorner(18))
                             else Modifier,
@@ -4336,7 +4337,7 @@ private fun AccentDots(selected: Int, onSelect: (Int) -> Unit) {
                     modifier = Modifier
                         .size(30.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(c)
+                        .background(c).glassPane(androidx.compose.foundation.shape.CircleShape)
                         .clickable { onSelect(i) },
                 ) {
                     if (i == selected) {
@@ -4391,7 +4392,7 @@ private fun DesignChips(options: List<String>, selected: Int, onSelect: (Int) ->
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(if (on) accent else MaterialTheme.colorScheme.surfaceVariant)
+                    .background(if (on) accent else MaterialTheme.colorScheme.surfaceVariant).glassPane(CircleShape)
                     .clickable { onSelect(i) }
                     .padding(horizontal = 8.dp, vertical = 10.dp),
             )
@@ -4430,7 +4431,7 @@ private fun YearCardStyles(selected: Int, onSelect: (Int) -> Unit) {
                         .fillMaxWidth()
                         .height(54.dp)
                         .clip(com.music.bitchord.ui.appCorner(14))
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(fills[i]))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(fills[i])).glassPane(com.music.bitchord.ui.appCorner(14))
                         .border(
                             if (on) 3.dp else 1.dp,
                             if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
@@ -4474,7 +4475,7 @@ private fun YearColourDots(selected: Int, onSelect: (Int) -> Unit) {
                     modifier = Modifier
                         .size(34.dp)
                         .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(pairs[i].first, pairs[i].second)))
+                        .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(pairs[i].first, pairs[i].second))).glassPane(androidx.compose.foundation.shape.CircleShape)
                         .clickable { onSelect(i) },
                 ) {
                     if (i == selected) {
@@ -4536,7 +4537,7 @@ private fun GlassStylePicker(selected: Int, onSelect: (Int) -> Unit) {
                         Modifier
                             .size(width = 58.dp, height = 28.dp)
                             .clip(androidx.compose.foundation.shape.CircleShape)
-                            .background(tints[i])
+                            .background(tints[i]).glassPane(androidx.compose.foundation.shape.CircleShape)
                             .border(1.dp, Color.White.copy(alpha = if (i == 2) 0.25f else 0.7f), androidx.compose.foundation.shape.CircleShape),
                     )
                 }
@@ -4574,7 +4575,7 @@ private fun WidgetProgressGrid(selected: Int, onSelect: (Int) -> Unit) {
                                 .fillMaxWidth()
                                 .height(84.dp)
                                 .clip(com.music.bitchord.ui.appCorner(22))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f))
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).glassPane(com.music.bitchord.ui.appCorner(22))
                                 .border(
                                     if (on) 2.dp else 1.dp,
                                     if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
@@ -4612,7 +4613,7 @@ internal fun SettingsGlyph(icon: ImageVector, size: Dp = ICON_SIZE + 2.dp) {
     if (design != null) {
         val ac = design.palette.accent
         val tileShape = when (design.icons % 4) { 1 -> CircleShape; 3 -> com.music.bitchord.ui.appCorner(8); else -> com.music.bitchord.ui.appCorner(10) }
-        Box(Modifier.size(size).clip(tileShape).background(ac.copy(alpha = 0.14f)), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(size).clip(tileShape).background(ac.copy(alpha = 0.14f)).glassPane(tileShape), contentAlignment = Alignment.Center) {
             Icon(imageVector = icon, contentDescription = null, tint = ac, modifier = Modifier.size(size * 0.62f))
         }
     } else {
@@ -4663,7 +4664,7 @@ private fun FlowBarPicker() {
                     .background(
                         if (on) com.music.bitchord.ui.components.accentNow.copy(alpha = 0.18f)
                         else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.05f),
-                    )
+                    ).glassPane(shape)
                     .border(1.5.dp, if (on) com.music.bitchord.ui.components.accentNow else Color.Transparent, shape)
                     .clickable { choose(style) }
                     .padding(horizontal = 20.dp, vertical = 12.dp),

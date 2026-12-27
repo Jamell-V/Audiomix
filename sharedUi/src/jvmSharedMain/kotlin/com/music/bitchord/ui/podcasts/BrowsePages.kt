@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.artCorner
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
@@ -161,7 +162,7 @@ private fun LazyListScope.videos(query: String, feed: Feed) {
                         FramedCover(song.thumbnailUrl, song.title, Modifier.fillMaxWidth().aspectRatio(1f), 544)
                         if (query.contains("audiobook", ignoreCase = true)) Box(
                             Modifier.align(Alignment.TopEnd).padding(6.dp).size(34.dp).clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.55f)).clickable {
+                                .background(Color.Black.copy(alpha = 0.55f)).glassPane(CircleShape).clickable {
                                     val had = Loved.has(song)
                                     AddTo.request = AddRequest(song.title, song.thumbnailUrl, listOf(song), if (had) "Remove from Your Audiobooks" else "Add to Your Audiobooks", had) { Loved.toggle(song) }
                                 },
@@ -249,7 +250,7 @@ private fun BookTiles(list: List<PodcastCategory>) {
             Row(Modifier.padding(horizontal = 16.dp).padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 pair.forEach { category ->
                     Box(
-                        Modifier.weight(1f).height(96.dp).clip(appCorner(8)).background(Color(category.color))
+                        Modifier.weight(1f).height(96.dp).clip(appCorner(8)).background(Color(category.color)).glassPane(appCorner(8))
                             .clickable { PodcastNav.open(PodcastPage.Books(category)) },
                     ) {
                         Text(category.title, color = Color.White, fontSize = 16.sp, lineHeight = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(12.dp))
@@ -375,7 +376,7 @@ internal fun MusicPage() {
         item { Head("Genres") }
         grid(Tags) { i, tag, m ->
             val title = tag.split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
-            Box(m.height(96.dp).clip(appCorner(8)).background(Color(TileColors[i % TileColors.size])).clickable { PodcastNav.open(PodcastPage.Chart(title, "tag:$tag")) }) {
+            Box(m.height(96.dp).clip(appCorner(8)).background(Color(TileColors[i % TileColors.size])).glassPane(appCorner(8)).clickable { PodcastNav.open(PodcastPage.Chart(title, "tag:$tag")) }) {
                 Text(title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(12.dp))
             }
         }

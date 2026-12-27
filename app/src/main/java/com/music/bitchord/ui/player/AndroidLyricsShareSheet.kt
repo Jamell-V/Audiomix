@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.annotation.StringRes
@@ -301,7 +302,7 @@ internal fun AndroidLyricsShareSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(com.music.bitchord.ui.appCorner(14))
-                    .background(PlainFill)
+                    .background(PlainFill).glassPane(com.music.bitchord.ui.appCorner(14))
                     .toggleable(
                         value = showLogo,
                         role = Role.Switch,
@@ -435,7 +436,7 @@ private fun ExportSpinner() {
         modifier = Modifier
             .size(52.dp)
             .clip(com.music.bitchord.ui.appCorner(26))
-            .background(Color.Black.copy(alpha = 0.35f)),
+            .background(Color.Black.copy(alpha = 0.35f)).glassPane(com.music.bitchord.ui.appCorner(26)),
         contentAlignment = Alignment.Center,
     ) {
         CircularProgressIndicator(

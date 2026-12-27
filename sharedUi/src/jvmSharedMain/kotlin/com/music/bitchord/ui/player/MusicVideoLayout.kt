@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.CropDin
@@ -249,7 +250,7 @@ internal fun VideoCornerControls(
             modifier = Modifier
                 .size(30.dp)
                 .clip(com.music.bitchord.ui.appCorner(8))
-                .background(Color.Black.copy(alpha = 0.38f))
+                .background(Color.Black.copy(alpha = 0.38f)).glassPane(com.music.bitchord.ui.appCorner(8))
                 .clickable(onClick = onToggleFullscreen),
             contentAlignment = Alignment.Center,
         ) {
@@ -282,7 +283,7 @@ private fun VideoQualityBox(onClick: () -> Unit) {
             .height(30.dp)
             .widthIn(min = 44.dp)
             .clip(com.music.bitchord.ui.appCorner(8))
-            .background(Color.Black.copy(alpha = 0.38f))
+            .background(Color.Black.copy(alpha = 0.38f)).glassPane(com.music.bitchord.ui.appCorner(8))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center,
@@ -352,7 +353,7 @@ private fun QualityRow(name: String, detail: String?, active: Boolean, onSelect:
         modifier = Modifier
             .fillMaxWidth()
             .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f))
+            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f)).glassPane(ROW_SHAPE)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -398,7 +399,7 @@ private fun QualityRow(name: String, detail: String?, active: Boolean, onSelect:
 @Composable
 internal fun VideoChip(icon: ImageVector, description: String, onClick: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).clickable(onClick = onClick),
+        Modifier.size(36.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).glassPane(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
         Icon(icon, contentDescription = description, tint = Color.White, modifier = Modifier.size(20.dp))

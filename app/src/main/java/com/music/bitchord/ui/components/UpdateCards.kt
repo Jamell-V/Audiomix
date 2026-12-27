@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.draw.drawBehind
@@ -91,7 +92,7 @@ fun UpdateHomeCard() {
     val shape = androidx.compose.foundation.shape.RoundedCornerShape(22.dp)
     Column(
         Modifier.padding(start = 28.dp, end = 28.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth()
-            .clip(shape).background(cs.surface.copy(alpha = 0.7f)).border(1.dp, cs.primary.copy(alpha = 0.55f), shape)
+            .clip(shape).background(cs.surface.copy(alpha = 0.7f)).glassPane(shape).border(1.dp, cs.primary.copy(alpha = 0.55f), shape)
             .clickable(enabled = !busy) {
                 if (info.apkUrl != null) AppUpdateChecker.update(context)
                 else context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.releaseUrl)))
@@ -268,7 +269,7 @@ private fun TourPage(c: ChangeItem, here: Boolean, away: () -> Float) {
         Spacer(Modifier.height(24.dp))
         Text(
             c.tag, color = cs.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
-            modifier = Modifier.follow(0.18f).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f)).padding(horizontal = 14.dp, vertical = 5.dp),
+            modifier = Modifier.follow(0.18f).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f)).glassPane(CircleShape).padding(horizontal = 14.dp, vertical = 5.dp),
         )
         Spacer(Modifier.height(12.dp))
         Text(

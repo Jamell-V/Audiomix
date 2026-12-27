@@ -1247,7 +1247,7 @@ private fun ListCard(card: Card, onClick: () -> Unit, onHold: () -> Unit) {
     ) {
         Cover(
             coverOf(card), null,
-            Modifier.size(64.dp).clip(if (card.round) CircleShape else artCorner(6)).background(MaterialTheme.colorScheme.surfaceVariant), 226,
+            Modifier.size(64.dp).clip(if (card.round) CircleShape else artCorner(6)).background(MaterialTheme.colorScheme.surfaceVariant).glassPane(if (card.round) CircleShape else artCorner(6)), 226,
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(shortTitle(card.title), color = MaterialTheme.colorScheme.onBackground, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
@@ -1271,7 +1271,7 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(chip).clickable(onClick = onProfile), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(32.dp).clip(CircleShape).background(chip).glassPane(CircleShape).clickable(onClick = onProfile), contentAlignment = Alignment.Center) {
             if (avatarUrl != null) AsyncImage(avatarUrl, "Profile", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Person, "Profile", tint = ink, modifier = Modifier.size(20.dp))
         }
@@ -1297,7 +1297,7 @@ private fun Heading(title: String, showAll: (() -> Unit)? = null) {
             Text(
                 "Show all", color = if (ink.luminance() < 0.5f) Color(0xFF001A4D) else Color(0xFFDBE1FF), fontSize = 14.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = 12.dp).clip(CircleShape)
-                    .background(if (ink.luminance() < 0.5f) Color(0xFFDCE2FA) else Color(0xFF2F3B66))
+                    .background(if (ink.luminance() < 0.5f) Color(0xFFDCE2FA) else Color(0xFF2F3B66)).glassPane(CircleShape)
                     .clickable(onClick = showAll).padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
@@ -1313,7 +1313,7 @@ private fun AvatarHeading(small: String, name: String, photo: String?, onClick: 
     ) {
         AsyncImage(
             photo.artworkAt(226), null, contentScale = ContentScale.Crop,
-            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant),
+            modifier = Modifier.size(48.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant).glassPane(CircleShape),
         )
         Column(Modifier.padding(start = 12.dp).weight(1f)) {
             Text(small, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
@@ -1376,7 +1376,7 @@ private fun CardView(
     val ink = MaterialTheme.colorScheme.onBackground
     val grey = MaterialTheme.colorScheme.onSurfaceVariant
     Column(Modifier.width(width).longPressMenuClickable(onClick = onClick, onLongClick = onHold, markId = card.item.videoId)) {
-        Box(Modifier.size(width).clip(if (card.round) CircleShape else com.music.bitchord.ui.artCorner(8)).background(ink.copy(alpha = 0.08f))) {
+        Box(Modifier.size(width).clip(if (card.round) CircleShape else com.music.bitchord.ui.artCorner(8)).background(ink.copy(alpha = 0.08f)).glassPane(if (card.round) CircleShape else com.music.bitchord.ui.artCorner(8))) {
             if (art != null) art() else when (card.item.browseId) {
                 "VLLM" -> LikedMusicArt(Modifier.fillMaxSize())
                 // A show's or book's art sits within its card, so no corner of it is cut.
@@ -1408,7 +1408,7 @@ private fun CoverPill(name: String, colour: Color, ink: Color, modifier: Modifie
         name, color = ink, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Bold,
         textAlign = TextAlign.Center, maxLines = 2,
         modifier = modifier.padding(start = 8.dp, end = 8.dp, bottom = 10.dp)
-            .clip(pillCorner()).background(colour)
+            .clip(pillCorner()).background(colour).glassPane(pillCorner())
             .padding(horizontal = 12.dp, vertical = 5.dp),
     )
 }
@@ -1508,7 +1508,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
         }
     }
     Column(
-        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(colour)
+        Modifier.padding(horizontal = PAGE_GUTTER).fillMaxWidth().clip(com.music.bitchord.ui.appCorner(10)).background(colour).glassPane(com.music.bitchord.ui.appCorner(10))
             .clickable(onClick = onOpen).padding(14.dp),
     ) {
         Row {
@@ -1529,7 +1529,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
                 Row(
-                    Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f))
+                    Modifier.clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.35f)).glassPane(RoundedCornerShape(50))
                         .clickable { if (playing != null) CardPreview.stop?.invoke() else CardPreview.start?.invoke(data.id, data.songs) }
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1575,7 +1575,7 @@ private fun PreviewCard(data: Preview, onOpen: () -> Unit, onPlay: () -> Unit, o
             val nav = com.music.bitchord.ui.podcasts.PodcastNav
             val mineNow = data.songs.any { it.videoId == nav.playingId }
             Box(
-                Modifier.size(44.dp).clip(CircleShape).background(Color.White)
+                Modifier.size(44.dp).clip(CircleShape).background(Color.White).glassPane(CircleShape)
                     .clickable { CardPreview.stop?.invoke(); if (mineNow) nav.toggle?.invoke() else onPlay() },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1647,7 +1647,7 @@ private fun EpisodeRow(card: Card, onOpen: () -> Unit, onPlay: () -> Unit) {
                     },
                 )
                 Text(card.song?.durationText.orEmpty(), color = grey, fontSize = 12.sp, modifier = Modifier.weight(1f).padding(start = 12.dp))
-                Box(Modifier.size(32.dp).clip(CircleShape).background(ink).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(32.dp).clip(CircleShape).background(ink).glassPane(CircleShape).clickable(onClick = onPlay), contentAlignment = Alignment.Center) {
                     Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = MaterialTheme.colorScheme.background, modifier = Modifier.size(22.dp))
                 }
             }
@@ -1662,7 +1662,7 @@ private fun Waiting() {
     Row(Modifier.fillMaxWidth().padding(horizontal = PAGE_GUTTER, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         repeat(2) {
             Column(Modifier.weight(1f)) {
-                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(com.music.bitchord.ui.appCorner(8)).background(grey))
+                Box(Modifier.fillMaxWidth().aspectRatio(1f).clip(com.music.bitchord.ui.appCorner(8)).background(grey).glassPane(com.music.bitchord.ui.appCorner(8)))
                 Box(Modifier.padding(top = 10.dp).fillMaxWidth(0.8f).height(14.dp).clip(RoundedCornerShape(50)).background(grey))
                 Box(Modifier.padding(top = 8.dp).fillMaxWidth(0.5f).height(12.dp).clip(RoundedCornerShape(50)).background(grey))
             }

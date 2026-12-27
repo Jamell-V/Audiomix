@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.discover
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -61,7 +62,7 @@ fun DiscoverCard(modifier: Modifier = Modifier) {
             .fillMaxWidth()
             .height(112.dp)
             .clip(shape)
-            .background(Color(0xFF15131C))
+            .background(Color(0xFF15131C)).glassPane(shape)
             .drawBehind {
                 val w = size.width
                 val h = size.height

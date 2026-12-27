@@ -235,7 +235,7 @@ private fun MixCard(cover: String?, band: Color, label: String, who: String, onC
                 label, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).clip(RoundedCornerShape(50))
-                    .background(band).padding(horizontal = 14.dp, vertical = 5.dp),
+                    .background(band).glassPane(RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 5.dp),
             )
         }
         Text(
@@ -255,7 +255,7 @@ internal fun NewToYouList(songs: List<Song>, onPlay: (List<Song>, Int) -> Unit) 
             Text("New to you", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             Text(
                 "Discover", color = MaterialTheme.colorScheme.background, fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(ink).clickable { DiscoverEntry.open.value = true }
+                modifier = Modifier.clip(RoundedCornerShape(50)).background(ink).glassPane(RoundedCornerShape(50)).clickable { DiscoverEntry.open.value = true }
                     .padding(horizontal = 14.dp, vertical = 7.dp),
             )
         }
@@ -268,7 +268,7 @@ internal fun NewToYouList(songs: List<Song>, onPlay: (List<Song>, Int) -> Unit) 
                 Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(8)).clickable { onPlay(list, i) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                AsyncImage(s.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(com.music.bitchord.ui.artCorner(4)).background(ink.copy(alpha = 0.08f)))
+                AsyncImage(s.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(52.dp).clip(com.music.bitchord.ui.artCorner(4)).background(ink.copy(alpha = 0.08f)).glassPane(com.music.bitchord.ui.artCorner(4)))
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
                     Text(s.title, color = ink, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(s.artist, color = ink.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -318,7 +318,7 @@ internal fun SpotifyDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
         Text("Your own personal DJ", color = ink, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 10.dp))
         Box(
             Modifier.fillMaxWidth().height(170.dp).clip(com.music.bitchord.ui.appCorner(8))
-                .background(Brush.linearGradient(listOf(Color(0xFF1E57D6), Color(0xFF2D46B9))))
+                .background(Brush.linearGradient(listOf(Color(0xFF1E57D6), Color(0xFF2D46B9)))).glassPane(com.music.bitchord.ui.appCorner(8))
                 .clickable(enabled = !busy, onClick = onClick),
         ) {
             androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) {
@@ -333,7 +333,7 @@ internal fun SpotifyDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
             }
             Text(
                 "Beta", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black.copy(alpha = 0.35f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.padding(12.dp).clip(RoundedCornerShape(3.dp)).background(Color.Black.copy(alpha = 0.35f)).glassPane(RoundedCornerShape(3.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
             Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.Bottom) {
                 Text(
@@ -341,7 +341,7 @@ internal fun SpotifyDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
                     color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 22.sp,
                     modifier = Modifier.weight(1f),
                 )
-                Box(Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(50)).background(Color.White), contentAlignment = Alignment.Center) {
+                Box(Modifier.padding(start = 10.dp).size(30.dp).clip(RoundedCornerShape(50)).background(Color.White).glassPane(RoundedCornerShape(50)), contentAlignment = Alignment.Center) {
                     androidx.compose.material3.Icon(
                         androidx.compose.material.icons.Icons.AutoMirrored.Rounded.ArrowForward, null,
                         tint = Color(0xFF1E57D6), modifier = Modifier.size(18.dp),

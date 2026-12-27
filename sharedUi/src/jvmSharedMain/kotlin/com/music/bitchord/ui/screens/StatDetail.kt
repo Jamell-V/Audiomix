@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -141,7 +142,7 @@ internal fun FactsCard(data: YearInMusic, onClick: () -> Unit, k: Float) {
     StatShell(null, accent, { at = FactCursor.take() }, k) {
         Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
             Box(
-                Modifier.clip(CircleShape).background(accent.copy(alpha = 0.18f)).padding(horizontal = 18.dp, vertical = 9.dp),
+                Modifier.clip(CircleShape).background(accent.copy(alpha = 0.18f)).glassPane(CircleShape).padding(horizontal = 18.dp, vertical = 9.dp),
             ) { Text("Did you know", color = accent, fontWeight = FontWeight.Black, fontSize = (15f * k).coerceAtLeast(13f).sp, maxLines = 1) }
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.CenterStart) {
                 AnimatedContent(

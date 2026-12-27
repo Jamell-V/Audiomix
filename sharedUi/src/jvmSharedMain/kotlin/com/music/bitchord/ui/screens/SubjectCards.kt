@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -110,7 +111,7 @@ internal fun SubjectCard(
             .fillMaxWidth(widthFrac)
             .height(height)
             .clip(shape)
-            .background(Brush.linearGradient(listOf(dark.copy(alpha = alpha), dark2.copy(alpha = alpha))))
+            .background(Brush.linearGradient(listOf(dark.copy(alpha = alpha), dark2.copy(alpha = alpha)))).glassPane(shape)
             .replayDecor(a, b)
             .glassSheen(glass == 1, opacity)
             .replayShine()

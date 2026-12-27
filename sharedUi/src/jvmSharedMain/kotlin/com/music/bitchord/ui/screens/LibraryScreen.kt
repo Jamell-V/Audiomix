@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.sharedui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -549,7 +550,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
     @Composable
     fun glyph(link: LibraryLink, box: androidx.compose.ui.unit.Dp) {
         Box(
-            Modifier.size(box).clip(shape).background(p.accent.copy(alpha = if (p.dark) 0.28f else 0.16f)),
+            Modifier.size(box).clip(shape).background(p.accent.copy(alpha = if (p.dark) 0.28f else 0.16f)).glassPane(shape),
             contentAlignment = Alignment.Center,
         ) {
             if (link.logo != null) {
@@ -573,7 +574,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pair.forEach { link ->
                         Column(
-                            Modifier.weight(1f).clip(com.music.bitchord.ui.appCorner(20)).background(p.card)
+                            Modifier.weight(1f).clip(com.music.bitchord.ui.appCorner(20)).background(p.card).glassPane(com.music.bitchord.ui.appCorner(20))
                                 .clickable { onClick(link.item) }.padding(14.dp),
                         ) {
                             glyph(link, 40.dp)
@@ -587,7 +588,7 @@ private fun DesignLibraryLinks(design: com.music.bitchord.ui.ActiveDesign, links
         }
         else -> Column(
             Modifier.padding(top = 4.dp, bottom = 22.dp).then(
-                if (arrangement == 1) Modifier.padding(horizontal = PAGE_GUTTER).clip(com.music.bitchord.ui.appCorner(22)).background(p.card).padding(vertical = 6.dp)
+                if (arrangement == 1) Modifier.padding(horizontal = PAGE_GUTTER).clip(com.music.bitchord.ui.appCorner(22)).background(p.card).glassPane(com.music.bitchord.ui.appCorner(22)).padding(vertical = 6.dp)
                 else Modifier,
             ),
         ) {

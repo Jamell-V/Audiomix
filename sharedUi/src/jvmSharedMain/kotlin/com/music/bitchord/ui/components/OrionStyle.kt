@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -81,7 +82,7 @@ private fun hslOf(c: Color): FloatArray {
 @Composable
 fun TonalIcon(icon: ImageVector, c: Color, size: Dp = 40.dp) {
     val (bg, fg) = tonal(c)
-    Box(Modifier.size(size).clip(CircleShape).background(bg), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(bg).glassPane(CircleShape), contentAlignment = Alignment.Center) {
         Icon(icon, null, Modifier.size(size * 0.55f), tint = fg)
     }
 }

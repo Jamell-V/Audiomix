@@ -1,6 +1,6 @@
 package com.music.bitchord.ui.screens
 
-import com.music.bitchord.ui.glassOver
+import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.title
 import com.music.bitchord.ui.inText
 import com.music.bitchord.ui.components.trackArtSize
@@ -1240,7 +1240,7 @@ internal fun NewShelfCard(
                 .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(com.music.bitchord.ui.coverShape(12.dp))
-                .background(MaterialTheme.colorScheme.surfaceVariant),
+                .background(MaterialTheme.colorScheme.surfaceVariant).glassPane(com.music.bitchord.ui.coverShape(12.dp)),
             contentAlignment = Alignment.Center,
         ) {
             if (logo != null) {
@@ -1374,14 +1374,13 @@ internal fun ShelfCard(
                         .then(
                             if (framed) {
                                 Modifier.shadow(10.dp, com.music.bitchord.ui.appCorner(22), ambientColor = Color.Black.copy(alpha = 0.12f), spotColor = Color.Black.copy(alpha = 0.12f))
-                                    .clip(com.music.bitchord.ui.appCorner(22)).background(MaterialTheme.colorScheme.surfaceVariant).padding(7.dp)
+                                    .clip(com.music.bitchord.ui.appCorner(22)).background(MaterialTheme.colorScheme.surfaceVariant).glassPane(com.music.bitchord.ui.appCorner(22)).padding(7.dp)
                             } else Modifier,
                         )
                         .aspectRatio(1f)
                         .clip(com.music.bitchord.ui.coverShape(12.dp))
                         .thumbnailBorder(com.music.bitchord.ui.artCorner(12))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .glassOver(com.music.bitchord.ui.coverShape(12.dp)),
+                        .background(MaterialTheme.colorScheme.surfaceVariant),
                 ) {
                     if (item.thumbnailUrl.isNullOrBlank()) {
                         // Audiomix: a playlist with no cover gets a soft tile and a big mark of its own.
@@ -1724,7 +1723,7 @@ private fun YearInMusicCard(
                 .fillMaxWidth(sizeFrac)
                 .height(sizeH.dp)
                 .clip(shape)
-                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p1.copy(alpha = 0.30f), p2.copy(alpha = 0.12f))))
+                .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(p1.copy(alpha = 0.30f), p2.copy(alpha = 0.12f)))).glassPane(shape)
                 .replayShine()
                 .clickable(onClick = onClick)
                 .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -1757,7 +1756,7 @@ private fun YearInMusicCard(
             .fillMaxWidth(sizeFrac)
             .height(sizeH.dp)
             .clip(shape)
-            .background(fill)
+            .background(fill).glassPane(shape)
             .replayShine()
             .then(
                 if (cardStyle == 4) Modifier.border(1.dp, Color.White.copy(alpha = 0.5f), shape) else Modifier,
@@ -1842,7 +1841,7 @@ private fun YearInMusicCard(
 private fun YearPlayButton(tint: Color) {
     Box(
         contentAlignment = Alignment.Center,
-        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)),
+        modifier = Modifier.size(48.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.92f)).glassPane(CircleShape),
     ) {
         Icon(
             imageVector = com.music.bitchord.ui.icons.PrismGlyphs.Play,
@@ -2302,7 +2301,7 @@ private fun AiDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
             .padding(horizontal = PAGE_GUTTER, vertical = 6.dp)
             .fillMaxWidth()
             .clip(shape)
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.10f))))
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.10f)))).glassPane(shape)
             .border(1.dp, accent.copy(alpha = 0.35f), shape)
             .clickable(enabled = !busy, onClick = onClick)
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -2324,7 +2323,7 @@ private fun AiDjCard(on: Boolean, busy: Boolean, onClick: () -> Unit) {
         Spacer(Modifier.width(12.dp))
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.clip(CircleShape).background(accent).padding(horizontal = 18.dp, vertical = 10.dp),
+            modifier = Modifier.clip(CircleShape).background(accent).glassPane(CircleShape).padding(horizontal = 18.dp, vertical = 10.dp),
         ) {
             Text(
                 if (busy) "\u2026" else if (on) "Stop" else "Start",
@@ -2366,7 +2365,7 @@ private fun YearExtraCard(
             .fillMaxWidth(sizeFrac)
             .height(sizeMin)
             .clip(shape)
-            .background(fill)
+            .background(fill).glassPane(shape)
             .replayShine()
             .border(1.dp, ink.copy(alpha = 0.14f), shape)
             .clickable(onClick = onClick)
@@ -2383,7 +2382,7 @@ private fun YearExtraCard(
                         Box(
                             Modifier.weight(1f).fillMaxHeight((m / max).coerceIn(0.06f, 1f))
                                 .clip(com.music.bitchord.ui.appCorner(6))
-                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p1, p2))),
+                                .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(p1, p2))).glassPane(com.music.bitchord.ui.appCorner(6)),
                         )
                     }
                 }
@@ -2466,7 +2465,7 @@ internal fun HomeTilesBody(
                             .height(if (tileDesign != null) 66.dp else 56.dp)
                             .then(if (tileDesign != null) Modifier.shadow(8.dp, com.music.bitchord.ui.appCorner(20), ambientColor = Color.Black.copy(alpha = 0.10f), spotColor = Color.Black.copy(alpha = 0.10f)) else Modifier)
                             .clip(RoundedCornerShape(if (tileDesign != null) 20.dp else 8.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tileDesign != null) 1f else 0.85f))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (tileDesign != null) 1f else 0.85f)).glassPane(RoundedCornerShape(if (tileDesign != null) 20.dp else 8.dp))
                             .combinedClickable(onClick = { onClick(index) }, onLongClick = onLongPress?.let { { it(index) } }),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -2475,7 +2474,7 @@ internal fun HomeTilesBody(
                             contentDescription = null,
                             contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                             modifier = if (tileDesign != null) {
-                                Modifier.padding(start = 8.dp).size(50.dp).clip(com.music.bitchord.ui.coverShape(12.dp)).background(MaterialTheme.colorScheme.surface)
+                                Modifier.padding(start = 8.dp).size(50.dp).clip(com.music.bitchord.ui.coverShape(12.dp)).background(MaterialTheme.colorScheme.surface).glassPane(com.music.bitchord.ui.coverShape(12.dp))
                             } else {
                                 Modifier.size(56.dp).background(MaterialTheme.colorScheme.surface)
                             },
@@ -2533,7 +2532,7 @@ private fun DesignServiceCard(design: com.music.bitchord.ui.ActiveDesign, trackK
             .fillMaxWidth()
             .aspectRatio(1f)
             .clip(com.music.bitchord.ui.coverShape(12.dp))
-            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c1, c2))),
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(c1, c2))).glassPane(com.music.bitchord.ui.coverShape(12.dp)),
         contentAlignment = when (placement) { 2 -> Alignment.BottomStart; else -> Alignment.Center },
     ) {
         MeshGradientBackground(
@@ -2545,7 +2544,7 @@ private fun DesignServiceCard(design: com.music.bitchord.ui.ActiveDesign, trackK
         when (placement) {
             1 -> Box(
                 Modifier.size(64.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                    .background(tint.copy(alpha = 0.18f)),
+                    .background(tint.copy(alpha = 0.18f)).glassPane(androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center,
             ) { Icon(icon, null, tint = tint, modifier = Modifier.size(32.dp)) }
             2 -> Icon(icon, null, tint = tint, modifier = Modifier.padding(14.dp).size(34.dp))

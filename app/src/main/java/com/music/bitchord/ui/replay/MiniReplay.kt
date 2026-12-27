@@ -362,7 +362,7 @@ fun MiniReplayScreen(
                                 val x = c.positionInParent().x.toInt()
                                 if (at[p.ordinal] != x) at = at.copyOf().also { it[p.ordinal] = x }
                             }
-                            .clip(RoundedCornerShape(round)).background(face)
+                            .clip(RoundedCornerShape(round)).background(face).glassPane(RoundedCornerShape(round))
                             .clickable { period = p }.padding(horizontal = 16.dp, vertical = 10.dp),
                     )
                 }
@@ -425,7 +425,7 @@ private fun StoryCard(period: ReplayPeriod, s: ReplaySummary?, onPlay: () -> Uni
     var shown by remember(period) { mutableStateOf(false) }
     LaunchedEffect(period, ready) { if (ready) shown = true }
     // Audiomix: dressed differently on every visit.
-    val look = remember { CardLook.deal() }
+    val look = remember { ReplayCardDress.deal() }
     val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val from = Color.hsv(look.hue, if (dark) 0.45f else 0.16f, if (dark) 0.34f else 0.98f)
     val to = Color.hsv((look.hue + look.gap + 360f) % 360f, if (dark) 0.40f else 0.24f, if (dark) 0.22f else 0.92f)

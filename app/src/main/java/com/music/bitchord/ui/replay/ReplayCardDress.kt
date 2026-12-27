@@ -11,7 +11,7 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import kotlin.random.Random
 
 /** Audiomix: how the card that opens the Replay is dressed on this visit. */
-internal class CardLook private constructor(random: Random, before: CardLook?) {
+internal class ReplayCardDress private constructor(random: Random, before: ReplayCardDress?) {
     val hue: Float = ((before?.hue ?: (random.nextFloat() * 360f)) + 60f + random.nextFloat() * 240f) % 360f
     val gap: Float = listOf(35f, -40f, 80f, -80f, 150f)[random.nextInt(5)]
     val arrangement: Int = fresh(random, 5, before?.arrangement)
@@ -65,7 +65,7 @@ internal class CardLook private constructor(random: Random, before: CardLook?) {
     }
 
     companion object {
-        private var last: CardLook? = null
-        fun deal(): CardLook = CardLook(Random(System.nanoTime()), last).also { last = it }
+        private var last: ReplayCardDress? = null
+        fun deal(): ReplayCardDress = ReplayCardDress(Random(System.nanoTime()), last).also { last = it }
     }
 }

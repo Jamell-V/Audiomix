@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.glassPane
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -233,7 +235,8 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
         modifier
             .aspectRatio(if (small) 0.82f else 1.25f)
             .clip(com.music.bitchord.ui.appCorner(16))
-            .background(Brush.linearGradient(listOf(color, lerpDark(color))))
+            .background(Brush.linearGradient(listOf(glassTint(color), glassTint(lerpDark(color)))))
+            .glassPane(com.music.bitchord.ui.appCorner(16))
             .clickable(onClick = onClick),
     ) {
         Text(
@@ -260,6 +263,9 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
     }
 }
 
+/** A tile's colour, let through a little on glass while its white name stays easy to read. */
+private fun glassTint(c: Color): Color = if (com.music.bitchord.ui.GlassLook.level == 0) c else c.copy(alpha = 0.74f)
+
 private fun lerpDark(c: Color): Color = androidx.compose.ui.graphics.lerp(c, Color.Black, 0.25f)
 
 /** The Discover card: a cover picture behind it that changes with each refresh. */
@@ -278,6 +284,7 @@ private fun ExploreDiscover(tick: Int) {
             .height(176.dp)
             .clip(com.music.bitchord.ui.appCorner(24))
             .background(Color(0xFF15131C))
+            .glassPane(com.music.bitchord.ui.appCorner(24))
             .clickable { DiscoverEntry.open.value = true },
     ) {
         if (picture != null) {
@@ -392,7 +399,7 @@ private fun DiscoverSomethingNew(onPick: (String) -> Unit) {
                 LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
                 Box(
                     Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
-                        .background(Color(t.color)).clickable { onPick(t.query) },
+                        .background(glassTint(Color(t.color))).glassPane(com.music.bitchord.ui.appCorner(10)).clickable { onPick(t.query) },
                 ) {
                     if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))

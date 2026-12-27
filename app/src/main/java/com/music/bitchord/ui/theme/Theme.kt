@@ -348,11 +348,18 @@ fun BitChordTheme(
         scheme = scheme.withPrismInk(darkTheme)
     }
     // Audiomix: Material 3's colours in the app's blue on the default look.
-    if (appLook == 4 && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme)
-    // Audiomix: the chosen Material colour, over the whole app, blue like the others.
     val tone by com.music.bitchord.ui.Customize.materialColour.collectAsState()
+    val materialOff = tone == MATERIAL_OFF
+    if (appLook == 4 && !materialOff && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme)
+    // Audiomix: the chosen Material colour, over the whole app, blue like the others.
     val picked = MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
-    if ((tone > 0 || appLook == 4) && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme).toned(picked, darkTheme)
+    if (materialOff) {
+        scheme = scheme.plain(darkTheme)
+    } else if ((tone > 0 || appLook == 4) && backdropPick == 0 && design == null) {
+        scheme = scheme.material(darkTheme).toned(picked, darkTheme)
+    }
+    // With Material off, rings, bars and presses are a quiet grey.
+    val accentShown = if (materialOff) Color(0xFF6E7076) else picked.accent
     // Audiomix: liquid glass over the whole app: every card tone turns see-through.
     val glassOn by com.music.bitchord.data.settings.AppSettings.liquidGlass.collectAsState()
     val glassStyle by com.music.bitchord.ui.Customize.glassStyle.collectAsState()
@@ -366,7 +373,7 @@ fun BitChordTheme(
         )
     }
     androidx.compose.runtime.SideEffect {
-        com.music.bitchord.ui.components.accentNow = picked.accent
+        com.music.bitchord.ui.components.accentNow = accentShown
         com.music.bitchord.ui.GlassLook.level = glass
     }
     MaterialTheme(
@@ -388,7 +395,7 @@ fun BitChordTheme(
         content = {
             androidx.compose.runtime.CompositionLocalProvider(
                 androidx.compose.material3.LocalRippleConfiguration provides androidx.compose.material3.RippleConfiguration(
-                    color = picked.accent,
+                    color = accentShown,
                     rippleAlpha = androidx.compose.material.ripple.RippleAlpha(
                         draggedAlpha = 0.1f, focusedAlpha = 0.1f, hoveredAlpha = 0.06f, pressedAlpha = 0.09f,
                     ),
@@ -471,6 +478,27 @@ fun designColorScheme(p: com.music.bitchord.ui.DesignPalette): androidx.compose.
             inverseSurface = p.fg, inverseOnSurface = p.page,
         )
     }
+
+/** The "Off" choice beside the Material colours. */
+const val MATERIAL_OFF = 4
+
+/** Audiomix: Material off. Plain white or black pages, grey cards and black or white buttons. */
+private fun androidx.compose.material3.ColorScheme.plain(dark: Boolean): androidx.compose.material3.ColorScheme {
+    val page = if (dark) Color(0xFF000000) else Color(0xFFFFFFFF)
+    val card = if (dark) Color(0xFF161618) else Color(0xFFF3F3F4)
+    val raised = if (dark) Color(0xFF222225) else Color(0xFFEAEAEC)
+    val ink = if (dark) Color(0xFFF2F2F3) else Color(0xFF121214)
+    val mute = if (dark) Color(0xFFA5A5AB) else Color(0xFF66666C)
+    return copy(
+        primary = ink, onPrimary = page, secondary = ink, onSecondary = page, tertiary = ink,
+        primaryContainer = raised, onPrimaryContainer = ink, secondaryContainer = raised, onSecondaryContainer = ink,
+        background = page, onBackground = ink, surface = page, onSurface = ink,
+        surfaceVariant = card, onSurfaceVariant = mute, surfaceTint = Color.Transparent,
+        surfaceContainerLowest = page, surfaceContainerLow = card, surfaceContainer = card,
+        surfaceContainerHigh = raised, surfaceContainerHighest = raised,
+        outline = ink.copy(alpha = 0.14f), outlineVariant = ink.copy(alpha = 0.08f),
+    )
+}
 
 /**
  * A Material colour: the button colour, and the soft tints it gives a light and

@@ -4609,7 +4609,7 @@ private fun FlowBarPicker() {
     val at = play.animateFloat(0.15f, 0.85f, infiniteRepeatable(tween(14_000, easing = LinearEasing), RepeatMode.Reverse), label = "at")
     Column(Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, top = 6.dp, bottom = 14.dp)) {
         SegmentedControl(
-            options = listOf("Both", "Main", "Mini"),
+            options = listOf("Both", "Main player", "Mini player"),
             selectedIndex = where,
             onSelect = { where = it },
         )

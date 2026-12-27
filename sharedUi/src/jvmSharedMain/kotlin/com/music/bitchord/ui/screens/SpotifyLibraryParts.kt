@@ -184,26 +184,24 @@ private fun LibraryHeader(onNewPlaylist: () -> Unit) {
 private fun LibraryChips() {
     val chip by SpotifyLibraryState.chip.collectAsState()
     val ink = MaterialTheme.colorScheme.onBackground
-    // Three fill the width exactly; the next begins past the edge and is seen on swiping, never cut.
-    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 10.dp)) {
-        val wide = (maxWidth - PAGE_GUTTER * 4) / 3
-        LazyRow(
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = PAGE_GUTTER),
-            horizontalArrangement = Arrangement.spacedBy(PAGE_GUTTER),
-        ) {
-            items(SpotifyLibraryState.chips.size) { i ->
-                val on = chip == i
-                Text(
-                    SpotifyLibraryState.chips[i],
-                    color = if (on) MaterialTheme.colorScheme.background else ink, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                    maxLines = 1, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    modifier = Modifier.width(wide).clip(RoundedCornerShape(50))
-                        .background(if (on) ink else ink.copy(alpha = 0.07f))
-                        .clickable { SpotifyLibraryState.chip.value = if (on) -1 else i }
-                        .padding(horizontal = 4.dp, vertical = 7.dp),
-                )
-            }
-        }
+    // All of them on one row, each whole.
+    com.music.bitchord.ui.components.FitRow(
+        SpotifyLibraryState.chips,
+        androidx.compose.ui.text.TextStyle(fontSize = 14.sp, fontWeight = FontWeight.Medium),
+        modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 10.dp),
+        padding = 14.dp,
+        fill = true,
+    ) { i, size, style ->
+        val on = chip == i
+        Text(
+            SpotifyLibraryState.chips[i],
+            color = if (on) MaterialTheme.colorScheme.background else ink, style = style,
+            maxLines = 1, softWrap = false, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = size.clip(RoundedCornerShape(50))
+                .background(if (on) ink else ink.copy(alpha = 0.07f))
+                .clickable { SpotifyLibraryState.chip.value = if (on) -1 else i }
+                .padding(vertical = 8.dp),
+        )
     }
 }
 

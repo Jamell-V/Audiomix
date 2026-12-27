@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 
@@ -213,7 +214,7 @@ private fun SectionTitle(text: String) {
 @Composable
 private fun TileRow(row: List<ExploreTile>, columns: Int, tick: Int, onClick: (ExploreTile) -> Unit) {
     Row(
-        Modifier.padding(horizontal = PAGE_GUTTER).padding(bottom = 12.dp),
+        Modifier.appear().padding(horizontal = PAGE_GUTTER).padding(bottom = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         row.forEach { t -> GenreTile(t, columns, tick, Modifier.weight(1f)) { onClick(t) } }
@@ -280,6 +281,7 @@ private fun ExploreDiscover(tick: Int) {
     val picture = remember(preview, tick, genreCover) { preview.randomOrNull() ?: genreCover }
     Box(
         Modifier
+            .appear()
             .padding(horizontal = PAGE_GUTTER)
             .fillMaxWidth()
             .height(176.dp)
@@ -421,7 +423,7 @@ private fun DiscoverSomethingNew() {
                 var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
                 LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
                 Box(
-                    Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
+                    Modifier.weight(1f).appear().aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
                         .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10)).clickable { PodcastNav.open(PodcastPage.Chart(t.title, "tag:${t.query}")) },
                 ) {
                     if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())

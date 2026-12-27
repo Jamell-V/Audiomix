@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.podcasts
 
+import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -91,7 +92,7 @@ internal fun BookCard(book: Book, modifier: Modifier = Modifier) {
         preloading.withPermit { runCatching { LibriVox.book(book.title, book.author, art)?.let { Podcasts.feed(it) } } }
     }
     Column(
-        modifier.clickable {
+        modifier.appear().clickable {
             if (state == "Opening\u2026") return@clickable
             state = "Opening\u2026"
             scope.launch {

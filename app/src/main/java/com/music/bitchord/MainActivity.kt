@@ -716,6 +716,7 @@ private fun BitChordApp(
     var showReplayShare by rememberSaveable { mutableStateOf(false) }
     /** Which story card the share sheet is for, or null for the whole Replay. */
     var replaySharePage by rememberSaveable { mutableStateOf<ReplayStoryPage?>(null) }
+    var replayShot by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
     // The Replay year story, opened from its button on Home, and the card of it
     // the share sheet is up for. Apart from the ordinary Replay's, because the
     // year story is drawn from a calendar year rather than the page's period.
@@ -5517,7 +5518,7 @@ private fun BitChordApp(
                     else -> com.music.bitchord.ui.replay.ReplayStoryPage.MINUTES
                 },
                 onClose = {},
-                onShare = {},
+                onShare = { _, _ -> },
                 still = true,
                 surpriseFirst = shot == "storyfun",
             )
@@ -5531,7 +5532,8 @@ private fun BitChordApp(
                     summary = summary,
                     start = start,
                     onClose = { replayStory = null },
-                    onShare = { card ->
+                    onShare = { card, picture ->
+                        replayShot = picture
                         replaySharePage = card
                         showReplayShare = true
                     },
@@ -5583,6 +5585,7 @@ private fun BitChordApp(
                         holder = account?.name.orEmpty(),
                         memberSince = replay.memberSince,
                         page = replaySharePage,
+                        shot = replayShot,
                         onDismiss = { showReplayShare = false },
                     )
                 }

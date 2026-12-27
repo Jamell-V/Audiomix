@@ -113,7 +113,8 @@ fun WrappedStories(
     summary: ReplaySummary,
     start: ReplayStoryPage,
     onClose: () -> Unit,
-    onShare: (ReplayStoryPage) -> Unit,
+    /** The page to send, with the picture of it exactly as it is on screen. */
+    onShare: (ReplayStoryPage, android.graphics.Bitmap?) -> Unit,
     paused: Boolean = false,
     /** Plays a page's song from its chorus; null stops the music. */
     onSoundtrack: ((Song?) -> Unit)? = null,
@@ -140,6 +141,9 @@ fun WrappedStories(
     var held by remember { mutableStateOf(false) }
     val press by animateFloatAsState(if (held) 0.975f else 1f, spring(dampingRatio = 0.8f, stiffness = 200f), label = "press")
     var muted by remember { mutableStateOf(false) }
+    // While the page's picture is taken, the buttons over it step out of the way.
+    var snapping by remember { mutableStateOf(false) }
+    val view = androidx.compose.ui.platform.LocalView.current
     var progress by remember { mutableFloatStateOf(0f) }
 
     // One running clock for the flowing ground.
@@ -157,8 +161,8 @@ fun WrappedStories(
     // Each page plays out over its own time, then the feed moves on by itself.
     var timedPage by remember { mutableStateOf(-1) }
     if (timedPage != current) { timedPage = current; progress = 0f }
-    LaunchedEffect(current, held, paused, pager.isScrollInProgress) {
-        if (held || paused || still || pager.isScrollInProgress) return@LaunchedEffect
+    LaunchedEffect(current, held, paused, snapping, pager.isScrollInProgress) {
+        if (held || paused || snapping || still || pager.isScrollInProgress) return@LaunchedEffect
         val len = pages[current].ms
         val remaining = ((1f - progress) * len).toInt().coerceAtLeast(0)
         animate(progress, 1f, animationSpec = tween(remaining, easing = LinearEasing)) { v, _ -> progress = v }
@@ -233,7 +237,7 @@ fun WrappedStories(
 
         // Top: back, the song playing (or the Audiomix mark), the speaker.
         Row(
-            Modifier.fillMaxWidth().windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).padding(horizontal = 10.dp, vertical = 8.dp),
+            Modifier.graphicsLayer { alpha = if (snapping) 0f else 1f }.fillMaxWidth().windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).padding(horizontal = 10.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
@@ -258,7 +262,20 @@ fun WrappedStories(
             }
             Icon(
                 com.music.bitchord.ui.icons.PrismGlyphs.Share, "Share", tint = Color.White,
-                modifier = Modifier.size(44.dp).clip(CircleShape).clickable { onShare(pages[current].share) }.padding(11.dp),
+                modifier = Modifier.size(44.dp).clip(CircleShape).clickable {
+                    if (snapping) return@clickable
+                    val card = pages[current].share
+                    scope.launch {
+                        snapping = true
+                        // Two frames, so the picture is of the page without its buttons.
+                        withFrameNanos { }
+                        withFrameNanos { }
+                        kotlinx.coroutines.delay(60)
+                        val picture = snapshot(view)
+                        snapping = false
+                        onShare(card, picture)
+                    }
+                }.padding(11.dp),
             )
             Icon(
                 if (muted) com.music.bitchord.ui.icons.PrismGlyphs.VolumeOff else com.music.bitchord.ui.icons.PrismGlyphs.VolumeUp, "Sound", tint = Color.White,
@@ -267,7 +284,7 @@ fun WrappedStories(
         }
 
         // Bottom: next, share, and the page's progress as one thin line.
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp)) {
+        Box(Modifier.align(Alignment.BottomCenter).graphicsLayer { alpha = if (snapping) 0f else 1f }.fillMaxWidth().navigationBarsPadding().padding(bottom = 14.dp)) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Next", color = Color.White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 Icon(
@@ -281,6 +298,27 @@ fun WrappedStories(
                 Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color.White))
             }
         }
+    }
+}
+
+/** What [view] is showing, read straight off the window: the page exactly as it looks. */
+private suspend fun snapshot(view: android.view.View): android.graphics.Bitmap? {
+    var context: android.content.Context? = view.context
+    while (context is android.content.ContextWrapper && context !is android.app.Activity) context = context.baseContext
+    val window = (context as? android.app.Activity)?.window ?: return null
+    if (view.width <= 0 || view.height <= 0) return null
+    val at = IntArray(2).also { view.getLocationInWindow(it) }
+    val bitmap = android.graphics.Bitmap.createBitmap(view.width, view.height, android.graphics.Bitmap.Config.ARGB_8888)
+    return kotlin.coroutines.suspendCoroutine { done ->
+        runCatching {
+            android.view.PixelCopy.request(
+                window,
+                android.graphics.Rect(at[0], at[1], at[0] + view.width, at[1] + view.height),
+                bitmap,
+                { result -> done.resumeWith(Result.success(bitmap.takeIf { result == android.view.PixelCopy.SUCCESS })) },
+                android.os.Handler(android.os.Looper.getMainLooper()),
+            )
+        }.onFailure { done.resumeWith(Result.success(null)) }
     }
 }
 

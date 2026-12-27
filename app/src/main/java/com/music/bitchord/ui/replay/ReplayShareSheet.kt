@@ -82,19 +82,15 @@ fun ReplayShareSheet(
     memberSince: String?,
     /** The card being sent, or null for the whole Replay. */
     page: ReplayStoryPage?,
+    /** The page as it was on screen: what is saved or sent. */
+    shot: Bitmap?,
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var poster by remember { mutableStateOf<Bitmap?>(null) }
-    var failed by remember { mutableStateOf(false) }
+    val poster = shot
+    val failed = shot == null
     var saved by remember { mutableStateOf(false) }
-
-    LaunchedEffect(summary, page) {
-        poster = runCatching { renderReplayPoster(context, summary, holder, memberSince, page) }
-            .onFailure { failed = true }
-            .getOrNull()
-    }
 
     Column(
         Modifier
@@ -128,7 +124,7 @@ fun ReplayShareSheet(
             Modifier
                 .fillMaxWidth(0.42f)
                 .align(Alignment.CenterHorizontally)
-                .aspectRatio(9f / 16f)
+                .aspectRatio(shot?.let { it.width.toFloat() / it.height } ?: (9f / 16f))
                 .clip(com.music.bitchord.ui.appCorner(18))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
             contentAlignment = Alignment.Center,

@@ -1129,6 +1129,9 @@ private fun BitChordApp(
         val device = offlineLiked
         val rating = likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         when {
+            // Audiomix: podcast episodes and book chapters are not on YouTube; their heart is kept here.
+            song.videoId.startsWith("http") ->
+                if (com.music.bitchord.ui.home.Loved.hasEpisode(song)) LikeStatus.LIKE else LikeStatus.INDIFFERENT
             song.localUri?.let { it in device } == true -> LikeStatus.LIKE
             com.music.bitchord.data.Hearts.isOnYouTube(song) && rating != LikeStatus.INDIFFERENT -> rating
             com.music.bitchord.data.Hearts.isLiked(song) -> LikeStatus.LIKE
@@ -1137,6 +1140,7 @@ private fun BitChordApp(
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
         val like = likeStatusOf(song) != LikeStatus.LIKE
+        if (song.videoId.startsWith("http")) com.music.bitchord.ui.home.Loved.toggleEpisode(song)
         com.music.bitchord.data.Hearts.setOnDevice(song, like)
         // Audiomix: a liked song downloads by itself; un-liking leaves the file where it is.
         if (like && song.localUri == null && com.music.bitchord.data.Hearts.isOnYouTube(song)) {

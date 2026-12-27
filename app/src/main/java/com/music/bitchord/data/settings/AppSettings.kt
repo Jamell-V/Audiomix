@@ -202,6 +202,7 @@ enum class SongSort {
 object AppSettings {
 
     private lateinit var prefs: SharedPreferences
+    private lateinit var pages: SharedPreferences
 
     /** Only for the Discord, WebDAV and SMB secrets — everything else on here is plain prefs. */
     private lateinit var authStore: AuthStore
@@ -1011,6 +1012,7 @@ object AppSettings {
      */
     fun init(context: Context, authStore: AuthStore) {
         prefs = context.getSharedPreferences("bitchord_settings", Context.MODE_PRIVATE)
+        pages = context.getSharedPreferences("audiomix_pages", Context.MODE_PRIVATE)
         this.authStore = authStore
         val app = context.applicationContext
         com.music.bitchord.ui.home.HomeCollections.downloads = { com.music.bitchord.download.Downloads.getDownloadedSongs(app) }
@@ -1191,7 +1193,6 @@ object AppSettings {
         // Audiomix: shared screens (the player, Home) save their settings through here.
         com.music.bitchord.ui.CustomizeStore.save = { name, value -> setCustom(name, value) }
         // The ready-made pages' songs are large, so they have a file of their own.
-        val pages = context.getSharedPreferences("audiomix_pages", Context.MODE_PRIVATE)
         fun fileFor(name: String) = if (name.startsWith("mix_")) pages else prefs
         com.music.bitchord.ui.CustomizeStore.saveText = { name, value -> fileFor(name).edit().putString("audiomix_$name", value).apply() }
         com.music.bitchord.ui.Customize.replayGlass.value = 0

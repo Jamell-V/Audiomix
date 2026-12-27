@@ -167,12 +167,11 @@ object AppUpdateChecker {
      * What changed in every release after [since] up to this one, newest first, as
      * the releases' own bullet lines. Null when GitHub can't be reached.
      */
-    suspend fun changesSince(since: String?): String? = withContext(Dispatchers.IO) {
+    suspend fun changesSince(since: String?, here: String = BuildConfig.VERSION_NAME): String? = withContext(Dispatchers.IO) {
         runCatching {
             val request = Request.Builder().url("https://api.github.com/repos/Jamell-V/BitChord/releases?per_page=15").build()
             val body = updateClient.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null }
                 ?: return@runCatching null
-            val here = BuildConfig.VERSION_NAME
             json.parseToJsonElement(body).jsonArray.mapNotNull { it as? JsonObject }
                 .filter { release ->
                     val v = release["tag_name"]?.jsonPrimitive?.contentOrNull?.removePrefix("v") ?: return@filter false

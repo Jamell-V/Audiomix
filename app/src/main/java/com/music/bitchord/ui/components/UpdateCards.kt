@@ -154,6 +154,11 @@ fun WhatsNewTour() {
         changes = emptyList()
     }
     LaunchedEffect(Unit) {
+        // Photographing the pop-up itself: what 1.0.349 shows someone coming from 348.
+        if (com.music.bitchord.data.ShotMode.request == "tour") {
+            changes = parseChanges(AppUpdateChecker.changesSince("1.0.348", "1.0.349"))
+            return@LaunchedEffect
+        }
         val seen = store.getString("toured", null)
         if (seen == BuildConfig.VERSION_NAME) return@LaunchedEffect
         val pkg = runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()

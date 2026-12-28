@@ -4381,7 +4381,8 @@ private fun BitChordApp(
                                 pullState = libraryPull,
                                 contentPadding = rootPadding(listPadding),
                                 links = libraryLinks(downloadedReleases),
-                                deviceItems = libraryDeviceItems(downloadedReleases) + localPlaylistItems,
+                                // Your own playlists; what you downloaded is inside Downloads.
+                                deviceItems = localPlaylistItems,
                             )
                         }
                     }

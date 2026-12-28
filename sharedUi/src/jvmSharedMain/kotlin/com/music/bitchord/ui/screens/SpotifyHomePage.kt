@@ -1004,8 +1004,7 @@ internal fun SpotifyHomePage(
                 items(mixCards, key = { it.key }) { card ->
                     val index = mixCards.indexOf(card)
                     CardView(card, fittedWidth(BigCard), false, { BandArt(card.art, "Daily Mix %02d".format(index + 1), Color(0xFF00E5FF), Color.Black) }, {
-                        val m = mixes[index]
-                        page("mix-$index", m.name, m.who, m.songs.first().thumbnailUrl, m.songs, "Made For")
+                        mixes.getOrNull(index)?.let { m -> page("mix-$index", m.name, m.who, m.songs.first().thumbnailUrl, m.songs, "Made For") }
                     }, {})
                 }
             }
@@ -1062,12 +1061,12 @@ internal fun SpotifyHomePage(
                 ShelfRow(PaddingValues(horizontal = PAGE_GUTTER), Arrangement.spacedBy(16.dp)) {
                     items(cards, key = { it.key }) { card ->
                         val index = cards.indexOf(card)
-                        val songs = radios[index].second
+                        val songs = radios.getOrNull(index)?.second.orEmpty()
                         val others = songs.filter { firstName(it.artist) != card.title }.distinctBy { firstName(it.artist) }
                         CardView(card, fittedWidth(BigCard), false, {
-                            RadioArt(card.title, card.art, others.getOrNull(0)?.thumbnailUrl, others.getOrNull(1)?.thumbnailUrl, RadioColours[index % RadioColours.size])
+                            RadioArt(card.title, card.art, others.getOrNull(0)?.thumbnailUrl, others.getOrNull(1)?.thumbnailUrl, RadioColours[index.coerceAtLeast(0) % RadioColours.size])
                         }, {
-                            page("radio-${radios[index].first.videoId}", "${card.title} Radio", card.subtitle, card.art, songs, "Recommended Stations")
+                            page("radio-${card.key.substringAfter(':')}", "${card.title} Radio", card.subtitle, card.art, songs, "Recommended Stations")
                         }, { hold(card) })
                     }
                 }
@@ -1105,7 +1104,7 @@ internal fun SpotifyHomePage(
     }
     val allMixes = (topMixes + artistMixes).distinctBy { it.first.lowercase() }.take(8)
     row("Your top mixes", allMixes.map { it.second }, showTitle = false, art = { card, index ->
-        StripeArt(card.art, "${allMixes[index].first} Mix", MixStripes[index % MixStripes.size])
+        StripeArt(card.art, allMixes.firstOrNull { it.second.key == card.key }?.let { "${it.first} Mix" } ?: card.title, MixStripes[index.coerceAtLeast(0) % MixStripes.size])
     })
 
     station(seeds.getOrNull(3), "Made for you", seedName(3), "made-2")

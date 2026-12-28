@@ -22,6 +22,7 @@ object RadioNav {
         Radio.load(app)
         RadioTape.init(app)
         com.music.bitchord.ui.LiveRadio.openSong = { RadioSong.heard = it }
+        com.music.bitchord.ui.LiveRadio.onHeard = { RadioSong.prepare(app.applicationContext, it) }
     }
 
     /** Draws the radio when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */

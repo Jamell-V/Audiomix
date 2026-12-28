@@ -1,5 +1,13 @@
 package com.music.bitchord.beta
 
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import coil3.request.ImageRequest
+import coil3.SingletonImageLoader
+import androidx.compose.material3.CircularProgressIndicator
+import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,28 +61,62 @@ object RadioSong {
     /** Set by the app, which owns the hearts. */
     var liked by mutableStateOf<(Song) -> Boolean>({ false })
     var like: (Song) -> Unit = {}
+
+    /** What was found for one heard name. [song] is null when nothing was. */
+    class Found(val song: Song?, val sure: Boolean, val related: List<Song>)
+
+    val ready = mutableStateMapOf<String, Found>()
+    private val order = ArrayDeque<String>()
+    private val busy = HashSet<String>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+    /** Finds the song, the songs like it and their covers, ahead of the page being opened. */
+    fun prepare(context: Context, heard: String) {
+        val have = ready[heard]
+        if (have?.song != null && have.related.isNotEmpty() || !busy.add(heard)) return
+        scope.launch {
+            try {
+                val found = have?.song?.let { listOf(it) } ?: YtMusicRepository.search(heard, SearchFilter.SONGS).getOrNull().orEmpty()
+                    .filterIsInstance<SearchResult.Track>().map { it.song }
+                val same = found.take(6).firstOrNull { LiveRadio.matches(heard, it.title, it.artist) }
+                val song = same ?: found.firstOrNull()
+                val sure = have?.sure ?: (same != null)
+                keep(heard, Found(song, sure, emptyList()))
+                if (song != null) {
+                    warm(context, listOf(song))
+                    val related = YtMusicRepository.radio(song.videoId).getOrNull().orEmpty().filter { it.videoId != song.videoId }.take(30)
+                    keep(heard, Found(song, sure, related))
+                    warm(context, related)
+                }
+            } finally {
+                busy.remove(heard)
+            }
+        }
+    }
+
+    private fun keep(heard: String, found: Found) {
+        if (heard !in ready) order.addLast(heard)
+        ready[heard] = found
+        while (order.size > 30) ready.remove(order.removeFirst())
+    }
+
+    private fun warm(context: Context, songs: List<Song>) {
+        val loader = SingletonImageLoader.get(context)
+        songs.forEach { one -> one.thumbnailUrl?.let { loader.enqueue(ImageRequest.Builder(context).data(it).build()) } }
+    }
 }
 
 @Composable
 internal fun RadioSongPage() {
     val heard = RadioSong.heard ?: return
     val context = LocalContext.current.applicationContext
-    var song by remember(heard) { mutableStateOf<Song?>(null) }
-    var sure by remember(heard) { mutableStateOf(true) }
-    var looking by remember(heard) { mutableStateOf(true) }
-    var related by remember(heard) { mutableStateOf<List<Song>>(emptyList()) }
+    LaunchedEffect(heard) { RadioSong.prepare(context, heard) }
+    val found = RadioSong.ready[heard]
+    val song = found?.song
+    val sure = found?.sure != false
+    val looking = found == null
+    val related = found?.related.orEmpty()
     val saved by Downloads.saved.collectAsState()
-    LaunchedEffect(heard) {
-        val found = YtMusicRepository.search(heard, SearchFilter.SONGS).getOrNull().orEmpty()
-            .filterIsInstance<SearchResult.Track>().map { it.song }
-        val same = found.take(6).firstOrNull { LiveRadio.matches(heard, it.title, it.artist) }
-        sure = same != null
-        song = same ?: found.firstOrNull()
-        looking = false
-        song?.let { on ->
-            related = YtMusicRepository.radio(on.videoId).getOrNull().orEmpty().filter { it.videoId != on.videoId }.take(30)
-        }
-    }
     fun close() { RadioSong.heard = null }
     fun play(songs: List<Song>, index: Int) {
         PodcastNav.start(songs, index)
@@ -98,6 +140,7 @@ internal fun RadioSongPage() {
                         }
                         val on = song
                         if (on == null) {
+                            if (looking) CircularProgressIndicator(Modifier.padding(top = 32.dp), color = cs.primary)
                             Text(
                                 if (looking) "Looking for $heard" else "Couldn't find $heard",
                                 Modifier.padding(24.dp), color = cs.onBackground, fontSize = 16.sp, textAlign = TextAlign.Center,

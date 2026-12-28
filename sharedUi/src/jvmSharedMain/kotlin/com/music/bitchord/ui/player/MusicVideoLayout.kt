@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.CloseFullscreen
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -482,8 +484,8 @@ internal fun PlayerVideoFrame(
                 VideoQualityBox(onClick = onOpenQuality)
                 if (!fillsCover) VideoChip(Icons.Rounded.AspectRatio, "Fit or fill", onToggleCrop)
                 VideoChip(
-                    if (fillsCover) Icons.Rounded.CropDin else Icons.Rounded.CropPortrait,
-                    if (fillsCover) "Show as a card" else "Fill like the cover",
+                    if (fillsCover) Icons.Rounded.CloseFullscreen else Icons.Rounded.OpenInFull,
+                    if (fillsCover) "Show as a card" else "Expand",
                     onToggleLayout,
                 )
                 VideoChip(Icons.Rounded.Fullscreen, "Full screen", onFullscreen)

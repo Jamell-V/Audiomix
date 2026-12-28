@@ -44,6 +44,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
@@ -140,34 +142,53 @@ internal fun RadioScreen() {
     // Tapping a station plays it and shows its page.
     val tune: (Station) -> Unit = { Radio.play(context, it); about = it }
     var hidden by remember { mutableStateOf(false) }
+    // How far the title, search, tabs and layout switch have been pushed up, out of the way.
+    var headerHeight by remember { mutableIntStateOf(0) }
+    var headerGone by remember { mutableFloatStateOf(0f) }
     val scrolling = remember {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (available.y < -6f) hidden = true else if (available.y > 6f) hidden = false
-                return Offset.Zero
+                if (about != null) return Offset.Zero
+                // The header moves first, then the stations; scrolling back brings it straight down.
+                val was = headerGone
+                headerGone = (was - available.y).coerceIn(0f, headerHeight.toFloat())
+                return Offset(0f, was - headerGone)
             }
         }
     }
     // A new list starts with the player showing.
-    LaunchedEffect(tab, open, about, typed) { hidden = false }
+    LaunchedEffect(tab, open, about, typed) {
+        hidden = false
+        headerGone = 0f
+    }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val cs = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = cs.background) {
             Column(Modifier.fillMaxSize().prismPage(cs.background).statusBarsPadding().navigationBarsPadding()) {
-                Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Box(Modifier.align(Alignment.CenterStart)) { Ring(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { back() } }
-                    Text(
-                        if (about != null) "Station" else open?.name ?: "Live Radio", Modifier.align(Alignment.Center).padding(horizontal = 56.dp), maxLines = 1,
-                        overflow = TextOverflow.Ellipsis, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground,
-                    )
-                }
                 val station = about
-                if (station == null) {
-                    SearchBar(typed) { typed = it; open = null }
-                    Tabs(tab) { tab = it; open = null; typed = "" }
-                    // Grid or list, under the tabs.
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
-                        LayoutSwitch { RadioLook.swap(context) }
+                Column(
+                    Modifier.fillMaxWidth().clipToBounds().layout { measurable, limits ->
+                        val whole = measurable.measure(limits)
+                        headerHeight = whole.height
+                        val gone = headerGone.toInt().coerceIn(0, whole.height)
+                        layout(whole.width, whole.height - gone) { whole.place(0, -gone) }
+                    },
+                ) {
+                    Box(Modifier.fillMaxWidth().padding(16.dp)) {
+                        Box(Modifier.align(Alignment.CenterStart)) { Ring(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { back() } }
+                        Text(
+                            if (about != null) "Station" else open?.name ?: "Live Radio", Modifier.align(Alignment.Center).padding(horizontal = 56.dp), maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground,
+                        )
+                    }
+                    if (station == null) {
+                        SearchBar(typed) { typed = it; open = null }
+                        Tabs(tab) { tab = it; open = null; typed = "" }
+                        // Grid or list, under the tabs.
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                            LayoutSwitch { RadioLook.swap(context) }
+                        }
                     }
                 }
                 Box(Modifier.weight(1f).nestedScroll(scrolling)) {

@@ -65,6 +65,7 @@ import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.tv.components.LocalTvChrome
 import com.music.bitchord.ui.tv.components.TvArtwork
 import com.music.bitchord.ui.tv.components.TvChrome
+import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.tv.components.TvTabIcon
 import com.music.bitchord.ui.tv.components.TvTabPill
 import com.music.bitchord.ui.tv.components.rememberDominantCardColor
@@ -595,6 +596,11 @@ private fun TvTopBar(
                 }
                 TvTabPill(
                     label = tab.label,
+                    icon = when (tab) {
+                        TvDestination.HOME -> BitChordIcons.Home
+                        TvDestination.EXPLORE -> BitChordIcons.TabExplore
+                        else -> BitChordIcons.TabLibrary
+                    },
                     selected = destination == tab,
                     interactionSource = interaction,
                     onClick = { onSelect(tab) },
@@ -603,19 +609,20 @@ private fun TvTopBar(
             }
             TvTabPill(
                 label = "Now Playing",
+                icon = BitChordIcons.Play,
                 selected = false,
                 modifier = downToContent,
                 onClick = onOpenNowPlaying,
             )
             TvTabIcon(
-                icon = Icons.Rounded.Search,
+                icon = BitChordIcons.TabSearch,
                 contentDescription = "Search",
                 selected = destination == TvDestination.SEARCH,
                 onClick = { onSelect(TvDestination.SEARCH) },
                 modifier = downToContent.then(if (destination == TvDestination.SEARCH) Modifier.focusRequester(tabFocus) else Modifier),
             )
             TvTabIcon(
-                icon = Icons.Rounded.Settings,
+                icon = com.music.bitchord.ui.icons.Sym.Settings,
                 contentDescription = "Settings",
                 selected = destination == TvDestination.SETTINGS,
                 onClick = { onSelect(TvDestination.SETTINGS) },

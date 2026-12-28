@@ -570,6 +570,7 @@ fun TvTabPill(
     modifier: Modifier = Modifier,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     leading: (@Composable () -> Unit)? = null,
+    icon: ImageVector? = null,
 ) {
     val focused by interactionSource.collectIsFocusedAsState()
     Row(
@@ -585,14 +586,18 @@ fun TvTabPill(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         leading?.invoke()
+        val content = when {
+            focused -> TvGlass.OnPlatter
+            selected -> TvGlass.TextPrimary
+            else -> TvGlass.TextPrimary.copy(alpha = 0.66f)
+        }
+        if (icon != null) {
+            Icon(imageVector = icon, contentDescription = null, tint = content, modifier = Modifier.size(15.dp))
+        }
         Text(
             text = label,
             style = TvType.Tab,
-            color = when {
-                focused -> TvGlass.OnPlatter
-                selected -> TvGlass.TextPrimary
-                else -> TvGlass.TextPrimary.copy(alpha = 0.66f)
-            },
+            color = content,
             maxLines = 1,
         )
     }

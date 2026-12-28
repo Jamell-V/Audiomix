@@ -1,0 +1,161 @@
+package com.music.bitchord.beta
+
+import org.json.JSONArray
+import org.json.JSONObject
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Element
+import org.jsoup.nodes.Node
+import org.jsoup.nodes.TextNode
+import java.net.URL
+
+/** A run of bold ('b') or italic ('i') inside a paragraph, as the publisher wrote it. */
+data class Span(val start: Int, val end: Int, val style: Char)
+
+/** One part of a story: words ("p", "h", "li", "quote", "tweet") or a picture with its caption. */
+data class Block(
+    val text: String,
+    val picture: String?,
+    val kind: String = "p",
+    val spans: List<Span> = emptyList(),
+    val caption: String = "",
+)
+
+class Article(val lead: String?, val blocks: List<Block>)
+
+/** Reads a publisher's page into blocks: their words, their styling and their pictures, without the adverts. */
+internal object ArticlePage {
+    private val bodies = listOf(
+        "#storytext", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
+        "[itemprop=articleBody]", ".post-content", ".article-body", "article",
+    )
+    private val unwanted = Regex(
+        "(?i)(^|[\\s_-])(ad|ads|adv|advert\\w*|adsbygoogle|banner\\w*|sponsor\\w*|promo\\w*|related|relatedposts|newsletter|subscribe|" +
+            "share|sharing|sharedaddy|social|comments?|sidebar|widget|recommend\\w*|outbrain|taboola|mgid|code-block|g-single|a-single|" +
+            "more-on|more-stories|author|byline)($|[\\s_-])",
+    )
+    private val adName = Regex("(?i)(banner|advert|sponsor|promo|[-_/]ads?[-_./]|300x250|336x280|728x90|320x50|320x100|300x600|160x600|970x250|970x90)")
+    private val notPictures = listOf("logo", "icon", "avatar", "gravatar", "sprite", "pixel", "placeholder", "emoji", ".svg", ".gif")
+
+    fun isAdvert(url: String) = adName.containsMatchIn(url.substringBefore('?'))
+
+    fun read(html: String, base: String): List<Block> = runCatching {
+        val doc = Jsoup.parse(html, base)
+        val body = bodies.firstNotNullOfOrNull { sel -> doc.select(sel).maxByOrNull { it.select("p").size }?.takeIf { it.select("p").size >= 2 } }
+            ?: doc.body()
+        body.select("script,style,nav,footer,aside,header,form,noscript,button,svg,iframe,ins,select").remove()
+        body.select("[class],[id]").toList().filter { it !== body && unwanted.containsMatchIn(it.className() + " " + it.id()) }.forEach { it.remove() }
+        val out = ArrayList<Block>()
+        val seen = HashSet<String>()
+        body.childNodes().forEach { walk(it, base, out, seen) }
+        // Advert pictures sit after the story ends: a picture there is kept only if it has a caption.
+        val last = out.indexOfLast { it.picture == null }
+        out.filterIndexed { i, b -> b.picture == null || i < last || b.caption.isNotBlank() }
+    }.getOrDefault(emptyList())
+
+    private fun walk(node: Node, base: String, out: ArrayList<Block>, seen: HashSet<String>) {
+        val e = node as? Element ?: return
+        when (e.tagName()) {
+            "img" -> picture(e, base, "", out, seen)
+            "figure" -> {
+                val quote = e.selectFirst("blockquote")
+                if (quote != null) walk(quote, base, out, seen)
+                val caption = e.selectFirst("figcaption")?.text().orEmpty()
+                e.select("img").forEach { picture(it, base, caption, out, seen) }
+            }
+            "blockquote" -> {
+                val tweet = e.hasClass("twitter-tweet") || e.select("a[href*=twitter.com], a[href*=//x.com]").isNotEmpty()
+                val parts = if (e.select("p").isNotEmpty()) e.select("p").toList() else listOf(e)
+                parts.forEach { words(it, if (tweet) "tweet" else "quote", out) }
+                // Who posted it follows the words of a tweet.
+                if (tweet) e.ownText().trim().takeIf { it.length > 3 }?.let { out.add(Block(it, null, "tweet")) }
+            }
+            "h2", "h3", "h4" -> words(e, "h", out)
+            "li" -> words(e, "li", out)
+            "p" -> {
+                words(e, "p", out)
+                e.select("img").forEach { picture(it, base, "", out, seen) }
+            }
+            else -> {
+                e.childNodes().forEach { walk(it, base, out, seen) }
+                // Some sites put a paragraph's words straight into a box.
+                if (e.tagName() == "div" && e.children().all { !it.tag().isBlock } && e.ownText().length > 80) words(e, "p", out)
+            }
+        }
+    }
+
+    private val junk = listOf("subscribe", "sign up", "newsletter", "cookie", "all rights reserved", "hide caption", "toggle caption", "follow us", "appeared first on", "you can share this story", "advertisement")
+
+    private fun words(e: Element, kind: String, out: ArrayList<Block>) {
+        val text = StringBuilder()
+        val spans = ArrayList<Span>()
+        fun add(node: Node) {
+            when (node) {
+                is TextNode -> {
+                    var t = node.wholeText.replace(Regex("\\s+"), " ")
+                    if (text.isEmpty() || text.last() == ' ') t = t.trimStart()
+                    text.append(t)
+                }
+                is Element -> {
+                    if (node.tagName() == "br") { if (text.isNotEmpty() && text.last() != ' ') text.append(' '); return }
+                    val from = text.length
+                    node.childNodes().forEach { add(it) }
+                    val style = when (node.tagName()) { "em", "i", "cite", "q" -> 'i'; "strong", "b" -> 'b'; else -> null }
+                    if (style != null && text.length > from) spans.add(Span(from, text.length, style))
+                }
+            }
+        }
+        e.childNodes().forEach { add(it) }
+        val done = text.toString().trimEnd()
+        val least = if (kind == "p") 25 else 3
+        if (done.length < least || junk.any { done.length < 220 && done.contains(it, true) }) return
+        if (out.lastOrNull()?.text == done) return
+        out.add(Block(done, null, kind, spans.map { Span(it.start.coerceAtMost(done.length), it.end.coerceAtMost(done.length), it.style) }))
+    }
+
+    private fun picture(img: Element, base: String, caption: String, out: ArrayList<Block>, seen: HashSet<String>) {
+        if (out.count { it.picture != null } >= 40) return
+        val src = listOf("data-src", "data-lazy-src", "data-original", "src").map { img.attr(it) }
+            .firstOrNull { it.isNotBlank() && !it.startsWith("data:") } ?: return
+        val full = runCatching { URL(URL(base), src).toString() }.getOrNull() ?: return
+        if (notPictures.any { full.contains(it, true) } || isAdvert(full) || adName.containsMatchIn(img.attr("alt"))) return
+        val w = img.attr("width").toIntOrNull()
+        val h = img.attr("height").toIntOrNull()
+        if (w != null && w < 200) return
+        if (w != null && h != null && (w to h) in listOf(300 to 250, 336 to 280, 728 to 90, 320 to 50, 300 to 600, 160 to 600, 970 to 250, 468 to 60)) return
+        // A picture that is a link to somebody else's site is an advert.
+        val link = img.parents().firstOrNull { it.tagName() == "a" }?.absUrl("href").orEmpty()
+        if (link.startsWith("http") && !link.substringBefore('?').matches(Regex("(?i).*\\.(jpe?g|png|webp)")) && site(link) != site(base)) return
+        val key = full.substringBefore('?').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
+        if (seen.add(key)) out.add(Block("", full, caption = caption))
+    }
+
+    private fun site(url: String) = runCatching { URL(url).host.split('.').takeLast(2).joinToString(".") }.getOrDefault("")
+
+    fun save(article: Article): String {
+        val rows = JSONArray()
+        article.blocks.forEach { b ->
+            rows.put(JSONObject().put("text", b.text).put("picture", b.picture.orEmpty()).put("kind", b.kind).put("caption", b.caption)
+                .put("spans", b.spans.joinToString(";") { "${it.start},${it.end},${it.style}" }))
+        }
+        return JSONObject().put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
+    }
+
+    fun restore(text: String): Article {
+        val json = JSONObject(text)
+        val rows = json.getJSONArray("blocks")
+        return Article(
+            json.optString("lead").ifEmpty { null },
+            (0 until rows.length()).map { i ->
+                val o = rows.getJSONObject(i)
+                Block(
+                    o.optString("text"), o.optString("picture").ifEmpty { null }, o.optString("kind", "p"),
+                    o.optString("spans").split(';').mapNotNull { s ->
+                        val p = s.split(',')
+                        if (p.size == 3) Span(p[0].toInt(), p[1].toInt(), p[2][0]) else null
+                    },
+                    o.optString("caption"),
+                )
+            },
+        )
+    }
+}

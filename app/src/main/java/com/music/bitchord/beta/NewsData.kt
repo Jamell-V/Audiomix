@@ -1,7 +1,6 @@
 package com.music.bitchord.beta
 
 import android.content.Context
-import java.net.URL
 import org.json.JSONObject
 import org.json.JSONArray
 import kotlinx.coroutines.sync.withPermit
@@ -137,7 +136,8 @@ object News {
             story.image?.let { keepPicture(app, it) }
             val article = article(app, story)
             article.lead?.let { keepPicture(app, it); if (story.image == null) leads[story.link] = it }
-            article.blocks.forEach { block -> block.picture?.let { keepPicture(app, it) } }
+            // Saved ahead: the first few; a long gallery loads as it is read.
+            article.blocks.mapNotNull { it.picture }.take(8).forEach { keepPicture(app, it) }
         }
     }
 
@@ -169,7 +169,7 @@ object News {
                     if (f != null && title.isNotBlank() && link.startsWith("http")) {
                         val html = f["content:encoded"].orEmpty()
                         val image = f["image"] ?: picture.findAll(html + f["description"].orEmpty())
-                            .map { it.groupValues[1] }.firstOrNull { "pixel" !in it }
+                            .map { it.groupValues[1] }.firstOrNull { "pixel" !in it && !ArticlePage.isAdvert(it) }
                         val at = runCatching {
                             ZonedDateTime.parse(f["pubDate"]!!.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
                         }.getOrDefault(0L)
@@ -218,68 +218,36 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        val json = JSONObject(File(folder(context, "articles"), name(story.link)).readText())
-        val blocks = json.getJSONArray("blocks")
-        Article(
-            json.optString("lead").ifEmpty { null },
-            (0 until blocks.length()).map { i -> blocks.getJSONObject(i).let { Block(it.optString("text"), it.optString("picture").ifEmpty { null }) } },
-        )
+        ArticlePage.restore(File(folder(context, "articles2"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story): Article = withContext(Dispatchers.IO) {
         (kept(context, story)?.also { ready[story.link] = it }) ?: run {
             val page = fetch(story.link)
-            val lead = story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") }
-            val inside = page?.let { Regex("(?is)<article[\\s>].*</article>").find(it)?.value }
-            var blocks = inside?.let { blocks(it, story.link, lead) }.orEmpty()
-            if (blocks.count { it.picture == null } < 3) blocks = page?.let { words(it) }.orEmpty()
+            val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
+                ?.takeIf { !ArticlePage.isAdvert(it) }
+            val top = lead?.let(::fileName)
+            var blocks = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
+                .filterNot { it.picture != null && fileName(it.picture) == top }
+            // The feed's own copy stands in when the page gave far less.
             val carried = story.body.split("\n\n").filter { it.isNotBlank() }
-            if (carried.sumOf { it.length } > blocks.sumOf { it.text.length }) blocks = carried.map { Block(it, null) } + blocks.filter { it.picture != null }
+            if (carried.sumOf { it.length } > blocks.sumOf { it.text.length } * 2) {
+                blocks = carried.map { Block(it, null) } + blocks.filter { it.picture != null }
+            }
             val article = Article(lead, blocks.ifEmpty { listOf(Block(story.about, null)) })
             // Only a page that arrived is worth keeping; otherwise it is asked for again.
             if (page != null) {
                 ready[story.link] = article
-                val rows = JSONArray()
-                article.blocks.forEach { rows.put(JSONObject().put("text", it.text).put("picture", it.picture.orEmpty())) }
-                File(folder(context, "articles"), name(story.link)).writeText(JSONObject().put("lead", lead.orEmpty()).put("blocks", rows).toString())
+                File(folder(context, "articles2"), name(story.link)).writeText(ArticlePage.save(article))
             }
             article
         }
     }
 
-    private fun words(html: String) = paragraphs(html).map { Block(it, null) }
+    private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
 
     private val og = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"")
-    private val around = Regex("(?is)<(script|style|nav|footer|aside|header|form|noscript|figcaption)[\\s>].*?</\\1>")
-    private val piece = Regex("(?is)<p(?:\\s[^>]*)?>(.*?)</p>|<img\\s[^>]*>")
-    private val notPictures = listOf("logo", "icon", "avatar", "author", "byline", "sprite", "pixel", "placeholder", ".svg", ".gif")
-
-    private fun attribute(tag: String, name: String) =
-        Regex("(?i)\\s$name\\s*=\\s*[\"']([^\"']+)[\"']").find(tag)?.groupValues?.get(1)
-
-    private fun blocks(html: String, base: String, lead: String?): List<Block> {
-        val out = ArrayList<Block>()
-        val seen = hashSetOf(lead?.substringBefore('?')?.substringAfterLast('/').orEmpty())
-        var pictures = 0
-        fun picture(tag: String) {
-            if (pictures >= 8 || notPictures.any { tag.contains(it, true) }) return
-            if ((attribute(tag, "width")?.toIntOrNull() ?: 999) < 200) return
-            val src = (attribute(tag, "data-src") ?: attribute(tag, "src"))?.replace("&amp;", "&") ?: return
-            if (src.startsWith("data:")) return
-            val full = runCatching { URL(URL(base), src).toString() }.getOrNull() ?: return
-            if (seen.add(full.substringBefore('?').substringAfterLast('/'))) { out.add(Block("", full)); pictures++ }
-        }
-        piece.findAll(around.replace(html, " ")).forEach { found ->
-            if (found.value.startsWith("<img", true)) picture(found.value)
-            else {
-                Regex("(?is)<img\\s[^>]*>").findAll(found.value).forEach { picture(it.value) }
-                val text = plain(found.groupValues[1])
-                if (text.length > 30 && junk.none { text.length < 220 && text.contains(it, true) }) out.add(Block(text, null))
-            }
-        }
-        return out
-    }
 
     /** Lead pictures found on article pages, for feeds that send none. */
     val leads = mutableStateMapOf<String, String>()
@@ -302,12 +270,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 3 * 86_400_000L
-            listOf("articles", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }
-
-/** A paragraph, or a picture between paragraphs. */
-data class Block(val text: String, val picture: String?)
-
-class Article(val lead: String?, val blocks: List<Block>)

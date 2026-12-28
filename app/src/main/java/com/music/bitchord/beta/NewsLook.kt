@@ -22,7 +22,7 @@ internal object NewsLook {
     const val LARGEST = 1.6f
     val fonts = listOf("App" to 0, "Manrope" to R.font.prism_manrope, "Serif" to R.font.prism_fraunces,
         "Easy read" to R.font.prism_atkinson_hyperlegible_next, "Rounded" to R.font.prism_nunito, "Outfit" to R.font.prism_outfit)
-    val papers = listOf("Same as app", "Light", "Dim", "Black")
+    val papers = listOf("Same as app", "Light", "Dim", "Black", "White")
 
     var layout by mutableStateOf(0)
         private set

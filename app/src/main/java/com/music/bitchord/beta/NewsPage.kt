@@ -1,6 +1,7 @@
 package com.music.bitchord.beta
 
 import android.content.Intent
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -75,7 +76,7 @@ import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.prismPage
 import kotlinx.coroutines.delay
 
-private fun ago(at: Long): String {
+internal fun ago(at: Long): String {
     if (at <= 0) return ""
     val minutes = ((System.currentTimeMillis() - at) / 60_000).coerceAtLeast(0)
     return when {
@@ -90,22 +91,23 @@ private fun ago(at: Long): String {
 @Composable
 internal fun NewsScreen() {
     val context = LocalContext.current
-    remember { NewsLook.load(context); News.tidy(context); true }
+    remember { NewsLook.load(context); Marks.load(context); News.tidy(context); true }
     var story by remember { mutableStateOf<Story?>(null) }
     // 0 nothing, 1 subjects, 2 the reading look.
     var sheet by remember { mutableIntStateOf(0) }
+    var marks by remember { mutableStateOf(false) }
+    var showRead by remember { mutableStateOf(false) }
     Dialog(
-        onDismissRequest = { if (sheet != 0) sheet = 0 else if (story != null) story = null else BetaNav.news = false },
+        onDismissRequest = { if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) story = null else if (showRead) showRead = false else BetaNav.news = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Paper {
             val cs = MaterialTheme.colorScheme
             Surface(Modifier.fillMaxSize(), color = cs.background) {
                 // Black is left plain so it stays truly black.
-                val page = if (NewsLook.paper == 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+                val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
                 Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
                     var topic by remember { mutableStateOf(News.regions.first()) }
-                    var showRead by remember { mutableStateOf(false) }
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
                     var updated by remember { mutableStateOf(0L) }
                     var asked by remember { mutableIntStateOf(0) }
@@ -132,31 +134,38 @@ internal fun NewsScreen() {
                     val shown = if (showRead) NewsLook.read.toList() else all?.filterNot { NewsLook.isRead(it.link) }
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
-                            Box(Modifier.fillMaxWidth().padding(16.dp)) {
-                                Box(Modifier.align(Alignment.CenterStart)) { Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { BetaNav.news = false } }
-                                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("News", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
-                                    val under = listOfNotNull(topic.name.takeIf { topic in News.subjects && !showRead }, "Updated ${ago(updated)}".takeIf { updated > 0 && !showRead })
-                                    if (under.isNotEmpty()) Text(under.joinToString(" · "), fontSize = 12.sp, color = cs.onSurfaceVariant)
+                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else BetaNav.news = false }
+                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                                    Text(if (showRead) "Read" else "News", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, maxLines = 1)
+                                    val under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
+                                        topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 },
+                                    ).joinToString(" · ")
+                                    if (under.isNotEmpty()) Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                                 }
-                                Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        Modifier.height(44.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f))
+                                            .border(1.dp, cs.primary.copy(alpha = 0.35f), CircleShape).clickable { showRead = true }.padding(horizontal = 14.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(Icons.Rounded.History, "Stories you have read", tint = cs.primary, modifier = Modifier.size(20.dp))
+                                        Text("Read", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, maxLines = 1)
+                                    }
                                     Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
                                     Round(Icons.Rounded.Refresh, "Refresh") {
                                         // What was on top moves down, so a refresh always shows something else.
                                         NewsLook.pass(shown.orEmpty().take(6))
-                                        showRead = false; forced = true; stories = null; asked++
+                                        forced = true; stories = null; asked++
                                     }
                                 }
                             }
                         }
-                        item {
-                            Chips(News.regions.map { it.name } + "Read", if (showRead) "Read" else topic.name) { name ->
-                                if (name == "Read") showRead = true
-                                else {
-                                    showRead = false
-                                    val next = News.regions.first { it.name == name }
-                                    if (next !== topic) { stories = null; topic = next }
-                                }
+                        if (!showRead) item {
+                            Chips(News.regions.map { it.name }, topic.name) { name ->
+                                val next = News.regions.first { it.name == name }
+                                if (next !== topic) { stories = null; topic = next }
                             }
                         }
                         when {
@@ -174,7 +183,8 @@ internal fun NewsScreen() {
                             }
                         }
                     }
-                    story?.let { Reader(it, { sheet = 2 }) { story = null } }
+                    story?.let { Reader(it, { marks = true }, { sheet = 2 }) { story = null } }
+                    if (marks) Highlights(onOpen = { story = it; marks = false }) { marks = false }
                     Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
                         Subjects(topic) { chosen ->
                             if (chosen !== topic) { stories = null; topic = chosen }
@@ -197,6 +207,8 @@ private fun Paper(content: @Composable () -> Unit) {
             onBackground = Color(0xFF111114), onSurface = Color(0xFF111114), onSurfaceVariant = Color(0xFF5E6068), primary = app.primary)
         2 -> darkColorScheme(background = Color(0xFF22242A), surface = Color(0xFF2C2F37), surfaceVariant = Color(0xFF363A44),
             onBackground = Color(0xFFEDEEF2), onSurface = Color(0xFFEDEEF2), onSurfaceVariant = Color(0xFFB4B7C2))
+        4 -> lightColorScheme(background = Color.White, surface = Color.White, surfaceVariant = Color(0xFFF2F2F3),
+            onBackground = Color.Black, onSurface = Color.Black, onSurfaceVariant = Color(0xFF55565C), primary = app.primary)
         3 -> darkColorScheme(background = Color.Black, surface = Color(0xFF0E0E10), surfaceVariant = Color(0xFF1C1C20),
             onBackground = Color(0xFFF2F2F4), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA6A6AE))
         else -> app
@@ -219,7 +231,7 @@ private fun Paper(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Round(icon: ImageVector, label: String, onClick: () -> Unit) {
+internal fun Round(icon: ImageVector, label: String, onClick: () -> Unit) {
     Box(
         Modifier.size(44.dp).clip(CircleShape).background(glassFill(MaterialTheme.colorScheme.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -380,7 +392,7 @@ private fun ReadingLook() {
     }
     Heading("Background")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black)
+        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black, Color.White)
         NewsLook.papers.forEachIndexed { i, name ->
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { NewsLook.setPaper(context, i) }.padding(4.dp)) {
                 Box(
@@ -395,7 +407,7 @@ private fun ReadingLook() {
 }
 
 @Composable
-private fun Picture(url: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
+internal fun Picture(url: String, modifier: Modifier, scale: ContentScale = ContentScale.Crop) {
     val context = LocalContext.current
     val model = remember(url) { News.picture(context, url) }
     AsyncImage(model, null, modifier.background(MaterialTheme.colorScheme.surfaceVariant), contentScale = scale)
@@ -406,7 +418,7 @@ private fun Card(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).clickable(onClick = onClick)) {
+    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).border(1.dp, if (NewsLook.paper == 4) Color(0xFFE6E6E9) else Color.Transparent, shape).clickable(onClick = onClick)) {
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.fillMaxWidth().aspectRatio(2.2f)) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
@@ -429,39 +441,3 @@ private fun Line(story: Story, onClick: () -> Unit) {
     }
 }
 
-@Composable
-private fun Reader(story: Story, onLook: () -> Unit, onBack: () -> Unit) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    var article by remember(story.link) { mutableStateOf(News.ready(story)) }
-    val size = 17 * NewsLook.scale
-    LaunchedEffect(story.link) { article = News.article(context, story) }
-    Surface(Modifier.fillMaxSize(), color = cs.background) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            item {
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-                    Spacer(Modifier.weight(1f))
-                    Box(Modifier.clip(CircleShape).clickable(onClick = onLook).padding(14.dp)) {
-                        Text("Aa", fontWeight = FontWeight.Bold, color = cs.onBackground)
-                    }
-                }
-            }
-            item { Text(story.title, fontSize = (26 * NewsLook.scale).sp, lineHeight = (32 * NewsLook.scale).sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground) }
-            item { Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            (story.image ?: article.lead)?.let { item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), ContentScale.FillWidth) } }
-            items(article.blocks) { block ->
-                if (block.picture != null) Picture(block.picture, Modifier.appear().fillMaxWidth().clip(RoundedCornerShape(16.dp)), ContentScale.FillWidth)
-                else Text(block.text, fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground, modifier = Modifier.appear())
-            }
-            item {
-                Text(
-                    "Read at the source", color = cs.primary, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).clickable {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(story.link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }.padding(vertical = 8.dp),
-                )
-            }
-        }
-    }
-}

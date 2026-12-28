@@ -25,7 +25,7 @@ import com.music.bitchord.data.model.withCorrectedType
 object SearchHistory {
 
     /** Deep enough to be useful, shallow enough that the list stays scannable. */
-    private const val MAX_ENTRIES = 20
+    private const val MAX_ENTRIES = 5
 
     private lateinit var prefs: SharedPreferences
     private val json = Json
@@ -78,6 +78,8 @@ object SearchHistory {
         _recent.value = runCatching {
             json.decodeFromString(serializer, prefs.getString(KEY_HISTORY, null) ?: "[]")
                 .map { it.withCorrectedType() }
+                // Only the five newest are kept; older lists are trimmed as they load.
+                .take(MAX_ENTRIES)
         }.getOrDefault(emptyList())
         _addonRecent.value = runCatching {
             json.decodeFromString(addonSerializer, prefs.getString(KEY_ADDON_HISTORY, null) ?: "[]")

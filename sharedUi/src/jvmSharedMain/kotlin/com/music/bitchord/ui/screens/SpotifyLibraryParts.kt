@@ -141,17 +141,19 @@ internal fun LazyListScope.spotifyLibrary(
     // Local music then Downloads, straight under Liked Audiobooks.
     val (marked, folders) = links.partition { it.logo != null }
     val folderEntries = folders
+        // On this phone holds these two and nothing else.
+        .filter { it.item.browseId == "local:all" || it.item.browseId == "local:downloads" }
         .sortedBy { when (it.item.browseId) { "local:all" -> 0; "local:downloads" -> 1; else -> 2 } }
         .map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }
     val mine = listOf(liked, podcasts, audiobooks)
-    val phone = deviceItems.map { LibraryEntry(it, 2, "On this phone") }
+    val own = deviceItems.map { LibraryEntry(it, 0, listOfNotNull("Playlist", it.subtitle.takeIf { s -> s.isNotBlank() }).joinToString(" \u2022 ")) }
     val topTen = oneEach.sortedBy { rank[it.item.title.lowercase()] ?: Int.MAX_VALUE }.take(TOP_ARTISTS)
     val more = marked.map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }
     // Sorted into kinds, each kind on one soft card of its own.
     val groups = listOf(
         "Your likes" to mine,
-        "On this phone" to folderEntries + phone,
-        "Playlists" to others.filter { it.kind == 0 },
+        "On this phone" to folderEntries,
+        "Playlists" to own + others.filter { it.kind == 0 },
         "Podcasts" to others.filter { it.kind == 1 },
         "Top artists" to topTen,
         "More" to if (chip < 0) more else emptyList(),

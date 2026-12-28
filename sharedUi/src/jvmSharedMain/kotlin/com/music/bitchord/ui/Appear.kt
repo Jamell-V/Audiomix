@@ -43,10 +43,7 @@ fun Modifier.appear(rise: Boolean = true): Modifier {
     }.graphicsLayer {
         val v = p.value
         alpha = v
-        if (rise) translationY = (1f - v) * 44.dp.toPx()
-        val s = 0.93f + 0.07f * v
-        scaleX = s
-        scaleY = s
+        if (rise) translationY = (1f - v) * 18.dp.toPx()
     }
 }
 

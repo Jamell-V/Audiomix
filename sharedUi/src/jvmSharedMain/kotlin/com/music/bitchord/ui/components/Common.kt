@@ -849,17 +849,14 @@ fun PullToRefresh(
         modifier = modifier.fillMaxSize(),
         indicator = {},
     ) {
-        // Audiomix: the page follows the pull, breathes while it reloads and settles back softly.
+        // Audiomix: the page follows the pull and eases back. It neither dims nor hangs
+        // while reloading, so new things arrive on a still page.
         val drop by animateFloatAsState(
-            if (refreshing) 0.45f else state.distanceFraction.coerceIn(0f, 1.3f),
-            spring(dampingRatio = 0.85f, stiffness = 260f), label = "pullDrop",
+            if (refreshing) 0f else state.distanceFraction.coerceIn(0f, 1f),
+            androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "pullDrop",
         )
-        val fade by animateFloatAsState(if (refreshing) 0.85f else 1f, androidx.compose.animation.core.tween(320), label = "pullFade")
         Box(
-            Modifier.fillMaxSize().graphicsLayer {
-                translationY = drop * 16.dp.toPx()
-                alpha = fade
-            },
+            Modifier.fillMaxSize().graphicsLayer { translationY = drop * 14.dp.toPx() },
         ) { content() }
     }
 }

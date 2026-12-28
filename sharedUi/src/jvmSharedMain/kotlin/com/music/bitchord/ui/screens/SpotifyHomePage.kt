@@ -217,6 +217,26 @@ private fun recallRound() {
     roundRead = true
     read("home_round")?.toIntOrNull()?.let { round = it }
 }
+/** Twice a day the page is dealt afresh by itself, as it is opened, never while being read. */
+private fun ageDeal() {
+    val read = com.music.bitchord.ui.CustomizeStore.readText ?: return
+    val save = com.music.bitchord.ui.CustomizeStore.saveText ?: return
+    val now = System.currentTimeMillis()
+    val dealt = read("home_dealt_at")?.toLongOrNull()
+    if (dealt == null) {
+        save("home_dealt_at", now.toString())
+    } else if (now - dealt > 12 * 60 * 60_000L) {
+        save("home_dealt_at", now.toString())
+        Freshness.refresh()
+        round++
+        save("home_round", round.toString())
+        fresh.clear()
+    }
+}
+
+/** Kept between visits, so coming back to Home finds the page as it was left. */
+private var lastTaste: List<Song> = emptyList()
+private var lastDownloads: List<Song> = emptyList()
 /** ListenBrainz's charts, and the playlists it makes for whoever's token is in Settings. */
 private val charts = mutableStateMapOf<String, List<ListenBrainzCharts.Entry>>()
 private val madeFor = mutableStateMapOf<String, List<Pair<String, String>>>()
@@ -295,7 +315,7 @@ private fun fetch(key: String) {
             }
             if (result.isNotEmpty()) {
                 com.music.bitchord.ui.Calm.wait()
-                com.music.bitchord.ui.components.CoverWarm.warm(result.take(8).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
+                com.music.bitchord.ui.components.CoverWarm.warm(result.take(24).map { when (it) { is SearchResult.Browse -> it.item.thumbnailUrl; is SearchResult.Track -> it.song.thumbnailUrl; is SearchResult.TopTrack -> it.song.thumbnailUrl } })
                 found[key] = result
                 fresh += key
                 keep()
@@ -318,7 +338,7 @@ private fun fetchTracks(key: String) {
         }
         if (songs.isNotEmpty()) {
             com.music.bitchord.ui.Calm.wait()
-            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(8).map { it.thumbnailUrl })
+            com.music.bitchord.ui.components.CoverWarm.warm(songs.take(24).map { it.thumbnailUrl })
             found[key] = ContentFilter.songs(songs).take(30).map { SearchResult.Track(it) }
             keep()
         }
@@ -520,7 +540,7 @@ internal fun SpotifyHomePage(
     signIn: (@Composable () -> Unit)?,
     yearCard: (@Composable () -> Unit)?,
 ) {
-    remember { recallRound() }
+    remember { recallRound(); ageDeal() }
     LaunchedEffect(Unit) { com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_round", round.toString()) }
     // Audiomix: whatever is tapped shows a turning circle until the player has it.
     @Suppress("NAME_SHADOWING")
@@ -547,15 +567,15 @@ internal fun SpotifyHomePage(
         "recent" in t || "listen again" in t || "keep listening" in t
     }
     // What has been played lately leads, so the page follows the listener.
-    var taste by remember { mutableStateOf(emptyList<Song>()) }
-    LaunchedEffect(refreshing, round) { taste = HomeCollections.taste?.invoke().orEmpty().filterNot { it.isLong() } }
+    var taste by remember { mutableStateOf(lastTaste) }
+    LaunchedEffect(refreshing, round) { taste = HomeCollections.taste?.invoke().orEmpty().filterNot { it.isLong() }; lastTaste = taste }
     // Liked songs teach the most; another language is offered only for an artist that was liked.
     val likes = com.music.bitchord.ui.home.Loved.liked.filterNot { it.isLong() }
     val likedArtists = likes.map { firstName(it.artist).lowercase() }.toSet()
     fun wrongTongue(title: String, artist: String?) =
         firstName(artist.orEmpty()).lowercase() !in likedArtists && com.music.bitchord.data.ContentFilter.foreign(title, artist)
-    var downloads by remember { mutableStateOf(emptyList<Song>()) }
-    LaunchedEffect(refreshing, round) { downloads = HomeCollections.downloads?.invoke().orEmpty().filterNot { it.isLong() } }
+    var downloads by remember { mutableStateOf(lastDownloads) }
+    LaunchedEffect(refreshing, round) { downloads = HomeCollections.downloads?.invoke().orEmpty().filterNot { it.isLong() }; lastDownloads = downloads }
     // Only well-known artists are offered, and those of liked or downloaded songs.
     val ownNames = (likes + downloads).map { firstName(it.artist) }.toSet()
     fun sure(artist: String?) = com.music.bitchord.ui.home.TasteArtists.trusted(artist, ownNames)
@@ -572,7 +592,7 @@ internal fun SpotifyHomePage(
     val mine = (history + picks + pool + if (learned) emptyList() else newReleases).distinctBy { it.videoId }.filter { sure(it.artist) && !it.isLong() && !wrongTongue(it.title, it.artist) }
     // A new listener has little to go on: today's popular songs stand in until there is.
     // Songs by the picked artists, one of each in turn.
-    val liking = com.music.bitchord.ui.home.TasteArtists.picked.take(8).map { name ->
+    val liking = com.music.bitchord.ui.home.TasteArtists.picked.take(24).map { name ->
         spokenOrSongs("s:$name").filter { firstName(it.artist).equals(name, true) && !it.isLong() }.take(6)
     }
     val tastes = (0 until 6).flatMap { n -> liking.mapNotNull { it.getOrNull(n) } }
@@ -614,10 +634,10 @@ internal fun SpotifyHomePage(
     val saved = HomeCollections.episodes?.invoke().orEmpty()
     val myBooks = (com.music.bitchord.ui.home.Loved.books + saved.filter { it.isBook() })
         .filterNot { com.music.bitchord.data.ContentFilter.blocked(it.title, it.artist) }
-        .distinctBy { it.videoId }.take(8).map { it.card("Audiobook") }
+        .distinctBy { it.videoId }.take(24).map { it.card("Audiobook") }
     val showCards = KnownShows.mapNotNull { showCard(it, "Podcast", 300) }
     val bookCards = KnownBooks.mapNotNull { showCard(it, "Audiobook", 1200) }
-    val bookStarts = KnownBooks.take(8).mapNotNull { episodes(it, 1200).firstOrNull()?.videoId }
+    val bookStarts = KnownBooks.take(24).mapNotNull { episodes(it, 1200).firstOrNull()?.videoId }
     LaunchedEffect(bookStarts) { com.music.bitchord.ui.podcasts.PodcastNav.warm?.invoke(bookStarts) }
 
     // Radio for the stations: seeded by one song from each of the top artists.
@@ -665,6 +685,7 @@ internal fun SpotifyHomePage(
             Freshness.refresh()
             round++
             com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_round", round.toString())
+            com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_dealt_at", System.currentTimeMillis().toString())
             fresh.clear()
             wanted.forEach(::fetch)
         }
@@ -740,7 +761,13 @@ internal fun SpotifyHomePage(
             .distinctBy { named(it) }
             .distinctBy { it.song?.sameAs() ?: it.key }.distinctBy { it.art ?: it.key }
         dealt++
-        val order = if (mix) free.shuffled(deal(slot.hashCode())) else free
+        val shuffled = if (mix) free.shuffled(deal(slot.hashCode())) else free
+        val order = if (shuffled.any { it.song == null }) shuffled else {
+            val once = shuffled.distinctBy { firstName(it.song!!.artist).lowercase() }
+            val pool = if (once.size >= count) once else once + (shuffled - once.toSet())
+            val (mine, new) = pool.partition { c -> topNames.any { it.equals(firstName(c.song!!.artist), true) } }
+            (0 until maxOf(mine.size, new.size)).flatMap { listOfNotNull(new.getOrNull(it), mine.getOrNull(it)) }
+        }
         val more = Freshness.pick(order, count - kept.size, (least - kept.size).coerceAtLeast(0)) { c -> c.song?.let { "s:" + it.sameAs() } ?: ("c:" + c.key) }.onEach {
             used += it.key
             titles += named(it)
@@ -1069,7 +1096,7 @@ internal fun SpotifyHomePage(
 
     val topMixes = genreNames.mapNotNull { g -> take("t15:$g", clean(playlists("$g mix").take(3)), 1).firstOrNull()?.let { g to it } }
     // Mixes of your artists' radios fill the row out, so there is never only one.
-    val artistMixes = seeds.take(8).mapNotNull { seed ->
+    val artistMixes = seeds.take(24).mapNotNull { seed ->
         val songs = kept("topmix:${seed.videoId}") { if (ready) stationSongs(seed).filter { sure(it.artist) }.distinctBy { it.sameAs() }.take(20).takeIf { it.size >= 5 }.orEmpty() else emptyList() }
         if (songs.isEmpty()) return@mapNotNull null
         val name = firstName(seed.artist)

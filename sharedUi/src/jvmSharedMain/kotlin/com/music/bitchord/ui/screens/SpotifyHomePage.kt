@@ -1326,14 +1326,16 @@ private fun ListCard(card: Card, onClick: () -> Unit, onHold: () -> Unit) {
 private fun isLight() = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
 /**
- * The photo and the chips, pinned above the feed. A swipe along the chips trades the filters for
- * Radio and News, which open their own pages. They fade over, so none is ever cut at an edge.
+ * The photo and the chips, pinned above the feed. Radio and News open their own pages.
+ * The chips keep their full size; those that don't fit are a swipe away, and one row fades
+ * into the other so none is ever cut at the edge.
  */
 @Composable
 private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onBackground
     val chip = if (isLight()) ink.copy(alpha = 0.08f) else Color(0xFF2A2A2A)
-    var more by rememberSaveable { mutableStateOf(false) }
+    var second by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(chosen) { if (chosen == 0) second = false }
     Row(
         Modifier.fillMaxWidth().prismPage(MaterialTheme.colorScheme.background).windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets())
             .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
@@ -1344,38 +1346,40 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
             if (avatarUrl != null) AsyncImage(avatarUrl, "Profile", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Person, "Profile", tint = ink, modifier = Modifier.size(20.dp))
         }
-        Box(
+        fun filter(name: String, share: Float, i: Int) = HomeChip(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
+        fun page(name: String, share: Float, open: (() -> Unit)?) = open?.let { HomeChip(name, share, false, it) }
+        val chips = listOfNotNull(
+            filter("All", 6f, 0), filter("Music", 8f, 1), page("Radio", 8f, RadioEntry.open),
+            filter("Podcasts", 11f, 2), page("News", 7.5f, NewsEntry.open), filter("Audiobooks", 12f, 3),
+        )
+        BoxWithConstraints(
             Modifier.weight(1f).pointerInput(Unit) {
-                var moved = 0f
+                var dragged = 0f
                 detectHorizontalDragGestures(
-                    onDragStart = { moved = 0f },
-                    onDragEnd = { if (moved < -40f) more = true else if (moved > 40f) more = false },
-                ) { change, by -> change.consume(); moved += by }
+                    onDragStart = { dragged = 0f },
+                    onDragEnd = { if (dragged < -40f) second = true else if (dragged > 40f) second = false },
+                ) { change, amount -> change.consume(); dragged += amount }
             },
         ) {
-            androidx.compose.animation.Crossfade(more, label = "filters") { extra ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    @Composable
-                    fun RowScope.one(name: String, share: Float, on: Boolean, tap: () -> Unit) {
-                        Box(Modifier.weight(share + 3f).height(33.dp).prismChip(on).clickable(onClick = tap), contentAlignment = Alignment.Center) {
-                            Text(name, color = if (on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, softWrap = false)
+            val letters = with(LocalDensity.current) { minOf(13.dp, maxWidth / 24).toSp() }
+            val full = maxWidth
+            Crossfade(second && chips.size > 5, label = "chips") { later ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    (if (later) chips.drop(5) else chips.take(5)).forEach { c ->
+                        Box(
+                            (if (later) Modifier.width(full / 3) else Modifier.weight(c.share)).height(33.dp).prismChip(c.on).clickable { c.tap() },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(c.name, color = if (c.on) Color.White else ink, fontSize = letters, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
                         }
-                    }
-                    if (!extra) {
-                        listOf("All" to 3f, "Music" to 5f, "Podcasts" to 7f, "Audiobooks" to 9f).forEachIndexed { i, (name, share) ->
-                            one(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
-                        }
-                    } else {
-                        RadioEntry.open?.let { open -> one("Radio", 5f, false, open) }
-                        NewsEntry.open?.let { open -> one("News", 4f, false, open) }
-                        // The rest of the line stays empty, so these keep the others' size.
-                        Spacer(Modifier.weight(21f))
                     }
                 }
             }
         }
     }
 }
+
+private class HomeChip(val name: String, val share: Float, val on: Boolean, val tap: () -> Unit)
 
 @Composable
 private fun Heading(title: String, showAll: (() -> Unit)? = null) {

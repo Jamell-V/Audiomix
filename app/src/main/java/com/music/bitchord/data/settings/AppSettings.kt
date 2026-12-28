@@ -2741,6 +2741,147 @@ object AppSettings {
     }
 
     /**
+     * The settings that are safe to hand to someone else: how the app looks and
+     * plays, and nothing about who you are or what you have listened to.
+     */
+    private val SHAREABLE: Set<String> by lazy {
+        setOf(
+            KEY_QUALITY_WIFI,
+            KEY_QUALITY_CELLULAR,
+            KEY_UPGRADE_LENGTH_SLACK_SECONDS,
+            KEY_QUALITY_DOWNLOAD,
+            KEY_WIFI_ONLY_DOWNLOADS,
+            KEY_EXPORT_DOWNLOADS,
+            KEY_SYNC_DOWNLOADED_PLAYLISTS,
+            KEY_DOWNLOAD_LIKED_SONGS,
+            KEY_CROSSFADE,
+            KEY_UI_SCALE,
+            KEY_LYRIC_WORD_POP,
+            KEY_GLASS_BAR_SCALE,
+            KEY_SMART_FADE,
+            KEY_AUTOMIX_ART_TRANSITION,
+            KEY_AUTOMIX_MINI_ART_TRANSITION,
+            KEY_SLEEP_TIMER_FADE_OUT,
+            KEY_AUTOMIX_PERFORMANCE_MODE,
+            KEY_SKIP_SILENCE,
+            KEY_OUTPUT_PCM_MODE,
+            KEY_PREFER_USB_DAC,
+            KEY_BIT_PERFECT_MODE,
+            KEY_USB_ALLOW_FIXED_VOLUME,
+            KEY_CONVERT_FOR_LIMITED_DAC,
+            KEY_LOUDNESS_NORMALIZATION,
+            KEY_LOUDNESS_OFF_ON_SPEAKER,
+            KEY_DOLBY_ATMOS,
+            KEY_DIRECT_SOURCE_STREAM,
+            KEY_YOUTUBE_PREMIUM_AUDIO,
+            KEY_SPATIAL_AUDIO,
+            KEY_EQ_ENABLED,
+            KEY_EQ_MODE,
+            KEY_EQ_TONE_X,
+            KEY_EQ_TONE_Y,
+            KEY_EQ_FOCUSED,
+            KEY_EQ_BALANCE,
+            KEY_EQ_BANDS,
+            KEY_SPEED,
+            KEY_THEME,
+            KEY_APP_FONT,
+            KEY_AUTOPLAY,
+            KEY_SHUFFLE_ENABLED,
+            KEY_REPEAT_MODE,
+            KEY_NERD_STATS,
+            KEY_BEST_PART,
+            KEY_LISTEN_TOGETHER_BUTTON,
+            KEY_CACHE_LIMIT,
+            KEY_REDUCE_ANIMATION,
+            KEY_HIGH_PERFORMANCE_MODE,
+            KEY_PERFORMANCE_REFRESH_RATE,
+            KEY_STOP_ON_TASK_REMOVED,
+            KEY_HIDE_VOLUME_BAR,
+            KEY_HIDE_STATUS_BAR_IN_PLAYER,
+            KEY_HIDE_SONG_STATUS,
+            KEY_HIDE_LYRICS_PREVIEW,
+            KEY_LYRICS_CARD_LOGO,
+            KEY_SHOW_QUEUE_HISTORY,
+            KEY_SWIPE_TO_PLAY_NEXT,
+            KEY_DONT_REPEAT_SUGGESTIONS,
+            KEY_PREFER_MUSIC_ONLY,
+            KEY_HIDE_RECENTS,
+            KEY_HIDE_HOME_VIDEOS,
+            KEY_HIDE_TOP_PICKS,
+            KEY_HIDE_HOME_MOODS,
+            KEY_SQUARE_VIDEO_THUMBNAILS,
+            KEY_SMART_VERSION_ALIGNMENT,
+            KEY_REDUCE_BLUR,
+            KEY_DISABLE_BLEND_EFFECTS,
+            KEY_LIQUID_GLASS,
+            KEY_GLASS_PERFORMANCE,
+            KEY_PROGRESSIVE_BLUR,
+            KEY_LYRICS_BLUR,
+            KEY_LYRICS_OFFSET_MS,
+            KEY_TRANSLATION_LANGUAGE,
+            KEY_ANIMATED_CANVAS,
+            KEY_CANVAS_OVER_CELLULAR,
+            KEY_DISABLE_SPOTIFY_CANVAS,
+            KEY_SPOTIFY_CANVAS_AUTO_HIDE,
+            KEY_PRIORITIZE_SPOTIFY_CANVAS,
+            KEY_FULL_BLEED_ARTWORK,
+            KEY_FULL_BLEED_DETAIL_ARTWORK,
+            KEY_SHOW_TOTAL_DURATION,
+            KEY_PLAYER_THEME,
+            KEY_LEGACY_MESH_GRADIENT,
+            KEY_SYNCED_LYRICS,
+            KEY_LYRICS_SOURCES,
+            KEY_LYRICS_SOURCES_SEEN,
+            KEY_LYRICS_SOURCE_ORDER,
+            KEY_PRIORITIZE_SYLLABLE_SYNC,
+            KEY_REPLAY_GENRES,
+            KEY_FILTER_NON_MUSIC_AUDIO,
+            KEY_SHOW_CACHE_FOLDER,
+            KEY_LOCAL_MUSIC_SORT,
+            KEY_DOWNLOADED_MUSIC_SORT,
+            KEY_LIBRARY_SORT,
+            KEY_DETAIL_SONG_SORTS,
+            KEY_LOCAL_MUSIC_VIEW_TYPE,
+            KEY_DOWNLOADED_MUSIC_VIEW_TYPE,
+            KEY_SCROBBLE_MIN_DURATION,
+            KEY_SCROBBLE_DELAY_PERCENT,
+            KEY_SCROBBLE_DELAY_SECONDS,
+            "audiomix_home_order", "audiomix_home_hidden", "audiomix_settings_order", "saved_looks",
+            "song_first", "video_fills_cover",
+        )
+    }
+
+    private fun shareable(key: String) = key.startsWith("custom_") || key in SHAREABLE
+
+    /** The settings alone, for a saved copy or a file to share. */
+    fun exportSettingsOnly(): Map<String, Any?> {
+        if (!this::prefs.isInitialized) return emptyMap()
+        val custom = com.music.bitchord.ui.Customize.all.entries.associate { (name, flow) -> "custom_$name" to (flow.value as Any?) }
+        return custom + prefs.all.filterKeys(::shareable)
+    }
+
+    /** Puts those settings in place, leaving everything else on this phone alone. */
+    fun importSettingsOnly(values: Map<String, Any?>) {
+        if (!this::prefs.isInitialized) return
+        val incoming = values.filterKeys(::shareable)
+        prefs.edit().apply {
+            prefs.all.keys.filter { shareable(it) && it !in incoming }.forEach { remove(it) }
+            incoming.forEach { (key, value) ->
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    is Long -> putLong(key, value)
+                    is Float -> putFloat(key, value)
+                    is String -> putString(key, value)
+                    is Set<*> -> putStringSet(key, value.filterIsInstance<String>().toSet())
+                    else -> Unit
+                }
+            }
+        }.apply()
+        reload()
+    }
+
+    /**
      * Preferences an export must not carry — credentials, not configuration.
      * See [exportPrefs].
      */

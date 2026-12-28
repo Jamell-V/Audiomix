@@ -60,6 +60,64 @@ object Backup {
             Instant.now().atZone(ZoneId.systemDefault()),
         )}.json"
 
+    fun settingsName(): String =
+        "audiomix-settings-${DateTimeFormatter.ofPattern("yyyy-MM-dd").format(
+            Instant.now().atZone(ZoneId.systemDefault()),
+        )}.json"
+
+    @OptIn(ExperimentalSerializationApi::class)
+    private fun writeSettings(out: OutputStream) {
+        val file = BackupFile(
+            versionName = BuildConfig.VERSION_NAME,
+            exportedAt = Instant.now().toString(),
+            settings = AppSettings.exportSettingsOnly().mapNotNull { (key, value) ->
+                PrefValue.of(value)?.let { key to it }
+            }.toMap(),
+            settingsOnly = true,
+        )
+        json.encodeToStream(BackupFile.serializer(), file, out)
+        out.flush()
+    }
+
+    suspend fun exportSettingsTo(context: Context, target: Uri): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openOutputStream(target, "wt")?.use { writeSettings(it) }
+                ?: error("Couldn't open that file for writing")
+        }
+    }
+
+    private fun savedFile(context: Context) = java.io.File(context.filesDir, "saved_settings.json")
+
+    /** When the copy kept on this phone was saved, or null if there is none. */
+    fun savedSettingsAt(context: Context): Long? = savedFile(context).takeIf { it.exists() }?.lastModified()
+
+    suspend fun saveSettings(context: Context): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching { savedFile(context).outputStream().use { writeSettings(it) } }
+    }
+
+    suspend fun restoreSavedSettings(context: Context): Result<Summary> = withContext(Dispatchers.IO) {
+        runCatching { savedFile(context).inputStream().use { readFrom(it) } }
+    }
+
+    /** Opens the phone's share sheet with the settings file. */
+    suspend fun shareSettings(context: Context): Result<Unit> = runCatching {
+        val file = withContext(Dispatchers.IO) {
+            val folder = java.io.File(context.cacheDir, "shared").apply { mkdirs() }
+            java.io.File(folder, settingsName()).also { f -> f.outputStream().use { writeSettings(it) } }
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "application/json"
+            putExtra(android.content.Intent.EXTRA_STREAM, uri)
+            clipData = android.content.ClipData.newRawUri("", uri)
+            addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(
+            android.content.Intent.createChooser(send, "Share Audiomix settings")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
+
     /**
      * Writes a backup to [target], a document the user picked.
      *
@@ -132,8 +190,14 @@ object Backup {
             "That backup was written by a newer version of Audiomix"
         }
 
-        ListeningStats.importAll(file.listening)
-        AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
+        val values = file.settings.mapValues { it.value.decoded() }
+        if (file.settingsOnly) {
+            // A settings file changes settings and nothing else.
+            AppSettings.importSettingsOnly(values)
+        } else {
+            ListeningStats.importAll(file.listening)
+            AppSettings.importPrefs(values)
+        }
         // Shares AppSettings' preference file, so it has already been
         // overwritten by the line above — it just doesn't know yet.
         SearchHistory.reload()
@@ -142,6 +206,7 @@ object Backup {
             settings = file.settings.size,
             from = file.versionName,
             at = file.exportedAt,
+            settingsOnly = file.settingsOnly,
         )
     }
 
@@ -151,6 +216,7 @@ object Backup {
         val settings: Int,
         val from: String,
         val at: String,
+        val settingsOnly: Boolean = false,
     )
 
     private const val APP_TAG = "bitchord"
@@ -171,6 +237,7 @@ object Backup {
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
         val listening: List<StoredBucket> = emptyList(),
+        val settingsOnly: Boolean = false,
     )
 
     /** One preference, with the type it has to be restored as. */

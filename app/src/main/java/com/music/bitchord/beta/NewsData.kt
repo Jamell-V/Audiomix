@@ -183,7 +183,7 @@ object News {
     }
 
     private fun plain(html: String): String = android.text.Html.fromHtml(html.replace(Regex("<img[^>]*>"), ""), android.text.Html.FROM_HTML_MODE_LEGACY)
-        .toString().replace('\uFFFC', ' ').replace(Regex("\\s+"), " ").trim()
+        .toString().let(ArticlePage::clean).replace('\uFFFC', ' ').replace(Regex("\\s+"), " ").trim()
 
     private val clutter = Regex("(?is)<(script|style|figure|figcaption|nav|footer|aside|header|form|noscript|blockquote class=\"read)[^>]*>.*?</(script|style|figure|figcaption|nav|footer|aside|header|form|noscript|blockquote)>")
     private val paragraph = Regex("(?is)<p(\\s[^>]*)?>(.*?)</p>")
@@ -218,7 +218,7 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        ArticlePage.restore(File(folder(context, "articles2"), name(story.link)).readText())
+        ArticlePage.restore(File(folder(context, "articles3"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
@@ -227,9 +227,9 @@ object News {
             val page = fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
-            val top = lead?.let(::fileName)
+            val top = lead?.let(ArticlePage::key)
             var blocks = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
-                .filterNot { it.picture != null && fileName(it.picture) == top }
+                .filterNot { it.picture != null && ArticlePage.key(it.picture) == top }
             // The feed's own copy stands in when the page gave far less.
             val carried = story.body.split("\n\n").filter { it.isNotBlank() }
             if (carried.sumOf { it.length } > blocks.sumOf { it.text.length } * 2) {
@@ -239,13 +239,11 @@ object News {
             // Only a page that arrived is worth keeping; otherwise it is asked for again.
             if (page != null) {
                 ready[story.link] = article
-                File(folder(context, "articles2"), name(story.link)).writeText(ArticlePage.save(article))
+                File(folder(context, "articles3"), name(story.link)).writeText(ArticlePage.save(article))
             }
             article
         }
     }
-
-    private fun fileName(url: String) = url.substringBefore('?').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
 
     private val og = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"")
 
@@ -270,7 +268,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 3 * 86_400_000L
-            listOf("articles", "articles2", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "articles3", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }

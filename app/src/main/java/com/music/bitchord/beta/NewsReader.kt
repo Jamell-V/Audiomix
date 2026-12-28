@@ -15,12 +15,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.BorderColor
-import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.Delete
-import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -32,7 +33,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -94,11 +101,9 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
                     Spacer(Modifier.weight(1f))
-                    Round(Icons.Rounded.BorderColor, "Highlights", onHighlights)
+                    Small("Highlights", onHighlights) { Icon(Highlighter, "Highlights", tint = cs.onBackground, modifier = Modifier.size(18.dp)) }
                     Spacer(Modifier.width(8.dp))
-                    Box(Modifier.size(44.dp).clip(CircleShape).background(cs.onBackground.copy(alpha = 0.06f)).clickable(onClick = onLook), contentAlignment = Alignment.Center) {
-                        Text("Aa", fontWeight = FontWeight.Bold, color = cs.onBackground)
-                    }
+                    Small("Reading look", onLook) { Text("Aa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground) }
                 }
             }
             item { Text(story.title, fontSize = (26 * NewsLook.scale).sp, lineHeight = (32 * NewsLook.scale).sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground) }
@@ -142,7 +147,6 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
         block.spans.forEach {
             addStyle(if (it.style == 'b') SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontStyle = FontStyle.Italic), it.start, it.end)
         }
-        marks.forEach { m -> Marks.place(block.text, m)?.let { addStyle(SpanStyle(background = Marks.colors[m.color.coerceIn(0, 3)].copy(alpha = 0.45f)), it.first, it.last + 1) } }
         picking?.let { addStyle(SpanStyle(background = cs.primary.copy(alpha = 0.28f)), it.first, it.second) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -154,17 +158,40 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
             onHold(at, screen.x.toInt(), screen.y.toInt())
         })
     }
-    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily)
+    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Normal)
     @Composable
-    fun body(style: TextStyle, modifier: Modifier = Modifier) = Text(text, style = style, modifier = modifier.then(hold), onTextLayout = { layout = it })
+    fun body(style: TextStyle, modifier: Modifier = Modifier) {
+        val strength = if (cs.background.luminance() > 0.5f) 0.55f else 0.34f
+        // A marker stroke behind the letters of each line, rounded at its ends.
+        val inked = Modifier.drawBehind {
+            val laid = layout ?: return@drawBehind
+            marks.forEach { mark ->
+                val at = Marks.place(block.text, mark) ?: return@forEach
+                if (at.last >= laid.layoutInput.text.length) return@forEach
+                for (line in laid.getLineForOffset(at.first)..laid.getLineForOffset(at.last)) {
+                    val from = maxOf(at.first, laid.getLineStart(line))
+                    val to = minOf(at.last + 1, laid.getLineEnd(line, visibleEnd = true))
+                    if (to <= from) continue
+                    val left = laid.getBoundingBox(from).left
+                    val right = laid.getBoundingBox(to - 1).right
+                    val base = laid.getLineBaseline(line)
+                    val em = style.fontSize.toPx()
+                    drawRoundRect(
+                        Marks.colors[mark.color.coerceIn(0, 3)].copy(alpha = strength),
+                        Offset(left - 2.dp.toPx(), base - em * 0.86f), Size(right - left + 4.dp.toPx(), em * 1.12f), CornerRadius(5.dp.toPx()),
+                    )
+                }
+            }
+        }
+        Text(text, style = style, modifier = modifier.then(hold).then(inked), onTextLayout = { layout = it })
+    }
     when (block.kind) {
         "h" -> body(plain.copy(fontSize = (size * 1.18f).sp, fontWeight = FontWeight.ExtraBold))
-        "li" -> Row { Text("•", style = plain, modifier = Modifier.padding(end = 10.dp)); body(plain) }
         "quote" -> Column(
             Modifier.fillMaxWidth().drawBehind { drawRect(cs.primary, Offset.Zero, Size(4.dp.toPx(), this.size.height)) }.padding(start = 18.dp, top = 2.dp, bottom = 2.dp),
         ) {
-            Text("\u201C  QUOTE", color = cs.primary, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-            body(plain.copy(fontStyle = FontStyle.Italic), Modifier.padding(top = 6.dp))
+            Text("\u201C", color = cs.primary, fontSize = 34.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+            body(plain.copy(fontStyle = FontStyle.Italic))
         }
         "tweet" -> Column(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).border(1.dp, cs.onBackground.copy(alpha = 0.14f), RoundedCornerShape(18.dp)).padding(16.dp),
@@ -197,47 +224,44 @@ private fun Tools(story: Story, picked: Picked, kind: Int, onKind: (Int) -> Unit
         }
     }
     Popup(popupPositionProvider = spot, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
-        val shape = RoundedCornerShape(24.dp)
+        val shape = RoundedCornerShape(18.dp)
         Column(
-            Modifier.padding(12.dp).width(288.dp).shadow(14.dp, shape).clip(shape).background(cs.surface)
-                .border(1.dp, cs.onSurface.copy(alpha = 0.08f), shape).padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            Modifier.padding(10.dp).width(228.dp).shadow(10.dp, shape).clip(shape).background(cs.surface)
+                .border(1.dp, cs.onSurface.copy(alpha = 0.08f), shape).padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                reaches.forEachIndexed { i, name ->
-                    Box(
-                        Modifier.weight(1f).height(32.dp).clip(CircleShape).background(if (kind == i) cs.primary.copy(alpha = 0.18f) else cs.onSurface.copy(alpha = 0.05f))
-                            .clickable { onKind(i) },
-                        contentAlignment = Alignment.Center,
-                    ) { Text(name, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1) }
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Marks.colors.forEachIndexed { i, color ->
+                    val on = there.any { it.color == i }
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(color)
-                            .border(if (there.any { it.color == i }) 3.dp else 0.dp, if (there.any { it.color == i }) cs.onSurface else Color.Transparent, CircleShape)
-                            .clickable { Marks.put(context, story, picked.block.text, from, to, i, note.ifBlank { null }); onClose() },
-                    )
+                        Modifier.size(30.dp).clip(CircleShape).clickable { Marks.put(context, story, picked.block.text, from, to, i, note.ifBlank { null }); onClose() },
+                        contentAlignment = Alignment.Center,
+                    ) { Box(Modifier.size(if (on) 24.dp else 20.dp).clip(CircleShape).background(color).border(if (on) 2.dp else 0.dp, if (on) cs.onSurface else Color.Transparent, CircleShape)) }
                 }
+                Box(Modifier.width(1.dp).height(18.dp).background(cs.onSurface.copy(alpha = 0.12f)))
+                // One button steps through how much is picked.
+                Box(
+                    Modifier.width(72.dp).height(26.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.07f)).clickable { onKind((kind + 1) % reaches.size) },
+                    contentAlignment = Alignment.Center,
+                ) { Text(reaches[kind], fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1) }
             }
             if (writing) {
-                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), placeholder = { Text("Your note") }, maxLines = 4)
+                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), placeholder = { Text("Your note", fontSize = 13.sp) }, maxLines = 4, textStyle = TextStyle(fontSize = 13.sp, color = cs.onSurface))
                 Box(
-                    Modifier.fillMaxWidth().height(40.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.18f))
+                    Modifier.fillMaxWidth().height(32.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.18f))
                         .clickable { Marks.put(context, story, picked.block.text, from, to, there.firstOrNull()?.color ?: 0, note); onClose() },
                     contentAlignment = Alignment.Center,
-                ) { Text("Save note", fontWeight = FontWeight.Bold, color = cs.onSurface) }
+                ) { Text("Save note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurface) }
             } else {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Tool(Icons.Rounded.EditNote, "Note") { writing = true }
-                    Tool(Icons.Rounded.ContentCopy, "Copy") {
+                    Tool(Icons.Outlined.EditNote, "Note") { writing = true }
+                    Tool(Icons.Outlined.ContentCopy, "Copy") {
                         (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("News", words))
                         Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
                         onClose()
                     }
-                    Tool(Icons.Rounded.Share, "Share") { share(context, "\u201C$words\u201D\n\n${story.title}\n${story.link}"); onClose() }
-                    if (there.isNotEmpty()) Tool(Icons.Rounded.Delete, "Remove") { Marks.remove(context, there); onClose() }
+                    Tool(Icons.Outlined.Share, "Share") { share(context, "\u201C$words\u201D\n\n${story.title}\n${story.link}"); onClose() }
+                    if (there.isNotEmpty()) Tool(Icons.Outlined.Delete, "Remove") { Marks.remove(context, there); onClose() }
                 }
             }
         }
@@ -246,11 +270,29 @@ private fun Tools(story: Story, picked: Picked, kind: Int, onKind: (Int) -> Unit
 
 @Composable
 private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val cs = MaterialTheme.colorScheme
-    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, tint = cs.onSurface, modifier = Modifier.size(22.dp))
-        Text(label, fontSize = 11.sp, color = cs.onSurfaceVariant)
+    Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
     }
+}
+
+/** The small round buttons over a story. */
+@Composable
+private fun Small(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
+    Box(
+        Modifier.size(36.dp).clip(CircleShape).background(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.06f)).clickable(onClickLabel = label, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { content() }
+}
+
+/** A slim highlighter pen over its stroke, drawn as a thin line. */
+private val Highlighter: ImageVector by lazy {
+    ImageVector.Builder("Highlighter", 24.dp, 24.dp, 24f, 24f).apply {
+        path(stroke = SolidColor(Color.Black), strokeLineWidth = 1.7f, strokeLineCap = StrokeCap.Round, strokeLineJoin = StrokeJoin.Round) {
+            moveTo(15.5f, 3.5f); lineTo(20.5f, 8.5f); lineTo(11.5f, 17.5f); lineTo(6.5f, 12.5f); close()
+            moveTo(6.5f, 12.5f); lineTo(5f, 17f); lineTo(7f, 19f); lineTo(11.5f, 17.5f)
+            moveTo(4f, 21.5f); lineTo(20f, 21.5f)
+        }
+    }.build()
 }
 
 private fun share(context: Context, text: String) {

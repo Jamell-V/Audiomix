@@ -36,6 +36,21 @@ internal object ArticlePage {
     private val adName = Regex("(?i)(banner|advert|sponsor|promo|[-_/]ads?[-_./]|300x250|336x280|728x90|320x50|320x100|300x600|160x600|970x250|970x90)")
     private val notPictures = listOf("logo", "icon", "avatar", "gravatar", "sprite", "pixel", "placeholder", "emoji", ".svg", ".gif")
 
+    /** What tells one picture from another, whatever size or server it is asked from. */
+    fun key(url: String): String {
+        val inner = Regex("[?&]url=([^&]+)").find(url)?.groupValues?.get(1)
+            ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
+        val path = (inner ?: url).substringBefore('?')
+        val file = path.trimEnd('/').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
+        return if (file.contains('.')) file else inner ?: url
+    }
+
+    private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}\u2022\u25AA\u25CF]")
+    private val quoted = Regex("[\u201C\"][^\u201C\u201D\"]{25,}[\u201D\"]")
+
+    /** A story's words without the little pictures and dots some newsrooms sprinkle in. */
+    fun clean(text: String) = emoji.replace(text, "")
+
     fun isAdvert(url: String) = adName.containsMatchIn(url.substringBefore('?'))
 
     fun read(html: String, base: String): List<Block> = runCatching {
@@ -46,6 +61,14 @@ internal object ArticlePage {
         body.select("[class],[id]").toList().filter { it !== body && unwanted.containsMatchIn(it.className() + " " + it.id()) }.forEach { it.remove() }
         val out = ArrayList<Block>()
         val seen = HashSet<String>()
+        // A picture's caption goes under the picture, not into the story as a paragraph.
+        body.select("img").forEach { img ->
+            val box = img.parents().firstOrNull { it.tagName() == "figure" || it.hasClass("bucketwrap") || it.hasClass("wp-caption") }
+            val said = box?.selectFirst("figcaption, .wp-caption-text, .caption")?.clone() ?: return@forEach
+            said.select(".hide-caption, .toggle-caption").remove()
+            img.attr("data-said", clean(said.text()).trim())
+        }
+        body.select("figcaption, .wp-caption-text, .credit-caption, .caption-wrap").remove()
         body.childNodes().forEach { walk(it, base, out, seen) }
         // Advert pictures sit after the story ends: a picture there is kept only if it has a caption.
         val last = out.indexOfLast { it.picture == null }
@@ -56,12 +79,8 @@ internal object ArticlePage {
         val e = node as? Element ?: return
         when (e.tagName()) {
             "img" -> picture(e, base, "", out, seen)
-            "figure" -> {
-                val quote = e.selectFirst("blockquote")
-                if (quote != null) walk(quote, base, out, seen)
-                val caption = e.selectFirst("figcaption")?.text().orEmpty()
-                e.select("img").forEach { picture(it, base, caption, out, seen) }
-            }
+            "figure" -> e.childNodes().forEach { walk(it, base, out, seen) }
+            "picture" -> e.selectFirst("img")?.let { picture(it, base, "", out, seen) }
             "blockquote" -> {
                 val tweet = e.hasClass("twitter-tweet") || e.select("a[href*=twitter.com], a[href*=//x.com]").isNotEmpty()
                 val parts = if (e.select("p").isNotEmpty()) e.select("p").toList() else listOf(e)
@@ -91,7 +110,7 @@ internal object ArticlePage {
         fun add(node: Node) {
             when (node) {
                 is TextNode -> {
-                    var t = node.wholeText.replace(Regex("\\s+"), " ")
+                    var t = clean(node.wholeText).replace(Regex("\\s+"), " ")
                     if (text.isEmpty() || text.last() == ' ') t = t.trimStart()
                     text.append(t)
                 }
@@ -99,8 +118,11 @@ internal object ArticlePage {
                     if (node.tagName() == "br") { if (text.isNotEmpty() && text.last() != ' ') text.append(' '); return }
                     val from = text.length
                     node.childNodes().forEach { add(it) }
-                    val style = when (node.tagName()) { "em", "i", "cite", "q" -> 'i'; "strong", "b" -> 'b'; else -> null }
-                    if (style != null && text.length > from) spans.add(Span(from, text.length, style))
+                    val css = node.attr("style").replace(" ", "").lowercase()
+                    if (text.length > from) {
+                        if (node.tagName() in listOf("em", "i", "cite", "q") || "font-style:italic" in css) spans.add(Span(from, text.length, 'i'))
+                        if (node.tagName() in listOf("strong", "b") || "font-weight:bold" in css || "font-weight:700" in css) spans.add(Span(from, text.length, 'b'))
+                    }
                 }
             }
         }
@@ -109,13 +131,17 @@ internal object ArticlePage {
         val least = if (kind == "p") 25 else 3
         if (done.length < least || junk.any { done.length < 220 && done.contains(it, true) }) return
         if (out.lastOrNull()?.text == done) return
+        // What somebody is quoted as saying reads in italics.
+        quoted.findAll(done).forEach { spans.add(Span(it.range.first, it.range.last + 1, 'i')) }
         out.add(Block(done, null, kind, spans.map { Span(it.start.coerceAtMost(done.length), it.end.coerceAtMost(done.length), it.style) }))
     }
 
     private fun picture(img: Element, base: String, caption: String, out: ArrayList<Block>, seen: HashSet<String>) {
         if (out.count { it.picture != null } >= 40) return
-        val src = listOf("data-src", "data-lazy-src", "data-original", "src").map { img.attr(it) }
-            .firstOrNull { it.isNotBlank() && !it.startsWith("data:") } ?: return
+        val set = img.attr("data-srcset").ifBlank { img.attr("srcset") }
+            .ifBlank { img.parent()?.takeIf { it.tagName() == "picture" }?.selectFirst("source[srcset]")?.attr("srcset").orEmpty() }
+        val src = (listOf("data-src", "data-lazy-src", "data-original", "src").map { img.attr(it) } + set.split(", ").last().trim().substringBefore(' '))
+            .firstOrNull { it.isNotBlank() && !it.startsWith("data:") && !it.contains('{') } ?: return
         val full = runCatching { URL(URL(base), src).toString() }.getOrNull() ?: return
         if (notPictures.any { full.contains(it, true) } || isAdvert(full) || adName.containsMatchIn(img.attr("alt"))) return
         val w = img.attr("width").toIntOrNull()
@@ -125,8 +151,7 @@ internal object ArticlePage {
         // A picture that is a link to somebody else's site is an advert.
         val link = img.parents().firstOrNull { it.tagName() == "a" }?.absUrl("href").orEmpty()
         if (link.startsWith("http") && !link.substringBefore('?').matches(Regex("(?i).*\\.(jpe?g|png|webp)")) && site(link) != site(base)) return
-        val key = full.substringBefore('?').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
-        if (seen.add(key)) out.add(Block("", full, caption = caption))
+        if (seen.add(key(full))) out.add(Block("", full, caption = img.attr("data-said").ifBlank { caption }))
     }
 
     private fun site(url: String) = runCatching { URL(url).host.split('.').takeLast(2).joinToString(".") }.getOrDefault("")

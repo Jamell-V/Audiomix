@@ -55,7 +55,7 @@ internal fun FloatingCard(away: () -> Float = { 0f }, content: @Composable Colum
             .padding(start = 12.dp, end = 12.dp, bottom = 8.dp)
             .then(
                 if (glass) {
-                    Modifier.liquidGlass(shape).clip(shape)
+                    Modifier.liquidGlass(shape, rim = false).clip(shape)
                 } else {
                     Modifier
                         .shadow(14.dp, shape, ambientColor = Color.Black.copy(alpha = 0.22f), spotColor = Color.Black.copy(alpha = 0.22f))

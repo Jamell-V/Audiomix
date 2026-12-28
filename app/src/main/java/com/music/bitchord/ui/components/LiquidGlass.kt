@@ -243,13 +243,15 @@ fun Modifier.liquidGlass(
     shape: CornerBasedShape,
     /** Drawn over the glass in place of the theme's default tint, when set. */
     surfaceTint: Color? = null,
+    /** Audiomix: the bright edge around the glass; off where it reads as a stray line. */
+    rim: Boolean = true,
 ): Modifier {
     if (!isGlassSupported()) return this
     val reduceDynamicBlur by AppSettings.reduceDynamicBlur.collectAsStateWithLifecycle()
     // Audiomix: with Liquid Glass off, every surface that asks for it is plain and solid.
     if (reduceDynamicBlur || !LocalLiquidGlassEnabled.current) {
-        return background(MaterialTheme.colorScheme.surface, shape)
-            .border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape)
+        val solid = background(MaterialTheme.colorScheme.surface, shape)
+        return if (rim) solid.border(GLASS_EDGE_WIDTH, GLASS_EDGE_COLOR, shape) else solid
     }
     val glassPerformanceSetting by AppSettings.glassPerformance.collectAsStateWithLifecycle()
     // Audiomix: Settings → Customize → Glass style. 0 liquid, 1 frosted (no lens,
@@ -292,7 +294,7 @@ fun Modifier.liquidGlass(
             blur(blurPx)
             // No lens: bending the picture near the rim drew a second set of corners inside the card.
         },
-        highlight = { Highlight.Default },
+        highlight = { if (rim) Highlight.Default else null },
         shadow = { Shadow.Default },
         onDrawSurface = {
             drawRect(color = surfaceTintColor, size = size)

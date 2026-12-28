@@ -3647,7 +3647,7 @@ private fun BitChordApp(
                                     viewModel.loadChannels()
                                     showAccountSelector = true
                                 },
-                                onSignOut = { viewModel.signOut() },
+                                onSignOut = { com.music.bitchord.ui.components.AccountPages.open = com.music.bitchord.ui.components.AccountPages.SIGN_OUT },
                                 onOpenListenBrainzLogin = { showListenBrainzLogin = true },
                                 onOpenLastfmLogin = { showLastfmLogin = true },
                                 onOpenSpotify = { navigator.push(AppRoute.Spotify) },
@@ -3717,11 +3717,8 @@ private fun BitChordApp(
                                     navigator.clear()
                                     webSession = WebSessionMode.SIGN_IN
                                 },
-                                onSignOut = { viewModel.signOut() },
-                                onSwitchAccount = {
-                                    viewModel.loadChannels()
-                                    showAccountSelector = true
-                                },
+                                onSignOut = { com.music.bitchord.ui.components.AccountPages.open = com.music.bitchord.ui.components.AccountPages.SIGN_OUT },
+                                onSwitchAccount = { com.music.bitchord.ui.components.AccountPages.open = com.music.bitchord.ui.components.AccountPages.SWITCH },
                                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
                                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
                                 onOpenReplay = {
@@ -6258,6 +6255,10 @@ private fun BitChordApp(
 
         // A scope of their own: one method cannot hold all of these.
         Isolated {
+            com.music.bitchord.ui.components.AccountPagesHost(viewModel) {
+                navigator.clear()
+                webSession = WebSessionMode.SIGN_IN
+            }
             if (showAppLanguage) {
                 BackHandler { showAppLanguage = false }
                 AppLanguageDialog(

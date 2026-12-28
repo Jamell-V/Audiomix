@@ -21,6 +21,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -593,19 +594,28 @@ private fun TvSideBar(
             else -> ink.copy(alpha = 0.68f)
         }
         val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+        val pressed by interaction.collectIsPressedAsState()
+        val grow = animateFloatAsState(
+            if (pressed) 0.97f else if (focused) 1.05f else 1f,
+            androidx.compose.animation.core.spring(0.7f, 420f),
+            label = "side",
+        )
+        val fill by animateColorAsState(
+            when {
+                focused -> com.music.bitchord.ui.tv.theme.TvGlass.Platter
+                selected -> accent.copy(alpha = 0.26f)
+                else -> com.music.bitchord.ui.tv.theme.TvGlass.Platter.copy(alpha = 0f)
+            },
+            tween(180),
+            label = "sideFill",
+        )
         androidx.compose.foundation.layout.Row(
             modifier = intoContent.then(extra)
                 .fillMaxWidth()
                 .height(42.dp)
-                .graphicsLayer { val grow = if (focused) 1.04f else 1f; scaleX = grow; scaleY = grow }
+                .graphicsLayer { scaleX = grow.value; scaleY = grow.value }
                 .clip(shape)
-                .background(
-                    when {
-                        focused -> com.music.bitchord.ui.tv.theme.TvGlass.Platter
-                        selected -> accent.copy(alpha = 0.26f)
-                        else -> Color.Transparent
-                    },
-                )
+                .background(fill)
                 .tvClick(interaction, onClick = onClick)
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,

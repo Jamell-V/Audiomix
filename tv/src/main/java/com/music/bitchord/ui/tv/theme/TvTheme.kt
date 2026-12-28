@@ -592,7 +592,10 @@ fun BitChordTvTheme(
     val mode by AppSettings.themeMode.collectAsState()
     val light = mode == com.music.bitchord.data.settings.ThemeMode.LIGHT ||
         (mode == com.music.bitchord.data.settings.ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme())
-    androidx.compose.runtime.SideEffect { TvLight.on = light }
+    androidx.compose.runtime.SideEffect {
+        TvLight.on = light
+        com.music.bitchord.beta.TvRing.light = light
+    }
 
     val palette = if (light) TvLightPalette else when (tvThemeId.lowercase()) {
         "pure_black", "oled", "pure_black_oled" -> TvOledPalette

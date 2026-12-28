@@ -68,14 +68,19 @@ import com.music.bitchord.ui.glassFill
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.prismPage
 import com.music.bitchord.ui.appear
+import com.music.bitchord.ui.components.LiveBar
+import com.music.bitchord.ui.components.LiveRed
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.music.bitchord.ui.appCorner
 import com.music.bitchord.ui.artCorner
 import com.music.bitchord.ui.Customize
-import com.music.bitchord.ui.components.FlowBar
-import com.music.bitchord.ui.screens.YearProgressBar
-import androidx.compose.foundation.Canvas
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
 import com.music.bitchord.ui.components.PrismViolet
 import com.music.bitchord.playback.PlayerDeepLink
 import java.io.File
@@ -84,6 +89,8 @@ import kotlinx.coroutines.delay
 /** The colour of the app's theme, and what reads on it. */
 private val accent: Color get() = PrismViolet
 private val onAccent: Color get() = if (PrismViolet.luminance() > 0.45f) Color(0xFF101013) else Color.White
+
+private val PLAYER_ROOM = 150.dp
 
 private val tabs = listOf("Home", "Genres", "Radio", "Favourites")
 
@@ -131,6 +138,17 @@ internal fun RadioScreen() {
     }
     // Tapping a station plays it and shows its page.
     val tune: (Station) -> Unit = { Radio.play(context, it); about = it }
+    var hidden by remember { mutableStateOf(false) }
+    val scrolling = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -6f) hidden = true else if (available.y > 6f) hidden = false
+                return Offset.Zero
+            }
+        }
+    }
+    // A new list starts with the player showing.
+    LaunchedEffect(tab, open, about, typed) { hidden = false }
     Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         val cs = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = cs.background) {
@@ -151,7 +169,7 @@ internal fun RadioScreen() {
                         LayoutSwitch { RadioLook.swap(context) }
                     }
                 }
-                Box(Modifier.weight(1f)) {
+                Box(Modifier.weight(1f).nestedScroll(scrolling)) {
                     if (station != null) StationPage(station) { about = it }
                     else PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; round++ }, modifier = Modifier.fillMaxSize()) {
                         val page = open
@@ -162,15 +180,18 @@ internal fun RadioScreen() {
                             tab == 1 -> GenresTab(genreList) { open = it }
                             tab == 2 -> CountriesTab(countryList, countries) { open = it }
                             else -> Panel {
-                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
                                     if (Radio.favourites.isEmpty()) item { RadioNote("Tap the heart on a station to keep it here.") }
                                     else stations(Radio.favourites.toList(), tune)
                                 }
                             }
                         }
                     }
+                    androidx.compose.animation.AnimatedVisibility(
+                        !hidden, Modifier.align(Alignment.BottomCenter),
+                        enter = slideInVertically { it } + fadeIn(), exit = slideOutVertically { it } + fadeOut(),
+                    ) { NowPlaying() }
                 }
-                NowPlaying()
             }
         }
     }
@@ -258,7 +279,7 @@ private fun StationGrid(row: List<Station>, onPlay: (Station) -> Unit) {
 
 @Composable
 private fun HomeTab(state: LazyListState, round: Int, onPlay: (Station) -> Unit, onRadio: () -> Unit, onOpen: (Dial) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Shelf(Radio.trending, round, onPlay, onOpen = onOpen) }
         item { Shelf(Radio.world, round, onPlay, title = "Around the world", onAll = onRadio, onOpen = onOpen) }
         item { Shelf(Radio.zambia, round, onPlay, onOpen = onOpen) }
@@ -347,7 +368,7 @@ private fun StationRow(station: Station, onPlay: (Station) -> Unit) {
 private fun GenresTab(state: LazyListState, onOpen: (Dial) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
             listOf("Music" to Radio.music, "Learning and talk" to Radio.talk).forEach { (title, genres) ->
                 item(title) { Text(title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface) }
                 items(genres.chunked(if (RadioLook.list) 1 else 2), key = { it.first().second }) { row ->
@@ -373,7 +394,7 @@ private fun GenresTab(state: LazyListState, onOpen: (Dial) -> Unit) {
 @Composable
 private fun CountriesTab(state: LazyListState, countries: List<Land>?, onOpen: (Dial) -> Unit) {
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
             when {
                 countries == null -> item { RadioNote("Getting the countries…") }
                 countries.isEmpty() -> item { RadioNote("Couldn't load the countries. Check your internet and pull down.") }
@@ -409,7 +430,7 @@ private fun SearchPage(typed: String, countries: List<Land>?, round: Int, onPlay
     }
     val lands = countries.orEmpty().filter { it.name.contains(typed, true) }.take(3)
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
             items(lands, key = { it.code }) { CountryRow(it, onCountry) }
             val list = found
             when {
@@ -429,7 +450,7 @@ private fun StationsPage(dial: Dial, round: Int, onPlay: (Station) -> Unit) {
     LaunchedEffect(dial, round) { stations = Radio.stations(context, dial, round > 0) }
     val found = stations
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
             when {
                 found == null -> item { RadioNote("Finding stations…") }
                 found.isEmpty() -> item { RadioNote("No stations found. Check your internet and pull down.") }
@@ -455,7 +476,7 @@ private fun StationPage(chosen: Station, onChange: (Station) -> Unit) {
     val station = chosen
     val kept = Radio.favourites.any { it.id == station.id }
     val on = Radio.playing?.id == station.id && Radio.on
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = PLAYER_ROOM), horizontalAlignment = Alignment.CenterHorizontally) {
         CoverArt(station, Modifier.appear().fillMaxWidth(0.72f).aspectRatio(1f).clip(artCorner(16)).glassPane(artCorner(16)))
         Text(station.name, Modifier.padding(top = 16.dp), color = cs.onBackground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
         val under = listOf(station.country, station.language.replaceFirstChar { it.uppercase() }).filter { it.isNotBlank() }.joinToString(" · ")
@@ -495,7 +516,7 @@ private fun NowPlaying() {
     val seconds = ((now - Radio.since).coerceAtLeast(0) / 1000).toInt()
     val time = if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
     Column(
-        Modifier.padding(12.dp).fillMaxWidth().face().clickable {
+        Modifier.padding(12.dp).fillMaxWidth().clip(appCorner(48)).background(cs.surface.copy(alpha = 0.92f)).face().clickable {
             BetaNav.radio = false
             PlayerDeepLink.request()
         }.padding(12.dp),
@@ -522,32 +543,11 @@ private fun NowPlaying() {
         // A live station has no end, so its head always sits at the end of the bar.
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(time, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1)
-            LiveBar(live, Modifier.weight(1f).padding(horizontal = 8.dp))
-            Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (live) LiveRed else cs.onSurfaceVariant, maxLines = 1)
+            val chosen by Customize.yearProgress.collectAsState()
+            val flow by Customize.barMain.collectAsState()
+            LiveBar(flow, Modifier.weight(1f).padding(horizontal = 8.dp), chosen)
+            Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LiveRed, maxLines = 1)
         }
-    }
-}
-
-private val LiveRed = Color(0xFFE5484D)
-
-/** The progress bar picked in Settings, full to the end, red while the station sounds. */
-@Composable
-private fun LiveBar(live: Boolean, modifier: Modifier) {
-    val cs = MaterialTheme.colorScheme
-    val ink = if (live) LiveRed else cs.onSurfaceVariant
-    val track = cs.onSurface.copy(alpha = 0.18f)
-    val chosen by Customize.yearProgress.collectAsState()
-    val flow by Customize.barMain.collectAsState()
-    Box(modifier.height(20.dp), contentAlignment = Alignment.CenterEnd) {
-        when {
-            flow > 0 -> FlowBar(flow, { 1f }, ink, Modifier.fillMaxWidth().height(20.dp))
-            chosen in 0..11 && chosen != 4 -> YearProgressBar(style = chosen, progress = { 1f }, color = ink, track = track, modifier = Modifier.fillMaxWidth())
-            else -> Canvas(Modifier.fillMaxWidth().height(20.dp)) {
-                drawLine(ink, Offset(0f, center.y), Offset(size.width, center.y), 5.dp.toPx(), StrokeCap.Round)
-            }
-        }
-        // The head.
-        Box(Modifier.size(14.dp).clip(CircleShape).background(ink).border(2.dp, Color.White, CircleShape))
     }
 }
 

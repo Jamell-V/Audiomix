@@ -154,7 +154,7 @@ fun BetaHost() {
 
     // One tap keeps the moment while a podcast or book is playing.
     val id = playing
-    if (id != null && PodcastNav.playing && (PodcastNav.owners.containsKey(id) || id.startsWith("http"))) {
+    if (id != null && PodcastNav.playing && !Radio.isRadio(id) && (PodcastNav.owners.containsKey(id) || id.startsWith("http"))) {
         Popup(alignment = Alignment.CenterEnd, offset = IntOffset(-12, 180)) {
             Box(
                 Modifier.size(46.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).clickable {

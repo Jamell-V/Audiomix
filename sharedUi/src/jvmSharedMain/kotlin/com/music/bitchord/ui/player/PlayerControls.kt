@@ -269,7 +269,7 @@ internal fun PlayerScrubber(
         val chosenBar by com.music.bitchord.ui.Customize.yearProgress.collectAsStateWithLifecycle()
         val customBar = chosenBar.takeIf { it in 0..11 && it != 4 }
         val flow by com.music.bitchord.ui.Customize.barMain.collectAsStateWithLifecycle()
-        val ownBar = barDesign != null || customBar != null || flow > 0
+        val ownBar = live || barDesign != null || customBar != null || flow > 0
         Box(Modifier.fillMaxWidth()) {
             ThinSlider(
                 value = shown,
@@ -284,7 +284,11 @@ internal fun PlayerScrubber(
                 inactiveColor = if (ownBar) Color.Transparent else ink?.inactive ?: PlayerInk.color.copy(alpha = 0.26f),
                 markerColor = if (ownBar) Color.Transparent else ink?.marker ?: PlayerInk.color.copy(alpha = 0.5f),
             )
-            if (flow > 0) {
+            if (live) {
+                Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
+                    com.music.bitchord.ui.components.LiveBar(flow, Modifier.fillMaxWidth(), customBar ?: -1)
+                }
+            } else if (flow > 0) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
                     com.music.bitchord.ui.components.FlowBar(flow, { shown }, PlayerInk.color, Modifier.fillMaxWidth().height(24.dp))
                 }
@@ -340,7 +344,7 @@ internal fun PlayerScrubber(
                         "-" + formatTime(durationMs - (shown * durationMs).toLong())
                     },
                     style = MaterialTheme.typography.labelMedium,
-                    color = timeColor,
+                    color = if (live) com.music.bitchord.ui.components.LiveRed else timeColor,
                 )
             }
             // Pinned to the box's own centre rather than squeezed into the gap

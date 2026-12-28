@@ -50,6 +50,7 @@ data class Station(
 internal data class Dial(
     val name: String, val country: String? = null, val tag: String? = null,
     val search: String? = null, val order: String = "clickcount", val genre: Boolean = false,
+    val english: Boolean = false, val home: Boolean = false, val famous: Boolean = false,
 )
 
 /** A country in the directory, and how many stations it has. */
@@ -60,13 +61,54 @@ internal class Land(val code: String, val name: String, val count: Int) {
 
 /** Stations from the free Radio Browser directory, and the one that is on. */
 internal object Radio {
-    val trending = Dial("Trending", order = "clicktrend")
-    val world = Dial("World")
+    val trending = Dial("Trending", famous = true)
+    val world = Dial("World", english = true)
     val zambia = Dial("Zambia", country = "ZM")
+    /** Home's shelves: English-speaking stations with this country's mixed in. */
     val kinds = listOf(
-        Dial("Music", tag = "music"), Dial("Education", tag = "education"), Dial("News", tag = "news"),
-        Dial("Sports", tag = "sport"), Dial("Gospel", tag = "gospel"),
+        "Music" to "music", "Pop" to "pop", "Hip Hop" to "hip hop", "R&B" to "rnb", "News" to "news", "Sports" to "sport",
+        "Country" to "country", "Gospel" to "gospel", "Rock" to "rock", "Talk" to "talk", "Jazz" to "jazz", "Soul" to "soul",
+        "Reggae" to "reggae", "Dance" to "dance", "Afrobeats" to "afrobeats", "Classical" to "classical", "Oldies" to "oldies",
+        "Educational" to "education",
+    ).map { (name, tag) -> Dial(name, tag = tag, home = true) }
+
+    /** The big American and British names, asked for one by one. */
+    private val names = listOf(
+        "BBC Radio 1" to "GB", "FOX News" to "US", "BBC World Service" to "GB", "CNN" to "US", "Capital FM" to "GB", "NPR" to "US",
+        "BBC Radio 2" to "GB", "Z100" to "US", "Heart" to "GB", "Hot 97" to "US", "KISS" to "GB", "Power 105" to "US",
+        "BBC Radio 4" to "GB", "Bloomberg" to "US", "Classic FM" to "GB", "KEXP" to "US", "LBC" to "GB", "WNYC" to "US",
+        "talkSPORT" to "GB", "ESPN" to "US", "Smooth" to "GB", "KIIS" to "US",
     )
+
+    private suspend fun famous(context: Context, again: Boolean): List<Station> {
+        val kept = File(File(context.cacheDir, "radio").apply { mkdirs() }, "famous.json")
+        if (!again && System.currentTimeMillis() - kept.lastModified() < 86_400_000L) {
+            runCatching { parse(kept.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return it }
+        }
+        val found = coroutineScope {
+            names.map { (name, country) ->
+                async { stations(context, Dial(name, country = country, search = name), again).firstOrNull { it.name.startsWith(name, true) } }
+            }.awaitAll()
+        }.filterNotNull().distinctBy { it.url }
+        if (found.isEmpty()) return runCatching { parse(kept.readText()) }.getOrDefault(emptyList())
+        kept.writeText(JSONArray().also { rows -> found.forEach { rows.put(it.json()) } }.toString())
+        return found
+    }
+
+    /** Two English-speaking stations (American and British first), then a local one. */
+    private suspend fun shelf(context: Context, tag: String, again: Boolean): List<Station> {
+        val local = stations(context, Dial(tag, country = here(context), tag = tag), again)
+        val english = stations(context, Dial(tag, tag = tag, english = true), again)
+            .sortedByDescending { it.code == "US" || it.code == "GB" }
+        val mixed = ArrayList<Station>()
+        var mine = 0
+        english.forEachIndexed { i, one ->
+            mixed.add(one)
+            if (i % 2 == 1 && mine < local.size) mixed.add(local[mine++])
+        }
+        mixed.addAll(local.drop(mine))
+        return mixed.distinctBy { it.url }.distinctBy { it.id }
+    }
 
     /** Genres, the most listened first, then talk and learning. */
     val music = listOf(
@@ -137,8 +179,10 @@ internal object Radio {
     /** The most listened stations on [dial], kept for a day; an older copy serves without a connection. */
     suspend fun stations(context: Context, dial: Dial, again: Boolean): List<Station> = withContext(Dispatchers.IO) {
         if (dial.genre && dial.tag != null) return@withContext genre(context, dial.tag, again)
+        if (dial.home && dial.tag != null) return@withContext shelf(context, dial.tag, again)
+        if (dial.famous) return@withContext famous(context, again)
         val kept = File(File(context.cacheDir, "radio").apply { mkdirs() },
-            Integer.toHexString("${dial.country}|${dial.tag}|${dial.search}|${dial.order}".hashCode()) + ".json")
+            Integer.toHexString("${dial.country}|${dial.tag}|${dial.search}|${dial.order}|${dial.english}".hashCode()) + ".json")
         if (!again && System.currentTimeMillis() - kept.lastModified() < 86_400_000L) {
             runCatching { parse(kept.readText()) }.getOrNull()?.let { return@withContext it }
         }
@@ -148,6 +192,7 @@ internal object Radio {
                 .addQueryParameter("order", dial.order).addQueryParameter("reverse", "true")
                 .addQueryParameter("limit", if (dial.country != null) "500" else "120")
             dial.country?.let { url.addQueryParameter("countrycode", it) }
+            if (dial.english) url.addQueryParameter("language", "english")
             dial.tag?.let { url.addQueryParameter("tag", it) }
             dial.search?.let { url.addQueryParameter("name", it) }
             val body = get(url.build()) ?: continue

@@ -654,7 +654,9 @@ fun MiniPlayer(
             ) {
                 ScrubStrip(Modifier.weight(0.7f).padding(start = 22.dp).fillMaxHeight(), controlsLocked, onBlockedControl, onSeek) { held ->
                     val flow by com.music.bitchord.ui.Customize.barMini.collectAsStateWithLifecycle()
-                    if (flow > 0) {
+                    if (com.music.bitchord.ui.LiveRadio.on) {
+                        com.music.bitchord.ui.components.LiveBar(flow, Modifier.fillMaxWidth())
+                    } else if (flow > 0) {
                         FlowBar(flow, MiniLyrics.progress, ink, Modifier.fillMaxWidth().height(24.dp), held)
                     } else {
                         WavyProgress(MiniLyrics.playing, MiniLyrics.progress, Modifier.fillMaxWidth().height(10.dp), held)

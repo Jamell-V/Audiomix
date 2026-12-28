@@ -129,12 +129,38 @@ object OfflineAhead {
             .distinctBy { it.videoId }
     }
 
-    private fun onWifi(context: Context): Boolean =
-        !AudioCache.isOffline() && context.getSystemService(ConnectivityManager::class.java)?.isActiveNetworkMetered == false
+    /** What the saving is doing, in words, for Settings. */
+    val status = kotlinx.coroutines.flow.MutableStateFlow("Starts shortly after you open the app")
+    @Volatile private var lastProblem: String? = null
+
+    // Any Wi-Fi counts: phones often mark a home or hotspot network as limited.
+    private fun onWifi(context: Context): Boolean {
+        if (AudioCache.isOffline()) return false
+        val net = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        if (!net.isActiveNetworkMetered) return true
+        return net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+
+    private fun tell(what: String) {
+        val count = saved().size
+        status.value = "$count saved. $what"
+    }
+
+    /** Saving at once, for the row in Settings. */
+    fun syncNow(context: Context) {
+        val app = context.applicationContext
+        install(app)
+        scope.launch { runCatching { sync(app) } }
+    }
 
     suspend fun sync(context: Context) {
         install(context)
-        if (!onWifi(context) || !running.tryLock()) return
+        if (!onWifi(context)) {
+            tell("Waiting for Wi-Fi")
+            return
+        }
+        if (!running.tryLock()) return
+        lastProblem = null
         try {
             val keep = HashSet<String>()
             // Cheapest and surest first; suggestions and new episodes are only looked up if there's room.
@@ -151,13 +177,21 @@ object OfflineAhead {
             for (list in lists) {
                 val songs = runCatching { list() }.getOrElse { if (it is CancellationException) throw it else emptyList() }
                 for (song in songs) {
-                    if (!onWifi(context)) return
+                    if (!onWifi(context)) {
+                        tell("Waiting for Wi-Fi")
+                        return
+                    }
                     keep += song.videoId
                     com.music.bitchord.ui.Calm.wait()
-                    if (!save(context, song, keep)) return
+                    if (!has(song.videoId)) tell("Saving ${song.title}")
+                    if (!save(context, song, keep)) {
+                        tell("No room: keep at least 1 GB free on your phone")
+                        return
+                    }
                 }
                 OfflineShelf.songs = saved()
             }
+            tell(lastProblem?.let { "Last problem: $it" } ?: "Up to date")
         } finally {
             running.unlock()
         }
@@ -242,6 +276,7 @@ object OfflineAhead {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            lastProblem = e.message?.take(90) ?: e.javaClass.simpleName
             TrackLog.d(TAG, "could not save $id: ${e.message}", about = id)
         } finally {
             part.delete()

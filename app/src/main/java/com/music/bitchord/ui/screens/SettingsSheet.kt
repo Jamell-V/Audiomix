@@ -740,6 +740,17 @@ fun SettingsScreen(
                     subtitle = stringResource(R.string.sync_downloaded_playlists_subtitle),
                 )
             }
+            row("Saved for offline", "offline", "cache", "download", "advance") {
+                val saving by com.music.bitchord.download.OfflineAhead.status.collectAsStateWithLifecycle()
+                val context = androidx.compose.ui.platform.LocalContext.current
+                LaunchedEffect(Unit) { com.music.bitchord.download.OfflineAhead.syncNow(context) }
+                SettingsRow(
+                    icon = SfIcons.Download,
+                    title = "Saved for offline",
+                    subtitle = saving,
+                    onClick = { com.music.bitchord.download.OfflineAhead.syncNow(context) },
+                )
+            }
             val downloadLikedTitle = stringResource(R.string.download_liked_songs)
             row(downloadLikedTitle, "liked", "favorites", "offline", "automatic") {
                 SettingsSubRow(

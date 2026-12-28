@@ -33,6 +33,10 @@ fun rememberRemoteArtworkUrl(song: Song?): String? {
     val key = song?.let { it.videoId to it.thumbnailUrl }
     var resolved by remember(key) { mutableStateOf(song?.thumbnailUrl) }
     LaunchedEffect(key) {
+        if (song != null && com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) {
+            com.music.bitchord.beta.radioCover(context, song.videoId, song.title, song.thumbnailUrl)?.let { resolved = it }
+            return@LaunchedEffect
+        }
         if (song != null && song.thumbnailUrl == null &&
             (song.videoId.startsWith("webdav:") || song.videoId.startsWith("smb:"))
         ) {

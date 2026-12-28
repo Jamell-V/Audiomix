@@ -1351,11 +1351,10 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
         }
         fun filter(name: String, share: Float, i: Int) = HomeChip(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
         fun page(name: String, share: Float, open: (() -> Unit)?) = open?.let { HomeChip(name, share, false, it) }
-        val chips = listOfNotNull(
-            filter("All", 6f, 0), filter("Music", 8f, 1), page("Radio", 8f, RadioEntry.open),
-            filter("Podcasts", 11f, 2), page("News", 7.5f, NewsEntry.open), filter("Audiobooks", 12f, 3),
-        )
-        BoxWithConstraints(
+        // Four at their first size; Audiobooks comes with a swipe.
+        val chips = listOfNotNull(filter("All", 6f, 0), filter("Music", 8f, 1), page("Radio", 8f, RadioEntry.open), filter("Podcasts", 10f, 2))
+        val later = filter("Audiobooks", 12f, 3)
+        Box(
             Modifier.weight(1f).pointerInput(Unit) {
                 var dragged = 0f
                 detectHorizontalDragGestures(
@@ -1364,16 +1363,14 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
                 ) { change, amount -> change.consume(); dragged += amount }
             },
         ) {
-            val letters = with(LocalDensity.current) { minOf(13.dp, maxWidth / 24).toSp() }
-            val full = maxWidth
-            Crossfade(second && chips.size > 5, label = "chips") { later ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (if (later) chips.drop(5) else chips.take(5)).forEach { c ->
+            Crossfade(second, label = "chips") { turned ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    (if (turned) listOf(later) else chips).forEach { c ->
                         Box(
-                            (if (later) Modifier.width(full / 3) else Modifier.weight(c.share)).height(33.dp).prismChip(c.on).clickable { c.tap() },
+                            (if (turned) Modifier.fillMaxWidth(0.34f) else Modifier.weight(c.share)).height(33.dp).prismChip(c.on).clickable { c.tap() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Text(c.name, color = if (c.on) Color.White else ink, fontSize = letters, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
+                            Text(c.name, color = if (c.on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
                         }
                     }
                 }

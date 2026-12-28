@@ -236,7 +236,9 @@ internal fun PlayerScrubber(
     onScrubFinished: () -> Unit,
     centerLabel: @Composable BoxScope.() -> Unit = {},
 ) {
-    val fullShown = shown()
+    // A live station is always at the end of its bar.
+    val live = com.music.bitchord.ui.LiveRadio.on
+    val fullShown = if (live) 1f else shown()
     // Audiomix AI DJ: the bar and times follow the 40-second window being played.
     val djStart by com.music.bitchord.ui.AiDjSegment.startMs.collectAsStateWithLifecycle()
     val seg = djStart?.takeIf { durationMs > 0L }
@@ -323,12 +325,14 @@ internal fun PlayerScrubber(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = if (seg != null) formatTime(segElapsed) else formatTime((shown * durationMs).toLong()),
+                    text = if (live) "" else if (seg != null) formatTime(segElapsed) else formatTime((shown * durationMs).toLong()),
                     style = MaterialTheme.typography.labelMedium,
                     color = timeColor,
                 )
                 Text(
-                    text = if (seg != null) {
+                    text = if (live) {
+                        "LIVE"
+                    } else if (seg != null) {
                         formatTime(com.music.bitchord.ui.AiDjSegment.LENGTH_MS)
                     } else if (showTotalDuration && totalDuration != null) {
                         formatTime(totalDuration)

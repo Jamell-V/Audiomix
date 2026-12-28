@@ -49,7 +49,7 @@ data class Station(
 /** A set of stations: a country, a kind, a search, or what's rising. */
 internal data class Dial(
     val name: String, val country: String? = null, val tag: String? = null,
-    val search: String? = null, val order: String = "clickcount",
+    val search: String? = null, val order: String = "clickcount", val genre: Boolean = false,
 )
 
 /** A country in the directory, and how many stations it has. */
@@ -108,8 +108,35 @@ internal object Radio {
             .distinctBy { it.name.lowercase() }
     }
 
+    /** The country the phone is in. */
+    private fun here(context: Context): String {
+        val phone = context.getSystemService(Context.TELEPHONY_SERVICE) as? android.telephony.TelephonyManager
+        return listOfNotNull(phone?.networkCountryIso, phone?.simCountryIso, Locale.getDefault().country)
+            .firstOrNull { it.length == 2 }?.uppercase() ?: "ZM"
+    }
+
+    /** A genre: the most listened American stations, this country's mixed in, then everyone else's. */
+    private suspend fun genre(context: Context, tag: String, again: Boolean): List<Station> {
+        val home = here(context)
+        val american = stations(context, Dial(tag, country = "US", tag = tag), again)
+        val local = if (home == "US") emptyList() else stations(context, Dial(tag, country = home, tag = tag), again)
+        val world = stations(context, Dial(tag, tag = tag), again)
+        val mixed = ArrayList<Station>()
+        var mine = 0
+        american.forEachIndexed { i, one ->
+            mixed.add(one)
+            if (i % 3 == 2 && mine < local.size) mixed.add(local[mine++])
+        }
+        mixed.addAll(local.drop(mine))
+        mixed.addAll(world)
+        return mixed.distinctBy { it.url }.distinctBy { it.id }
+    }
+
+    fun station(id: String): Station? = known[id] ?: favourites.firstOrNull { it.queueId == id }
+
     /** The most listened stations on [dial], kept for a day; an older copy serves without a connection. */
     suspend fun stations(context: Context, dial: Dial, again: Boolean): List<Station> = withContext(Dispatchers.IO) {
+        if (dial.genre && dial.tag != null) return@withContext genre(context, dial.tag, again)
         val kept = File(File(context.cacheDir, "radio").apply { mkdirs() },
             Integer.toHexString("${dial.country}|${dial.tag}|${dial.search}|${dial.order}".hashCode()) + ".json")
         if (!again && System.currentTimeMillis() - kept.lastModified() < 86_400_000L) {

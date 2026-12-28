@@ -42,6 +42,8 @@ import kotlinx.coroutines.launch
  */
 @Composable
 internal fun rememberCanvasArtwork(song: Song): CanvasArtwork? {
+    // A radio station keeps its own cover.
+    if (com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) return null
     val canvasEnabled by PlayerSettings.animatedCanvas.collectAsStateWithLifecycle()
     val canvasOverCellular by PlayerSettings.canvasOverCellular.collectAsStateWithLifecycle()
     val disableSpotifyCanvas by PlayerSettings.disableSpotifyCanvas.collectAsStateWithLifecycle()

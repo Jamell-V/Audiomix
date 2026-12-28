@@ -67,6 +67,15 @@ import coil3.compose.AsyncImage
 import com.music.bitchord.ui.glassFill
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.prismPage
+import com.music.bitchord.ui.appear
+import com.music.bitchord.ui.appCorner
+import com.music.bitchord.ui.artCorner
+import com.music.bitchord.ui.Customize
+import com.music.bitchord.ui.components.FlowBar
+import com.music.bitchord.ui.screens.YearProgressBar
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import com.music.bitchord.ui.components.PrismViolet
 import com.music.bitchord.playback.PlayerDeepLink
 import java.io.File
@@ -132,16 +141,15 @@ internal fun RadioScreen() {
                         if (about != null) "Station" else open?.name ?: "Live Radio", Modifier.align(Alignment.Center).padding(horizontal = 56.dp), maxLines = 1,
                         overflow = TextOverflow.Ellipsis, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground,
                     )
-                    if (about == null) Box(Modifier.align(Alignment.CenterEnd)) {
-                        Ring(if (RadioLook.list) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, if (RadioLook.list) "Show as a grid" else "Show as a list") {
-                            RadioLook.swap(context)
-                        }
-                    }
                 }
                 val station = about
                 if (station == null) {
                     SearchBar(typed) { typed = it; open = null }
                     Tabs(tab) { tab = it; open = null; typed = "" }
+                    // Grid or list, under the tabs.
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                        LayoutSwitch { RadioLook.swap(context) }
+                    }
                 }
                 Box(Modifier.weight(1f)) {
                     if (station != null) StationPage(station) { about = it }
@@ -168,12 +176,24 @@ internal fun RadioScreen() {
     }
 }
 
+@Composable
+private fun LayoutSwitch(onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.clip(CircleShape).background(glassFill(cs.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (RadioLook.list) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
+        Text(if (RadioLook.list) "Grid view" else "List view", Modifier.padding(start = 6.dp), color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
 /** The background the cards under Replay have. */
 @Composable
 private fun Modifier.face(): Modifier {
     val cs = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(28.dp)
-    return clip(shape).background(Brush.linearGradient(listOf(cs.primaryContainer, lerp(cs.primaryContainer, cs.surfaceContainer, 0.65f)))).glassPane(shape)
+    val shape = appCorner(48)
+    return clip(shape).background(Brush.linearGradient(listOf(glassFill(cs.primaryContainer), glassFill(lerp(cs.primaryContainer, cs.surfaceContainer, 0.65f))))).glassPane(shape)
 }
 
 /** One unbroken background behind everything scrolling inside it. */
@@ -253,7 +273,7 @@ private fun Shelf(dial: Dial, round: Int, onPlay: (Station) -> Unit, title: Stri
     val cs = MaterialTheme.colorScheme
     var stations by remember(dial) { mutableStateOf<List<Station>?>(null) }
     LaunchedEffect(dial, round) { stations = Radio.stations(context, dial, round > 0) }
-    Column(Modifier.fillMaxWidth().face().padding(12.dp)) {
+    Column(Modifier.appear().fillMaxWidth().face().padding(12.dp)) {
         Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f).padding(start = 4.dp), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface)
             Row(
@@ -292,9 +312,9 @@ private fun CoverArt(station: Station, modifier: Modifier) {
 private fun StationCard(station: Station, modifier: Modifier, onPlay: (Station) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val current = Radio.playing?.id == station.id
-    val shape = RoundedCornerShape(18.dp)
-    Column(modifier.clip(shape).clickable { onPlay(station) }) {
-        CoverArt(station, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).then(if (current) Modifier.border(3.dp, accent, shape) else Modifier))
+    val shape = artCorner(8)
+    Column(modifier.appear().clickable { onPlay(station) }) {
+        CoverArt(station, Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).glassPane(shape).then(if (current) Modifier.border(3.dp, accent, shape) else Modifier))
         Text(
             station.name, maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis, fontSize = 12.sp, lineHeight = 16.sp,
             fontWeight = FontWeight.SemiBold, color = if (current) accent else cs.onSurface, modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp),
@@ -309,10 +329,10 @@ private fun StationRow(station: Station, onPlay: (Station) -> Unit) {
     val current = Radio.playing?.id == station.id
     val kept = Radio.favourites.any { it.id == station.id }
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onPlay(station) }.padding(horizontal = 4.dp, vertical = 8.dp),
+        Modifier.appear().fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onPlay(station) }.padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CoverArt(station, Modifier.size(58.dp).clip(RoundedCornerShape(14.dp)))
+        CoverArt(station, Modifier.size(58.dp).clip(artCorner(4)).glassPane(artCorner(4)))
         Column(Modifier.padding(horizontal = 12.dp).weight(1f)) {
             Text(station.name, maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (current) accent else cs.onSurface)
             val under = listOf(station.country, station.kind).filter { it.isNotBlank() }.joinToString(" · ")
@@ -335,9 +355,9 @@ private fun GenresTab(state: LazyListState, onOpen: (Dial) -> Unit) {
                         row.forEach { (name, tag) ->
                             val hue = (tag.hashCode() and 0x7fffffff) % 360f
                             Box(
-                                Modifier.weight(1f).height(if (RadioLook.list) 56.dp else 82.dp).clip(RoundedCornerShape(20.dp))
+                                Modifier.weight(1f).appear().height(if (RadioLook.list) 56.dp else 96.dp).clip(artCorner(8))
                                     .background(Brush.linearGradient(listOf(Color.hsv(hue, 0.55f, 0.72f), Color.hsv((hue + 45f) % 360f, 0.75f, 0.38f))))
-                                    .clickable { onOpen(Dial(name, tag = tag)) }.padding(14.dp),
+                                    .glassPane(artCorner(8)).clickable { onOpen(Dial(name, tag = tag, genre = true)) }.padding(14.dp),
                                 contentAlignment = Alignment.BottomStart,
                             ) { Text(name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1) }
                         }
@@ -436,7 +456,7 @@ private fun StationPage(chosen: Station, onChange: (Station) -> Unit) {
     val kept = Radio.favourites.any { it.id == station.id }
     val on = Radio.playing?.id == station.id && Radio.on
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        CoverArt(station, Modifier.fillMaxWidth(0.72f).aspectRatio(1f).clip(RoundedCornerShape(32.dp)))
+        CoverArt(station, Modifier.appear().fillMaxWidth(0.72f).aspectRatio(1f).clip(artCorner(16)).glassPane(artCorner(16)))
         Text(station.name, Modifier.padding(top = 16.dp), color = cs.onBackground, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
         val under = listOf(station.country, station.language.replaceFirstChar { it.uppercase() }).filter { it.isNotBlank() }.joinToString(" · ")
         if (under.isNotBlank()) Text(under, color = cs.onSurfaceVariant, fontSize = 13.sp, textAlign = TextAlign.Center)
@@ -471,7 +491,6 @@ private fun NowPlaying() {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(1000) } }
     val spin = rememberInfiniteTransition(label = "live")
-    val sweep by spin.animateFloat(0f, 1f, infiniteRepeatable(tween(2200, easing = LinearEasing), RepeatMode.Restart), label = "sweep")
     val beat by spin.animateFloat(0f, 1f, infiniteRepeatable(tween(520, easing = LinearEasing), RepeatMode.Reverse), label = "beat")
     val seconds = ((now - Radio.since).coerceAtLeast(0) / 1000).toInt()
     val time = if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
@@ -482,12 +501,12 @@ private fun NowPlaying() {
         }.padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            CoverArt(station, Modifier.size(54.dp).clip(RoundedCornerShape(16.dp)))
+            CoverArt(station, Modifier.size(62.dp).clip(artCorner(6)).glassPane(artCorner(6)))
             Column(Modifier.padding(horizontal = 10.dp).weight(1f)) {
                 Text(station.name, maxLines = 1, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.Bold, color = cs.onSurface)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (live) Color(0xFFE5484D).copy(alpha = 0.45f + beat * 0.55f) else cs.onSurfaceVariant))
-                    Text(if (live) " LIVE" else " ${Radio.status}", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurfaceVariant, maxLines = 1)
+                    Box(Modifier.size(8.dp).clip(CircleShape).background(if (live) LiveRed.copy(alpha = 0.45f + beat * 0.55f) else cs.onSurfaceVariant))
+                    Text(if (live) " LIVE" else " ${Radio.status}", fontSize = 12.sp, lineHeight = 15.sp, fontWeight = FontWeight.Bold, color = if (live) LiveRed else cs.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     // Little bars that move while it sounds.
                     if (live) Row(Modifier.padding(start = 8.dp).height(12.dp), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.Bottom) {
                         listOf(beat, 1f - beat, 0.4f + beat * 0.5f, 0.9f - beat * 0.6f).forEach {
@@ -500,18 +519,35 @@ private fun NowPlaying() {
             Spacer(Modifier.width(8.dp))
             Ring(Icons.Rounded.Close, "Stop", size = 36) { Radio.stop(context) }
         }
-        // A live stream has no end, so the light runs along the line while the clock counts.
+        // A live station has no end, so its head always sits at the end of the bar.
         Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(time, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1)
-            Box(Modifier.weight(1f).padding(horizontal = 8.dp).height(4.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.15f))) {
-                if (live) Row(Modifier.fillMaxSize()) {
-                    Spacer(Modifier.weight(0.001f + sweep * 0.7f))
-                    Box(Modifier.weight(0.3f).fillMaxHeight().clip(CircleShape).background(accent))
-                    Spacer(Modifier.weight(0.001f + (1f - sweep) * 0.7f))
-                }
-            }
-            Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = accent, maxLines = 1)
+            LiveBar(live, Modifier.weight(1f).padding(horizontal = 8.dp))
+            Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (live) LiveRed else cs.onSurfaceVariant, maxLines = 1)
         }
+    }
+}
+
+private val LiveRed = Color(0xFFE5484D)
+
+/** The progress bar picked in Settings, full to the end, red while the station sounds. */
+@Composable
+private fun LiveBar(live: Boolean, modifier: Modifier) {
+    val cs = MaterialTheme.colorScheme
+    val ink = if (live) LiveRed else cs.onSurfaceVariant
+    val track = cs.onSurface.copy(alpha = 0.18f)
+    val chosen by Customize.yearProgress.collectAsState()
+    val flow by Customize.barMain.collectAsState()
+    Box(modifier.height(20.dp), contentAlignment = Alignment.CenterEnd) {
+        when {
+            flow > 0 -> FlowBar(flow, { 1f }, ink, Modifier.fillMaxWidth().height(20.dp))
+            chosen in 0..11 && chosen != 4 -> YearProgressBar(style = chosen, progress = { 1f }, color = ink, track = track, modifier = Modifier.fillMaxWidth())
+            else -> Canvas(Modifier.fillMaxWidth().height(20.dp)) {
+                drawLine(ink, Offset(0f, center.y), Offset(size.width, center.y), 5.dp.toPx(), StrokeCap.Round)
+            }
+        }
+        // The head.
+        Box(Modifier.size(14.dp).clip(CircleShape).background(ink).border(2.dp, Color.White, CircleShape))
     }
 }
 

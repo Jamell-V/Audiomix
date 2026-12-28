@@ -8,11 +8,6 @@ import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Shader
-import android.graphics.Typeface
-import android.text.Layout
-import android.text.StaticLayout
-import android.text.TextPaint
-import android.text.TextUtils
 import coil3.SingletonImageLoader
 import coil3.request.ImageRequest
 import coil3.request.SuccessResult
@@ -25,8 +20,8 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /**
- * A cover of its own for every station: colours and a radio drawing picked from its address,
- * its name underneath, and its own logo in the middle when that is sharp enough to show.
+ * A cover of its own for every station: its logo filling the whole card when that is sharp
+ * enough, else colours and a radio drawing picked from its address.
  */
 internal object RadioArt {
     private const val SIDE = 720
@@ -35,17 +30,17 @@ internal object RadioArt {
     suspend fun cover(context: Context, station: Station): File = withContext(Dispatchers.IO) {
         val folder = File(context.filesDir, "radio_art").apply { mkdirs() }
         val key = Integer.toHexString((station.url + station.name).hashCode())
-        val withLogo = File(folder, "$key-logo.png")
-        val drawn = File(folder, "$key.png")
+        val withLogo = File(folder, "$key-logo2.png")
+        val drawn = File(folder, "$key-2.png")
         if (withLogo.length() > 0) return@withContext withLogo
         val link = station.logo
         val logo = if (link == null || link in poor) null else withTimeoutOrNull(2_500) {
-            val request = ImageRequest.Builder(context).data(link).size(360).allowHardware(false).build()
+            val request = ImageRequest.Builder(context).data(link).size(720).allowHardware(false).build()
             (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
         }
         if (link != null && logo == null) poor.add(link)
         // A tiny icon stretched up looks worse than the drawing.
-        val sharp = logo?.takeIf { minOf(it.width, it.height) >= 120 }
+        val sharp = logo?.takeIf { minOf(it.width, it.height) >= 140 }
         if (logo != null && sharp == null) link?.let { poor.add(it) }
         val to = if (sharp != null) withLogo else drawn
         if (to.length() == 0L) {
@@ -61,7 +56,22 @@ internal object RadioArt {
         val hue = (seed % 360).toFloat()
         val bitmap = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        if (logo != null) {
+            val wide = logo.width.toFloat() / logo.height
+            val square = wide in 0.85f..1.18f
+            // The card takes the logo's own background, so there is no card within a card.
+            val corner = logo.getPixel(1, 1)
+            canvas.drawColor(if (Color.alpha(corner) > 200) corner else Color.WHITE)
+            val room = if (square && Color.alpha(corner) > 200) SIDE.toFloat() else SIDE * 0.84f
+            val fill = square && Color.alpha(corner) > 200
+            val scale = if (fill) maxOf(room / logo.width, room / logo.height) else minOf(room / logo.width, room / logo.height)
+            val w = logo.width * scale
+            val h = logo.height * scale
+            val cx = SIDE / 2f
+            canvas.drawBitmap(logo, null, RectF(cx - w / 2, cx - h / 2, cx + w / 2, cx + h / 2), paint)
+            return bitmap
+        }
         paint.shader = LinearGradient(
             0f, 0f, SIDE.toFloat(), SIDE.toFloat(),
             Color.HSVToColor(floatArrayOf(hue, 0.55f, 0.82f)), Color.HSVToColor(floatArrayOf((hue + 50) % 360, 0.75f, 0.32f)),
@@ -69,41 +79,23 @@ internal object RadioArt {
         )
         canvas.drawRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), paint)
         paint.shader = null
-
         val cx = SIDE / 2f
-        val cy = 290f
-        // Waves going out from the middle.
+        val cy = SIDE / 2f
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 7f
         for (i in 1..4) {
             paint.color = Color.argb(80 - i * 15, 255, 255, 255)
-            canvas.drawCircle(cx, cy, 130f + i * 75f, paint)
+            canvas.drawCircle(cx, cy, 160f + i * 80f, paint)
         }
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        if (logo != null) {
-            val card = RectF(cx - 190, cy - 190, cx + 190, cy + 190)
-            canvas.drawRoundRect(card, 60f, 60f, paint)
-            val scale = minOf(320f / logo.width, 320f / logo.height)
-            val w = logo.width * scale
-            val h = logo.height * scale
-            canvas.drawBitmap(logo, null, RectF(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2), Paint(Paint.FILTER_BITMAP_FLAG))
-        } else when (seed / 360 % 3) {
+        canvas.save()
+        canvas.scale(1.3f, 1.3f, cx, cy)
+        when (seed / 360 % 3) {
             0 -> wireless(canvas, paint, cx, cy, hue)
             1 -> microphone(canvas, paint, cx, cy)
             else -> mast(canvas, paint, cx, cy)
         }
-
-        val words = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
-            textSize = 58f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-        }
-        val name = StaticLayout.Builder.obtain(station.name, 0, station.name.length, words, SIDE - 100)
-            .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(2).setEllipsize(TextUtils.TruncateAt.END).build()
-        canvas.save()
-        canvas.translate(50f, SIDE - 50f - name.height)
-        name.draw(canvas)
         canvas.restore()
         return bitmap
     }
@@ -152,4 +144,11 @@ internal object RadioArt {
         paint.style = Paint.Style.FILL
         canvas.drawCircle(cx, cy - 100, 30f, paint)
     }
+}
+
+/** The cover of the station the player knows by [id], as the player loads pictures. */
+suspend fun radioCover(context: Context, id: String, name: String, logo: String?): String? {
+    val station = Radio.station(id)
+        ?: Station(id, name, id.substringBefore('#'), logo?.takeIf { it.startsWith("https://") }, "", "", id.endsWith("hls"))
+    return runCatching { android.net.Uri.fromFile(RadioArt.cover(context, station)).toString() }.getOrNull()
 }

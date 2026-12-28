@@ -10,6 +10,8 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.Song
 import com.music.bitchord.ui.CustomizeStore
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,8 +46,10 @@ internal object Mixes {
         filled[key] = lines.firstOrNull()?.toLongOrNull() ?: 0L
         val saved = lines.drop(1).map { it.split('\t') }.filter { it.size == 5 }
             .map { Song(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) }
-        com.music.bitchord.ui.components.CoverWarm.warm(saved.take(24).map { it.thumbnailUrl })
-        mutableStateOf(saved)
+        // What was kept before the rules changed is held to them too.
+        val shown = if (key.startsWith("long:")) saved else audio(saved)
+        com.music.bitchord.ui.components.CoverWarm.warm(shown.take(24).map { it.thumbnailUrl })
+        mutableStateOf(shown)
     }
 
     /** Pages that were asked for and brought nothing back. */
@@ -106,6 +110,23 @@ internal object Mixes {
         )
     }
 
+    /** Songs as released: never a video clip or a frame of one, and nothing left out by the content rules. */
+    private fun audio(songs: List<Song>): List<Song> =
+        ContentFilter.songs(songs).filterNot { it.isVideo || it.thumbnailUrl.orEmpty().contains("ytimg.com") || ContentFilter.foreign(it.title, it.artist) }
+
+    /** For a chart made of videos: the released song behind each one. */
+    private suspend fun released(videos: List<Song>): List<Song> = coroutineScope {
+        val gate = Semaphore(4)
+        videos.take(40).map { v ->
+            async {
+                gate.withPermit {
+                    val name = v.title.replace(Regex("""\s*[(\[].*?[)\]]"""), "").substringBefore('|').trim()
+                    audio(searched(if (name.contains(" - ")) name else "$name ${v.artist}").take(3)).firstOrNull()
+                }
+            }
+        }.awaitAll().filterNotNull()
+    }
+
     private suspend fun searched(query: String): List<Song> =
         YtMusicRepository.search(query, SearchFilter.SONGS).getOrNull().orEmpty()
             .mapNotNull { (it as? SearchResult.Track)?.song ?: (it as? SearchResult.TopTrack)?.song }
@@ -114,7 +135,7 @@ internal object Mixes {
     private suspend fun curated(query: String): List<Song> {
         val songs = playlistsFor(query).take(6).shuffled().take(2)
             .flatMap { list -> list.browseId?.let { YtMusicRepository.browseSongs(it).getOrNull()?.songs }.orEmpty().shuffled().take(50) }
-        return songs.ifEmpty { searched(query) }
+        return audio(songs).let { if (it.size >= 15) it else it + searched(query) }
     }
 
     private suspend fun fetch(key: String, quick: Boolean): List<Song> = runCatching {
@@ -126,9 +147,9 @@ internal object Mixes {
             quick -> searched(rest.substringBefore('|'))
             else -> rest.split('|').flatMap { curated(it) }
         }
-        ContentFilter.songs(list)
-            .filterNot { ContentFilter.foreign(it.title, it.artist) }
-            .distinctBy { it.videoId }
+        var kept = audio(list)
+        if (key.startsWith("b:") && kept.size < 10) kept = kept + released(ContentFilter.songs(list).filter { it !in kept })
+        kept.distinctBy { it.videoId }
     }.getOrDefault(emptyList())
 
     private val waiting = LinkedHashSet<String>()

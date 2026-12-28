@@ -169,6 +169,8 @@ object AppUpdateChecker {
      */
     suspend fun changesSince(since: String?): String? = withContext(Dispatchers.IO) {
         runCatching {
+            // The beta's notes come with its own release.
+            if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching null
             val request = Request.Builder().url("https://api.github.com/repos/Jamell-V/Audiomix/releases?per_page=15").build()
             val body = updateClient.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null }
                 ?: return@runCatching null
@@ -210,8 +212,8 @@ object AppUpdateChecker {
         runCatching {
             // The pictures are of the app itself, not of an update offer popping over it.
             if (ShotMode.request != null) return@runCatching
-            // Audiomix Beta is updated from its own link; the real app's file would not install over it.
-            if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching
+            // Audiomix Beta follows its own release; the real app's file would not install over it.
+            if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching checkBeta()
             val request = Request.Builder().url(ALL_RELEASES_URL).build()
             val body = updateClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
@@ -248,6 +250,26 @@ object AppUpdateChecker {
                 )
             }
         }
+    }
+
+    /** The one "beta" release is replaced by every build; its title ends in that build's version. */
+    private fun checkBeta() {
+        val request = Request.Builder().url("https://api.github.com/repos/Jamell-V/Audiomix/releases/tags/beta").build()
+        val body = updateClient.newCall(request).execute().use { if (it.isSuccessful) it.body?.string() else null } ?: return
+        val release = json.parseToJsonElement(body) as? JsonObject ?: return
+        val latest = release["name"]?.jsonPrimitive?.contentOrNull?.substringAfterLast(' ') ?: return
+        if (!latest.first().isDigit() || !isNewer(latest, BuildConfig.VERSION_NAME)) return
+        val asset = release["assets"]?.jsonArray?.mapNotNull { it as? JsonObject }
+            ?.firstOrNull { it["name"]?.jsonPrimitive?.contentOrNull == "Audiomix-beta.apk" } ?: return
+        _available.value = UpdateInfo(
+            version = latest,
+            releaseUrl = "https://github.com/Jamell-V/Audiomix/releases/tag/beta",
+            apkUrl = asset["browser_download_url"]?.jsonPrimitive?.contentOrNull,
+            apkSha256 = asset["digest"]?.jsonPrimitive?.contentOrNull?.removePrefix("sha256:"),
+            apkSize = asset["size"]?.jsonPrimitive?.contentOrNull?.toLongOrNull(),
+            notes = release["body"]?.jsonPrimitive?.contentOrNull,
+            apkFallbackUrl = asset["url"]?.jsonPrimitive?.contentOrNull,
+        )
     }
 
     /**

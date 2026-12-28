@@ -51,3 +51,5 @@ jobs:
           gh release create beta --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --prerelease --latest=false --title "Audiomix Beta" --notes "Test app. Not the real release."
         gh release upload beta release/Audiomix-beta.apk --repo "${{ github.repository }}" --clobber
+        gh release edit beta --repo "${{ github.repository }}" \
+          --title "Audiomix Beta 1.0.${GITHUB_RUN_NUMBER}" --notes "- $(git log -1 --format=%s)"

@@ -63,6 +63,7 @@ object HomePreviewPlayer {
         while (waiting.size > 3) waiting.remove(waiting.keys.first())?.release()
         scope.launch {
             val wanted = { waiting[song.videoId] === p }
+            NetworkTurn.wait()
             if (!load(p, song, wanted) && wanted()) {
                 waiting.remove(song.videoId)
                 p.release()

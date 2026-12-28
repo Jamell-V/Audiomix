@@ -132,6 +132,7 @@ object News {
     )
 
     private suspend fun keep(app: Context, story: Story) {
+        com.music.bitchord.playback.NetworkTurn.wait()
         runCatching {
             story.image?.let { keepPicture(app, it) }
             val article = article(app, story)

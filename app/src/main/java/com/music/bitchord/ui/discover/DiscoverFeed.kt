@@ -990,6 +990,7 @@ object DiscoverSongs {
     /** On Wi-Fi, saves [song] up to the end of its snippet. */
     private suspend fun warm(context: Context, song: Song) {
         if (!onWifi(context)) return
+        com.music.bitchord.playback.NetworkTurn.wait()
         val start = startOf(context, song)
         val (_, uri) = AudioCache.opusShareSource(song.videoId) ?: return
         val bytes = ((start / 1_000 + 34) * 20_000L).coerceAtMost(4_000_000L)

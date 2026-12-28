@@ -42,13 +42,14 @@ object LikedSaves {
         // The heart also starts a download you can see; give it a moment so nothing is fetched twice.
         kotlinx.coroutines.delay(2_000)
         for (id in wanted) {
+            com.music.bitchord.playback.NetworkTurn.wait()
             if (AudioCache.isOffline()) return@withContext
             val file = File(folder, id)
             if (file.length() > 0 || id in Downloads.saved.value || id in Downloads.active.value) continue
             val part = File(folder, "$id.part")
             try {
                 val stream = StreamResolver.resolveForDownload(id, SMALLEST_KBPS, false)
-                part.outputStream().use { Downloader.fetch(id, stream, SMALLEST_KBPS, false, it) { _, _ -> } }
+                part.outputStream().use { Downloader.fetch(id, stream, SMALLEST_KBPS, false, com.music.bitchord.playback.NetworkTurn.behind(it)) { _, _ -> } }
                 part.renameTo(file)
             } catch (e: CancellationException) {
                 part.delete()

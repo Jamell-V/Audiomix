@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.screens
 
+import com.music.bitchord.ui.components.prismChip
+import androidx.compose.foundation.layout.widthIn
 import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.glassOver
 import androidx.compose.ui.text.font.FontWeight
@@ -251,12 +253,7 @@ fun SearchScreen(
             // The same selector as the sources above it and a folder's tabs, so
             // the app has one look for "pick one of these".
             if (results != null && !suggesting && !searchingLibrary && !searchingAddons && spokenBooks == null) {
-                PillSegmentedControl(
-                    options = SearchFilter.entries.map { it.label },
-                    selectedIndex = filter.ordinal,
-                    onSelect = { onFilterChange(SearchFilter.entries[it]) },
-                    modifier = Modifier.padding(start = PAGE_GUTTER, end = PAGE_GUTTER, bottom = 6.dp),
-                )
+                SearchFilterChips(filter, onFilterChange)
             }
         }
 
@@ -1122,3 +1119,32 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
 
 /** How far an addon row the quality setting won't play is dimmed; Material's disabled level. */
 private const val BLOCKED_ROW_ALPHA = 0.38f
+
+/** The kinds of result, as roomy pills that wrap to a second line, so no word is ever cut. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun SearchFilterChips(filter: SearchFilter, onFilterChange: (SearchFilter) -> Unit) {
+    androidx.compose.foundation.layout.FlowRow(
+        Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 8.dp),
+        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    ) {
+        SearchFilter.entries.forEach { option ->
+            val on = option == filter
+            androidx.compose.foundation.layout.Box(
+                Modifier.height(36.dp).prismChip(on).clickable { onFilterChange(option) }.padding(horizontal = 18.dp),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) {
+                // "All" is a short word; it is given the width of a proper pill.
+                Text(
+                    option.label,
+                    modifier = Modifier.widthIn(min = 34.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (on) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onBackground,
+                    maxLines = 1,
+                )
+            }
+        }
+    }
+}

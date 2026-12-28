@@ -1187,7 +1187,6 @@ class PlaybackService : MediaLibraryService() {
             loadLyricsForCurrentTrack()
             if (exoPlayer.isPlaying) startLyricsTicker()
             refreshCustomLayouts()
-        com.music.bitchord.beta.BetaPlayback.attach(this, facade)
         }
 
         /**
@@ -2057,6 +2056,7 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
             .build()
+        com.music.bitchord.beta.BetaPlayback.attach(this, facade)
         refreshCustomLayouts()
 
         // Last, so a receiver that outlived the app is adopted by a service

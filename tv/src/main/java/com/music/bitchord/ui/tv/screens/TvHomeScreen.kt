@@ -43,49 +43,95 @@ import com.music.bitchord.ui.tv.dialogs.TvSongMenu
 import com.music.bitchord.ui.tv.theme.TvDimensions
 import kotlinx.coroutines.launch
 
+/** Home is the phone's own page: the same header, filters, cards and sections. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TvHomeScreen(
     viewModel: MainViewModel,
     mediaController: MediaController?,
     onNavigateToDetail: (browseId: String, title: String, subtitle: String, thumbnailUrl: String?, type: BrowseType) -> Unit,
     onNavigateToNowPlaying: () -> Unit,
+    onOpenAccount: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val homeState by viewModel.home.collectAsState()
     val loadingMore by viewModel.homeLoadingMore.collectAsState()
+    val signedIn by viewModel.signedIn.collectAsState()
+    val account by viewModel.account.collectAsState()
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
+    val list = rememberLazyListState()
+    TvChromeScrollEffect(list)
 
-    when (val state = homeState) {
-        is UiState.Loading -> TvShelvesLoading(modifier)
-        is UiState.Error -> TvErrorState(
-            message = state.message,
-            onRetry = { viewModel.refresh(MainViewModel.Feed.HOME) },
-            modifier = modifier,
-        )
-        is UiState.Success -> {
-            if (state.data.isEmpty()) {
-                TvEmptyState(
-                    title = "Nothing Here Yet",
-                    message = "Sign in from Settings, or check your connection, to see your recommendations.",
-                    modifier = modifier,
-                )
-            } else {
-                TvShelfFeed(
-                    shelves = state.data,
-                    loadingMore = loadingMore,
-                    onNearEnd = { viewModel.loadMoreHome() },
-                    onPlaySong = { song ->
-                        scope.launch { mediaController?.playSongs(listOf(song), 0) }
-                        onNavigateToNowPlaying()
-                    },
-                    onSongMenu = { menuSong = it },
-                    onNavigateToDetail = onNavigateToDetail,
-                    picksFirst = true,
-                    modifier = modifier,
-                )
+    // The same picks and new songs the phone builds from your listening.
+    var picks by remember { mutableStateOf<List<Song>?>(null) }
+    var mix by remember { mutableStateOf<List<Song>?>(null) }
+    var mixing by remember { mutableStateOf(false) }
+    val deck = remember { com.music.bitchord.data.stats.FreshDeckHolder(scope) }
+    val buildMix: () -> Unit = buildMix@{
+        if (mixing) return@buildMix
+        mixing = true
+        scope.launch {
+            val shelves = (viewModel.home.value as? UiState.Success)?.data.orEmpty()
+            val songs = shelves.flatMap { shelf -> shelf.items.mapNotNull { it.toSong() } }
+            val heard = shelves.filter { it.title.contains("listen again", true) || it.title.contains("recent", true) }
+                .flatMap { it.items.mapNotNull { item -> item.videoId } }.toSet()
+            com.music.bitchord.data.stats.SmartMix.buildHome(songs, heard).onSuccess {
+                picks = it.picks
+                mix = it.mix
             }
+            mixing = false
         }
+    }
+    val ready = homeState is UiState.Success
+    LaunchedEffect(ready) {
+        kotlinx.coroutines.delay(800)
+        if (mix.isNullOrEmpty()) buildMix()
+        if (deck.songs.isEmpty()) deck.load()
+    }
+
+    val play: (List<Song>?, Int) -> Unit = { songs, index ->
+        if (!songs.isNullOrEmpty()) {
+            scope.launch { mediaController?.playSongs(songs, index) }
+            onNavigateToNowPlaying()
+        }
+    }
+
+    androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing,
+    ) {
+        com.music.bitchord.ui.screens.HomeScreen(
+            state = homeState,
+            listState = list,
+            onItemClick = { item, _ -> openShelfItem(item, { play(listOf(it), 0) }, onNavigateToDetail) },
+            onItemLongPress = { item -> menuSong = item.toSong() },
+            onRetry = { viewModel.refresh(MainViewModel.Feed.HOME) },
+            refreshing = false,
+            onRefresh = { viewModel.refresh(MainViewModel.Feed.HOME) },
+            pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState(),
+            modifier = modifier.padding(top = TvDimensions.ContentTop, start = 18.dp, end = 18.dp),
+            contentPadding = PaddingValues(bottom = 45.dp),
+            title = "Home",
+            signedIn = signedIn,
+            onSignIn = onOpenAccount,
+            onLoadMore = { viewModel.loadMoreHome() },
+            loadingMore = loadingMore,
+            listenerName = account?.name,
+            aiMixSongs = mix,
+            aiPicks = picks,
+            aiMixLoading = mixing,
+            onAiMixPlay = { play(mix, it) },
+            onAiMixRefresh = buildMix,
+            deckSongs = deck.songs,
+            deckYears = deck.years,
+            onDeckPlay = { play(deck.songs, it) },
+            onDeckMore = deck::load,
+            onDeckWarm = deck::warm,
+            onAiPickPlay = { play(picks, it) },
+            onPlaySongs = { songs, index -> play(songs, index) },
+            onOpenArtist = { id, name -> onNavigateToDetail(id, name, "Artist", null, BrowseType.ARTIST) },
+            header = com.music.bitchord.ui.screens.HomeHeader(avatarUrl = account?.thumbnailUrl, onProfile = onOpenAccount),
+        )
     }
 
     menuSong?.let { song ->

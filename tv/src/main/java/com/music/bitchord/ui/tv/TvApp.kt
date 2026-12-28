@@ -443,6 +443,7 @@ private fun TvMainShell(
                                 mediaController = mediaController,
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
+                                onOpenAccount = onOpenAccount,
                             )
                             TvDestination.EXPLORE -> TvExploreScreen(
                                 viewModel = viewModel,

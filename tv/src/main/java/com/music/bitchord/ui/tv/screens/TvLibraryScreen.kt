@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.tv.screens
 
+import com.music.bitchord.data.model.ShelfItem
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +41,7 @@ import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.tv.components.TvActivityIndicator
 import com.music.bitchord.ui.tv.components.TvButton
 import com.music.bitchord.ui.tv.components.TvChromePinned
+import com.music.bitchord.ui.tv.components.TvChromeScrollEffect
 import com.music.bitchord.ui.tv.components.TvEmptyState
 import com.music.bitchord.ui.tv.components.TvErrorState
 import com.music.bitchord.ui.tv.components.TvListRow
@@ -63,6 +65,8 @@ private sealed class LibraryCategory(val key: String, val title: String) {
  * focused one's contents on the right. The sidebar follows focus, so moving
  * down it previews each category; Downloaded and On This Device open pages.
  */
+/** Library is the phone's own page; only "Show all" opens the TV grid. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TvLibraryScreen(
     viewModel: MainViewModel,
@@ -73,118 +77,74 @@ fun TvLibraryScreen(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    TvChromePinned()
     val signedIn by viewModel.signedIn.collectAsState()
     val libraryState by viewModel.library.collectAsState()
-    val library = (libraryState as? UiState.Success)?.data
     val scope = rememberCoroutineScope()
     var menuSong by remember { mutableStateOf<Song?>(null) }
+    var showAll by remember { mutableStateOf<HomeShelf?>(null) }
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    TvChromeScrollEffect(list)
 
-    val categories = remember(library, signedIn) {
-        buildList {
-            add(LibraryCategory.RecentlyPlayed)
-            if (signedIn && library != null) {
-                if (library.likedSongs.isNotEmpty()) add(LibraryCategory.Liked)
-                if (library.librarySongs.isNotEmpty()) add(LibraryCategory.Songs)
-                library.shelves.filter { it.items.isNotEmpty() }.forEach { add(LibraryCategory.Collection(it)) }
-            }
-        }
-    }
-    var selectedKey by rememberSaveable { mutableStateOf(LibraryCategory.RecentlyPlayed.key) }
-    val selected = categories.firstOrNull { it.key == selectedKey } ?: categories.first()
-
-    val play: (List<Song>, Int) -> Unit = { songs, index ->
-        scope.launch { mediaController?.playSongs(songs, index) }
+    val play: (Song) -> Unit = { song ->
+        scope.launch { mediaController?.playSongs(listOf(song), 0) }
         onNavigateToNowPlaying()
     }
-
-    Row(
-        modifier = modifier
-            .fillMaxSize()
-            .padding(top = TvDimensions.ContentTop),
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .width(240.dp)
-                .fillMaxHeight(),
-            contentPadding = PaddingValues(start = TvDimensions.SafeMarginHorizontal - 10.dp, end = 6.dp, bottom = 32.dp, top = 5.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            items(categories, key = { it.key }) { category ->
-                TvListRow(
-                    title = category.title,
-                    resting = if (category.key == selected.key) Color.White.copy(alpha = 0.12f) else Color.Transparent,
-                    onFocused = { selectedKey = category.key },
-                    onClick = { selectedKey = category.key },
-                )
-            }
-            item(key = "downloads") {
-                TvListRow(
-                    title = "Downloaded",
-                    resting = Color.Transparent,
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.KeyboardArrowRight,
-                    onClick = { onNavigateToDetail("local:downloads", "Downloaded", "", null, BrowseType.PLAYLIST) },
-                )
-            }
-            item(key = "device") {
-                TvListRow(
-                    title = "On This Device",
-                    resting = Color.Transparent,
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.KeyboardArrowRight,
-                    onClick = { onNavigateToDetail("local:all", "On This Device", "", null, BrowseType.PLAYLIST) },
-                )
-            }
-            if (!signedIn) {
-                item(key = "signin") {
-                    TvListRow(
-                        title = "Sign In…",
-                        resting = Color.Transparent,
-                        onClick = onOpenAccount,
-                    )
-                }
-            }
+    val open: (ShelfItem) -> Unit = { item ->
+        val id = item.browseId
+        when {
+            id == "audiomix:podcasts" -> com.music.bitchord.ui.podcasts.PodcastNav.open(com.music.bitchord.ui.podcasts.PodcastPage.LikedPodcasts)
+            id == "audiomix:audiobooks" -> com.music.bitchord.ui.podcasts.PodcastNav.open(com.music.bitchord.ui.podcasts.PodcastPage.LikedBooks)
+            else -> openShelfItem(item, play, onNavigateToDetail)
         }
+    }
 
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxHeight(),
+    val shelf = showAll
+    if (shelf != null) {
+        androidx.activity.compose.BackHandler { showAll = null }
+        Box(modifier = modifier.fillMaxSize().padding(top = TvDimensions.ContentTop)) {
+            TvLibraryGrid(shelf = shelf, onPlaySong = play, onNavigateToDetail = onNavigateToDetail)
+        }
+    } else {
+        val links = listOf(
+            com.music.bitchord.ui.screens.LibraryLink(
+                ShelfItem(title = "On This Device", subtitle = "", thumbnailUrl = null, videoId = null, browseId = "local:all"),
+                com.music.bitchord.ui.icons.Sym.Smartphone,
+            ),
+            com.music.bitchord.ui.screens.LibraryLink(
+                ShelfItem(title = "Downloads", subtitle = "", thumbnailUrl = null, videoId = null, browseId = "local:downloads"),
+                com.music.bitchord.ui.icons.Sym.Download,
+            ),
+        )
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing,
         ) {
-            when (selected) {
-                LibraryCategory.RecentlyPlayed -> TvRecentlyPlayed(
-                    viewModel = viewModel,
-                    playingId = playerState.song?.videoId,
-                    isPlaying = playerState.isPlaying,
-                    onPlay = play,
-                    onSongMenu = { menuSong = it },
-                )
-                LibraryCategory.Liked -> TvLibrarySongs(
-                    songs = library?.likedSongs.orEmpty(),
-                    playingId = playerState.song?.videoId,
-                    isPlaying = playerState.isPlaying,
-                    onPlay = play,
-                    onSongMenu = { menuSong = it },
-                )
-                LibraryCategory.Songs -> TvLibrarySongs(
-                    songs = library?.librarySongs.orEmpty(),
-                    playingId = playerState.song?.videoId,
-                    isPlaying = playerState.isPlaying,
-                    onPlay = play,
-                    onSongMenu = { menuSong = it },
-                )
-                is LibraryCategory.Collection -> TvLibraryGrid(
-                    shelf = selected.shelf,
-                    onPlaySong = { play(listOf(it), 0) },
-                    onNavigateToDetail = onNavigateToDetail,
-                )
-            }
-
-            if (signedIn && selected == LibraryCategory.RecentlyPlayed) {
-                when (val state = libraryState) {
-                    is UiState.Error -> TvLibraryBanner(message = state.message, onRetry = { viewModel.loadLibrary() })
-                    else -> Unit
-                }
-            }
+            com.music.bitchord.ui.screens.LibraryScreen(
+                signedIn = signedIn,
+                state = libraryState,
+                listState = list,
+                onShelfItemClick = open,
+                onShelfItemLongPress = { item -> menuSong = item.toSong() },
+                // The phone's new-playlist box is typed on a phone.
+                onNewPlaylist = {},
+                onShowAll = { showAll = it },
+                replay = {},
+                topArtists = com.music.bitchord.ui.replay.rememberTopArtists(),
+                onSignIn = onOpenAccount,
+                onRetry = { viewModel.loadLibrary() },
+                refreshing = false,
+                onRefresh = { viewModel.loadLibrary() },
+                pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState(),
+                modifier = modifier,
+                contentPadding = PaddingValues(
+                    start = TvDimensions.SafeMarginHorizontal,
+                    end = TvDimensions.SafeMarginHorizontal,
+                    top = TvDimensions.ContentTop,
+                    bottom = 38.dp,
+                ),
+                links = links,
+                deviceItems = emptyList(),
+                showTitle = true,
+            )
         }
     }
 

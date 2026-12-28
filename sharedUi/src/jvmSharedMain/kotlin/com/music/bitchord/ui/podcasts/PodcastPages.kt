@@ -108,6 +108,11 @@ fun WarmWhileShown(videoId: String?) {
     }
 }
 
+/** What the app adds near the top of a show's or book's page. */
+object ShowExtras {
+    var row: (@Composable (PodcastShow) -> Unit)? = null
+}
+
 /** The podcast pages open over the app, the last on top. */
 object PodcastNav {
     val stack = mutableStateListOf<PodcastPage>()
@@ -522,6 +527,7 @@ private fun ShowPage(show: PodcastShow) {
                 DownloadButton(episodes.map { it.song(show) }, show.title, "Download all episodes")
             }
         }
+        item { ShowExtras.row?.invoke(show) }
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 (if (book) listOf("Chapters", "About") else listOf("Episodes", "About", "More like this")).forEachIndexed { i, name ->

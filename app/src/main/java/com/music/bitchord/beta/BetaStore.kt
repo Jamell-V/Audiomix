@@ -39,6 +39,7 @@ object BetaStore {
     fun init(app: Context) {
         context = app.applicationContext
         prefs = app.getSharedPreferences("audiomix_beta", Context.MODE_PRIVATE)
+        com.music.bitchord.ui.podcasts.ShowExtras.row = { ShowRow(it) }
     }
 
     private fun read(key: String): String {
@@ -50,6 +51,11 @@ object BetaStore {
         prefs?.edit()?.putString(key, value)?.apply()
         version++
     }
+
+    fun changed() { version++ }
+
+    fun lastPage(book: String): Int = prefs?.getInt("page_$book", 0) ?: 0
+    fun lastPage(book: String, page: Int) { prefs?.edit()?.putInt("page_$book", page)?.apply() }
 
     var shake: Boolean
         get() = read("shake") == "1"
@@ -159,6 +165,12 @@ object BetaStore {
     /** Fed by the listening recorder while audio is coming out. */
     fun heard(s: Song, stepMs: Long, playedMs: Long, lengthMs: Long) {
         if (!isSpoken(s)) return
+        if (lengthMs > 0 && playedMs > lengthMs * 7 / 10 && quizzed != s.videoId) {
+            quizzed = s.videoId
+            val genre = PodcastNav.owners[s.videoId]?.genre.orEmpty()
+            val teaches = isBook(s) || genre.isBlank() || listOf("Education", "Science", "Health", "Medicine", "History", "Technology", "Business").any { genre.contains(it, true) }
+            if (teaches) quizReady = s
+        }
         if (isBook(s)) {
             unsaved += stepMs
             if (unsaved >= 20_000) {
@@ -168,11 +180,6 @@ object BetaStore {
                 unsaved = 0
                 write("reading", JSONObject(days.mapKeys { it.key.toString() } as Map<*, *>).toString())
             }
-        } else if (lengthMs > 0 && playedMs > lengthMs * 7 / 10 && quizzed != s.videoId) {
-            quizzed = s.videoId
-            val genre = PodcastNav.owners[s.videoId]?.genre.orEmpty()
-            val teaches = genre.isBlank() || listOf("Education", "Science", "Health", "Medicine", "History", "Technology", "Business").any { genre.contains(it, true) }
-            if (teaches) quizReady = s
         }
     }
 

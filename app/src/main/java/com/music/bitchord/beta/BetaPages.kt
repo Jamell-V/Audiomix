@@ -42,6 +42,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import coil3.compose.AsyncImage
+import com.music.bitchord.data.PodcastShow
 import com.music.bitchord.data.Podcasts
 import com.music.bitchord.data.YtMusicRepository
 import com.music.bitchord.data.model.SearchFilter
@@ -73,9 +74,10 @@ sealed interface BetaPage {
     class Photo(val song: Song) : BetaPage
     data object Commute : BetaPage
     data object Study : BetaPage
-    data object Quotes : BetaPage
+    class Quotes(val show: PodcastShow) : BetaPage
     data object Streaks : BetaPage
-    data object Quizzes : BetaPage
+    class Quizzes(val show: PodcastShow?) : BetaPage
+    class GetPdf(val show: PodcastShow) : BetaPage
     data object Skipped : BetaPage
     data object SendList : BetaPage
 }
@@ -83,6 +85,7 @@ sealed interface BetaPage {
 object BetaNav {
     var page by mutableStateOf<BetaPage?>(null)
     var dark by mutableStateOf(false)
+    var reading by mutableStateOf<PodcastShow?>(null)
 
     fun saveMoment(context: Context, song: Song) {
         BetaStore.saveQuote(song, BetaPlayback.position())
@@ -115,9 +118,10 @@ fun BetaHost() {
                     is BetaPage.Photo -> PhotoPage(page.song)
                     BetaPage.Commute -> CommutePage()
                     BetaPage.Study -> StudyPage()
-                    BetaPage.Quotes -> QuotesPage()
+                    is BetaPage.Quotes -> QuotesPage(page.show)
                     BetaPage.Streaks -> StreaksPage()
-                    BetaPage.Quizzes -> QuizPage()
+                    is BetaPage.Quizzes -> QuizPage(page.show)
+                    is BetaPage.GetPdf -> GetPdfPage(page.show)
                     BetaPage.Skipped -> SkippedPage()
                     BetaPage.SendList -> SendListPage()
                 }
@@ -125,7 +129,8 @@ fun BetaHost() {
         }
     }
     if (BetaNav.dark) DarkScreen()
-    if (BetaNav.page != null || BetaNav.dark) return
+    BetaNav.reading?.let { PdfReader(it) }
+    if (BetaNav.page != null || BetaNav.dark || BetaNav.reading != null) return
 
     // The photo kept with a song shows for a while when that song comes on.
     var shown by remember { mutableStateOf<Pair<Song, File>?>(null) }
@@ -166,7 +171,7 @@ fun BetaHost() {
                 Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer).padding(start = 18.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text("Quiz on this episode", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.clickable { BetaNav.page = BetaPage.Quizzes }.padding(vertical = 12.dp))
+                Text("Quiz on this episode", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.clickable { BetaNav.page = BetaPage.Quizzes(null) }.padding(vertical = 12.dp))
                 Text("✕", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.clickable { BetaStore.quizReady = null }.padding(14.dp))
             }
         }
@@ -181,16 +186,16 @@ var currentSong: Song? = null
 // ── Pieces ──
 
 @Composable
-private fun Title(text: String, under: String) {
+internal fun Title(text: String, under: String) {
     Text(text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
     Text(under, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
-private fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+internal fun Note(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
 
 @Composable
-private fun Pill(text: String, on: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun Pill(text: String, on: Boolean = true, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Box(
         modifier.clip(CircleShape).background(if (on) cs.primaryContainer else cs.surfaceVariant).clickable(onClick = onClick)
@@ -435,10 +440,10 @@ private fun ColumnScope.StudyPage() {
 // ── Quotes ──
 
 @Composable
-private fun ColumnScope.QuotesPage() {
+private fun ColumnScope.QuotesPage(show: PodcastShow) {
     val context = LocalContext.current
-    Title("Saved quotes", "Moments you kept from podcasts and books. Tap one to hear it again.")
-    val quotes = BetaStore.quotes
+    Title("Saved quotes", "Moments you kept from ${show.title}. Tap one to hear it again.")
+    val quotes = BetaStore.quotes.filter { it.song.artist.equals(show.title, true) }
     if (quotes.isEmpty()) Note("None yet. While a podcast or book plays, tap the round quote button.")
     quotes.forEach { quote ->
         key(quote.saved) {
@@ -487,23 +492,38 @@ private fun ColumnScope.StreaksPage() {
 // ── Quiz ──
 
 @Composable
-private fun ColumnScope.QuizPage() {
-    val episode = BetaStore.quizReady ?: currentSong?.takeIf { BetaStore.isSpoken(it) && !BetaStore.isBook(it) }
-    Title("Episode quiz", episode?.title ?: "Play an educational podcast; a quiz is offered when you've heard most of it.")
-    if (episode == null) return
-    var questions by remember(episode.videoId) { mutableStateOf<List<Question>?>(null) }
-    LaunchedEffect(episode.videoId) {
+private fun ColumnScope.QuizPage(of: PodcastShow?) {
+    // The episode just finished, or the one playing from this page's show, or else its newest.
+    var episode by remember { mutableStateOf<Song?>(null) }
+    var questions by remember { mutableStateOf<List<Question>?>(null) }
+    var source by remember { mutableStateOf("") }
+    LaunchedEffect(of) {
         questions = withContext(Dispatchers.IO) {
-            val show = PodcastNav.showFor(episode)
-            val notes = show?.let { Podcasts.feed(it) }?.episodes?.firstOrNull { it.audio == episode.videoId }?.about.orEmpty()
-            Quiz.from(notes)
+            val heard = listOfNotNull(BetaStore.quizReady, currentSong).firstOrNull {
+                BetaStore.isSpoken(it) && (of == null || it.artist.equals(of.title, true))
+            }
+            val show = of ?: heard?.let { PodcastNav.showFor(it) } ?: return@withContext emptyList<Question>()
+            val episodes = Podcasts.feed(show)?.episodes.orEmpty()
+            val at = episodes.indexOfFirst { it.audio == heard?.videoId }.coerceAtLeast(0)
+            val chosen = episodes.getOrNull(at)
+            episode = heard ?: chosen?.let { Song(it.audio, it.title, show.title, show.art) }
+            if (show.genre == "Audiobook") {
+                source = "Made from the book's own text."
+                BookPdf.chapterText(show, at)?.let { Quiz.from(it) }?.takeIf { it.isNotEmpty() }
+                    ?: Quiz.from(Podcasts.feed(show)?.about.orEmpty()).also { source = "Made from the book's description." }
+            } else {
+                source = "Made from the episode's notes."
+                Quiz.from(chosen?.about.orEmpty())
+            }
         }
     }
+    Title("Quiz", episode?.title ?: of?.title ?: "Your last listen")
+    val key = episode?.videoId ?: of?.title.orEmpty()
     val list = questions
     if (list == null) { Note("Making your quiz…"); return }
-    if (list.isEmpty()) { Note("This episode's notes are too short to make a quiz from."); return }
-    val picked = remember(episode.videoId) { mutableStateMapOf<Int, String>() }
-    Note("Made from the episode's notes.")
+    if (list.isEmpty()) { Note("There isn't enough written text to make a quiz from this one."); return }
+    val picked = remember(key) { mutableStateMapOf<Int, String>() }
+    Note(source)
     list.forEachIndexed { i, q ->
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("${i + 1}. ${q.text}", color = MaterialTheme.colorScheme.onSurface)

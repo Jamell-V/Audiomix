@@ -539,10 +539,20 @@ fun SongActionsMenu(
                     onImmersive?.let { add(PlayerRow("immersive", "Immersive mode", SfIcons.Fullscreen, onClick = it)) }
                     onListenTogether?.let { add(PlayerRow("together", stringResource(R.string.listen_together), SfIcons.Person, onClick = it)) }
                 }
+                // Audiomix Beta: music tools live with the music, not in Settings.
+                val toolRows = buildList {
+                    fun tool(key: String, label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, page: com.music.bitchord.beta.BetaPage) =
+                        add(PlayerRow(key, label, icon) { com.music.bitchord.beta.BetaNav.page = page })
+                    tool("study", "Study timer", SfIcons.Clock, com.music.bitchord.beta.BetaPage.Study)
+                    tool("commute", "Commute", SfIcons.Clock, com.music.bitchord.beta.BetaPage.Commute)
+                    tool("capsules", "Time capsules", SfIcons.Album, com.music.bitchord.beta.BetaPage.Capsules)
+                    tool("photos", "Photo songs", SfIcons.Pencil, com.music.bitchord.beta.BetaPage.Photos)
+                }
                 val groups = listOf(
                     stringResource(R.string.menu_this_song) to songRows,
                     stringResource(R.string.menu_lyrics) to lyricRows,
                     "Playing" to playingRows,
+                    "Timers and moments" to toolRows,
                 )
 
                 @Composable

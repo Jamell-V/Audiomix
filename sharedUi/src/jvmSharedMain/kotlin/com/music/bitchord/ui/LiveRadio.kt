@@ -14,11 +14,15 @@ object LiveRadio {
     /** The station and the song it says it is playing. */
     private var air by mutableStateOf("" to "")
 
-    /** The song last asked to be liked, and how that went. */
-    var answer by mutableStateOf("" to "")
+    /** Seconds kept that can be wound back to, and how far behind live the listening is. */
+    var span by mutableIntStateOf(0)
+    var behind by mutableIntStateOf(0)
 
-    /** Set by the app: looks a heard song up and adds it to Liked Songs. */
-    var findAndLike: ((String) -> Unit)? = null
+    /** Set by the app: goes to a place in what is kept, 1 being live. */
+    var rewind: ((Float) -> Unit)? = null
+
+    /** Set by the app: opens the page of the song heard. */
+    var openSong: ((String) -> Unit)? = null
 
     /** Liked stations, for the Library. */
     var likedCount by mutableIntStateOf(0)

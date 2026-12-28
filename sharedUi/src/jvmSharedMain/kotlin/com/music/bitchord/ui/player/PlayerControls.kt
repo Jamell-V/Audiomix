@@ -286,7 +286,7 @@ internal fun PlayerScrubber(
             )
             if (live) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
-                    com.music.bitchord.ui.components.LiveBar(flow, Modifier.fillMaxWidth(), customBar ?: -1)
+                    com.music.bitchord.ui.components.LiveBar(flow, Modifier.fillMaxWidth(), customBar ?: -1, seek = true)
                 }
             } else if (flow > 0) {
                 Box(Modifier.matchParentSize(), contentAlignment = Alignment.Center) {
@@ -335,7 +335,8 @@ internal fun PlayerScrubber(
                 )
                 Text(
                     text = if (live) {
-                        "LIVE"
+                        val back = com.music.bitchord.ui.LiveRadio.behind
+                        if (back > 0) "-%d:%02d  Go live".format(back / 60, back % 60) else "LIVE"
                     } else if (seg != null) {
                         formatTime(com.music.bitchord.ui.AiDjSegment.LENGTH_MS)
                     } else if (showTotalDuration && totalDuration != null) {
@@ -345,6 +346,9 @@ internal fun PlayerScrubber(
                     },
                     style = MaterialTheme.typography.labelMedium,
                     color = if (live) com.music.bitchord.ui.components.LiveRed else timeColor,
+                    modifier = Modifier.clickable(enabled = live && com.music.bitchord.ui.LiveRadio.behind > 0) {
+                        com.music.bitchord.ui.LiveRadio.rewind?.invoke(1f)
+                    },
                 )
             }
             // Pinned to the box's own centre rather than squeezed into the gap

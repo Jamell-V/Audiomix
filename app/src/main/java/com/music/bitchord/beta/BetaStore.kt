@@ -48,6 +48,8 @@ object BetaStore {
             BetaNav.radio = true
         }
         Radio.load(app)
+        RadioTape.init(app)
+        com.music.bitchord.ui.LiveRadio.openSong = { RadioSong.heard = it }
     }
 
     private fun read(key: String): String {

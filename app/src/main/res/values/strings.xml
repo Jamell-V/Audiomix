@@ -867,7 +867,7 @@
     <string name="menu_go_to_artist">Go to artist</string>
     <string name="menu_song_credits">Song credits</string>
     <string name="menu_song_details">Song details</string>
-    <string name="menu_sing">Sing</string>
+    <string name="menu_sing">Karaoke</string>
     <string name="menu_lyrics_source">Lyrics source</string>
     <string name="menu_lyrics_timing">Lyrics timing</string>
     <string name="menu_sync_lyrics">Sync these lyrics</string>

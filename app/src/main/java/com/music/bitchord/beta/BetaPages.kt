@@ -131,6 +131,7 @@ fun BetaHost() {
     BetaNav.reading?.let { PdfReader(it) }
     if (NewsNav.open) NewsScreen()
     if (BetaNav.radio) RadioScreen()
+    RadioSongPage()
     if (BetaNav.page != null || BetaNav.dark || BetaNav.reading != null || NewsNav.open || BetaNav.radio) return
 
     // The photo kept with a song shows for a while when that song comes on.

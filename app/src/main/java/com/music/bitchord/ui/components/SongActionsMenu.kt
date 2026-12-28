@@ -529,8 +529,9 @@ fun SongActionsMenu(
                     }
                     add(PlayerRow("dark", "Black screen", SfIcons.Fullscreen) { com.music.bitchord.beta.BetaNav.dark = true })
                 }
+                val level = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value
                 val lyricRows = buildList {
-                    onSing?.let { add(PlayerRow("sing", stringResource(R.string.menu_sing), SfIcons.Artist, value = if (singing) stringResource(R.string.menu_sing_on_value) else null, active = singing, onClick = it)) }
+                    onSing?.let { add(PlayerRow("sing", stringResource(R.string.menu_sing), SfIcons.Artist, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
                     onLyricsSource?.let { add(PlayerRow("source", stringResource(R.string.menu_lyrics_source), SfIcons.Notes, onClick = it)) }
                     onLyricsOffset?.let { add(PlayerRow("timing", stringResource(R.string.menu_lyrics_timing), SfIcons.Clock, onClick = it)) }
                 }

@@ -116,7 +116,7 @@ object Customize {
     val softBackground = MutableStateFlow(1)
     val fallingDots = MutableStateFlow(1)
 
-    /** Sing mode: 1 takes the lead vocal out of the song, for karaoke. */
+    /** Karaoke: how much of the lead vocal is taken out. 0 off, 1 low, 2 medium, 3 high, 4 max. */
     val karaoke = MutableStateFlow(0)
 
     /** Widget card size: height in dp, width as a percent of the page, corner radius in dp. */

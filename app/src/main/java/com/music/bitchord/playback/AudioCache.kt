@@ -1240,7 +1240,9 @@ object AudioCache {
             override fun open(dataSpec: DataSpec): Long {
                 // A live playlist is re-read as it grows, so a kept copy would stall it.
                 if (dataSpec.uri.fragment?.startsWith("radio") == true || dataSpec.uri.path?.endsWith(".m3u8") == true) {
-                    activeDs = liveDs
+                    // A plain stream is kept as it arrives, so it can be wound back.
+                    val plain = dataSpec.uri.fragment == "radio" && dataSpec.uri.path?.endsWith(".m3u8") != true
+                    activeDs = if (plain) com.music.bitchord.beta.RadioTape.Source() else liveDs
                     return activeDs.open(dataSpec)
                 }
                 val kept = offlineCopy(dataSpec)

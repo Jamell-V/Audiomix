@@ -34,6 +34,9 @@ private class Feed(val source: String, val url: String)
 
 private fun npr(id: Int) = Feed("NPR", "https://feeds.npr.org/$id/rss.xml")
 private val jazeera = Feed("Al Jazeera", "https://www.aljazeera.com/xml/rss/all.xml")
+private fun bbc(path: String) = Feed("BBC", "https://feeds.bbci.co.uk/$path/rss.xml")
+private fun guardian(path: String) = Feed("The Guardian", "https://www.theguardian.com/$path/rss")
+private fun france(path: String) = Feed("France 24", "https://www.france24.com/en/${path}rss")
 private val rtWorld = Feed("RT · Russian state media", "https://www.rt.com/rss/news/")
 
 /** A filter on the News page and the publishers' feeds that fill it. */
@@ -45,25 +48,29 @@ object News {
     const val FRESH = 30 * 60_000L
 
     val regions = listOf(
-        NewsTopic("World", listOf(npr(1004), jazeera, rtWorld)),
-        NewsTopic("America", listOf(npr(1003))),
-        NewsTopic("Middle East", listOf(npr(1009))),
-        NewsTopic("Europe", listOf(npr(1124))),
-        NewsTopic("Africa", listOf(npr(1126))),
-        NewsTopic("Zambia", listOf(Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"))),
-        NewsTopic("Asia", listOf(npr(1125))),
-        NewsTopic("Russia", listOf(Feed("RT · Russian state media", "https://www.rt.com/rss/russia/"))),
+        NewsTopic("World", listOf(bbc("news/world"), guardian("world"), france(""), npr(1004), jazeera, rtWorld)),
+        NewsTopic("America", listOf(bbc("news/world/us_and_canada"), guardian("us-news"), france("americas/"), npr(1003))),
+        NewsTopic("Middle East", listOf(bbc("news/world/middle_east"), guardian("world/middleeast"), france("middle-east/"), npr(1009))),
+        NewsTopic("Europe", listOf(bbc("news/world/europe"), guardian("world/europe-news"), france("europe/"), npr(1124))),
+        NewsTopic("Africa", listOf(bbc("news/world/africa"), guardian("world/africa"), france("africa/"), npr(1126))),
+        NewsTopic("Zambia", listOf(
+            Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"),
+            Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
+            Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
+        )),
+        NewsTopic("Asia", listOf(bbc("news/world/asia"), guardian("world/asia"), france("asia-pacific/"), npr(1125))),
+        NewsTopic("Russia", listOf(Feed("RT · Russian state media", "https://www.rt.com/rss/russia/"), guardian("world/russia"))),
     )
 
     val subjects = listOf(
-        NewsTopic("Football", listOf(Feed("ESPN", "https://www.espn.com/espn/rss/soccer/news"))),
-        NewsTopic("Sports", listOf(npr(1055), Feed("ESPN", "https://www.espn.com/espn/rss/news"))),
-        NewsTopic("Music", listOf(npr(1039))),
-        NewsTopic("Film", listOf(npr(1045))),
-        NewsTopic("Business", listOf(npr(1006))),
-        NewsTopic("Technology", listOf(npr(1019))),
-        NewsTopic("Health", listOf(npr(1128))),
-        NewsTopic("Science", listOf(npr(1007))),
+        NewsTopic("Football", listOf(bbc("sport/football"), guardian("football"), Feed("ESPN", "https://www.espn.com/espn/rss/soccer/news"))),
+        NewsTopic("Sports", listOf(bbc("sport"), guardian("sport"), npr(1055), Feed("ESPN", "https://www.espn.com/espn/rss/news"))),
+        NewsTopic("Music", listOf(guardian("music"), npr(1039))),
+        NewsTopic("Film", listOf(guardian("film"), npr(1045))),
+        NewsTopic("Business", listOf(bbc("news/business"), guardian("business"), npr(1006))),
+        NewsTopic("Technology", listOf(bbc("news/technology"), guardian("technology"), npr(1019))),
+        NewsTopic("Health", listOf(bbc("news/health"), guardian("society/health"), npr(1128))),
+        NewsTopic("Science", listOf(bbc("news/science_and_environment"), guardian("science"), npr(1007))),
     )
 
     internal val client by lazy {
@@ -125,17 +132,39 @@ object News {
 
     private val ready = java.util.concurrent.ConcurrentHashMap<String, Article>()
 
-    /** The article as it can be shown this instant: the saved one, else what the feed carried. */
+    /** By link: true once the whole article is on the phone, false once it proved to be only a piece. */
+    private val checked = mutableStateMapOf<String, Boolean>()
+
+    /** Only stories that can be read to the end inside the app are listed. */
+    fun whole(story: Story): Boolean = checked[story.link] ?: (length(carried(story)) >= CARRIED && isWhole(carried(story)))
+
+    private const val CARRIED = 1800
+    private const val LEAST = 600
+    private val wall = listOf("to continue reading", "subscribe to read", "already a subscriber", "subscribers only", "for subscribers", "to read the full")
+    private val teaser = Regex("(\u2026|\[\.\.\.]|\[\u2026]|(?i:read more|continue reading|read the full (story|article))\W*)$")
+
+    private fun carried(story: Story) = story.body.split("\n\n").filter { it.isNotBlank() }.map { Block(it, null) }
+
+    private fun length(blocks: List<Block>) = blocks.sumOf { it.text.length }
+
+    private fun isWhole(blocks: List<Block>): Boolean {
+        val words = blocks.filter { it.picture == null && it.text.isNotBlank() }
+        if (words.size < 3 || length(words) < LEAST) return false
+        if (teaser.containsMatchIn(words.last().text.trim())) return false
+        return words.none { b -> b.text.length < 300 && wall.any { b.text.contains(it, true) } }
+    }
+
+    /** The article as it can be shown this instant: the saved one, else a full one the feed carried. */
     fun ready(story: Story): Article = ready[story.link] ?: Article(
-        story.image,
-        story.body.split("\n\n").filter { it.isNotBlank() }.ifEmpty { listOf(story.about) }.map { Block(it, null) },
+        story.image, carried(story).takeIf { length(it) >= CARRIED && isWhole(it) }.orEmpty(),
     )
 
-    private suspend fun keep(app: Context, story: Story) {
+    private suspend fun keep(app: Context, story: Story, pictures: Boolean = true) {
         com.music.bitchord.playback.NetworkTurn.wait()
         runCatching {
-            story.image?.let { keepPicture(app, it) }
+            if (pictures) story.image?.let { keepPicture(app, it) }
             val article = article(app, story)
+            if (!whole(story) || !pictures) return@runCatching
             article.lead?.let { keepPicture(app, it); if (story.image == null) leads[story.link] = it }
             // Saved ahead: the first few; a long gallery loads as it is read.
             article.blocks.mapNotNull { it.picture }.take(8).forEach { keepPicture(app, it) }
@@ -158,7 +187,13 @@ object News {
                     if (tag == "item") fields = HashMap()
                     else if (into != null) when (tag) {
                         "media:content", "media:thumbnail", "enclosure" ->
-                            parser.getAttributeValue(null, "url")?.let { into.putIfAbsent("image", it) }
+                            parser.getAttributeValue(null, "url")?.let {
+                                val wide = parser.getAttributeValue(null, "width")?.toIntOrNull() ?: 0
+                                if (into["image"] == null || wide > (into["wide"]?.toIntOrNull() ?: 0)) {
+                                    into["image"] = it.replace("/ace/standard/240/", "/ace/standard/976/")
+                                    into["wide"] = wide.toString()
+                                }
+                            }
                         "title", "link", "description", "content:encoded", "pubDate" ->
                             into[tag] = runCatching { parser.nextText() }.getOrDefault("")
                     }
@@ -224,7 +259,7 @@ object News {
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story): Article = withContext(Dispatchers.IO) {
-        (kept(context, story)?.also { ready[story.link] = it }) ?: run {
+        kept(context, story)?.takeIf { isWhole(it.blocks) }?.also { ready[story.link] = it; checked[story.link] = true } ?: run {
             val page = fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
@@ -232,15 +267,15 @@ object News {
             var blocks = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
                 .filterNot { it.picture != null && ArticlePage.key(it.picture) == top }
             // The feed's own copy stands in when the page gave far less.
-            val carried = story.body.split("\n\n").filter { it.isNotBlank() }
-            if (carried.sumOf { it.length } > blocks.sumOf { it.text.length } * 2) {
-                blocks = carried.map { Block(it, null) } + blocks.filter { it.picture != null }
-            }
-            val article = Article(lead, blocks.ifEmpty { listOf(Block(story.about, null)) })
-            // Only a page that arrived is worth keeping; otherwise it is asked for again.
-            if (page != null) {
+            val carried = carried(story)
+            if (length(carried) > length(blocks) * 2) blocks = carried + blocks.filter { it.picture != null }
+            val article = Article(lead, blocks)
+            if (isWhole(blocks)) {
                 ready[story.link] = article
                 File(folder(context, "articles3"), name(story.link)).writeText(ArticlePage.save(article))
+                checked[story.link] = true
+            } else if (page != null) {
+                checked[story.link] = false
             }
             article
         }
@@ -259,8 +294,8 @@ object News {
         val app = context.applicationContext
         saving?.cancel()
         saving = background.launch {
-            val gate = Semaphore(4)
-            stories.map { story -> launch { gate.withPermit { keep(app, story) } } }
+            val gate = Semaphore(6)
+            stories.mapIndexed { i, story -> launch { gate.withPermit { keep(app, story, pictures = i < 30) } } }
         }
     }
 

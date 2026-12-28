@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.material3.CircularProgressIndicator
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -94,7 +95,12 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
     var picked by remember(story.link) { mutableStateOf<Picked?>(null) }
     var kind by remember { mutableIntStateOf(1) }
     val size = 17 * NewsLook.scale
-    LaunchedEffect(story.link) { article = News.article(context, story) }
+    var loading by remember(story.link) { mutableStateOf(true) }
+    LaunchedEffect(story.link) {
+        val got = News.article(context, story)
+        if (got.blocks.any { it.picture == null }) article = got
+        loading = false
+    }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
@@ -124,13 +130,11 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                     }
                 }
             }
-            item {
-                Text(
-                    "Read at the source", color = cs.primary, fontWeight = FontWeight.Bold,
-                    modifier = Modifier.clip(CircleShape).clickable {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(story.link)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-                    }.padding(vertical = 8.dp),
-                )
+            if (article.blocks.none { it.picture == null }) item {
+                if (loading) Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(18.dp), color = cs.primary, strokeWidth = 2.dp)
+                    Text("Loading the full story\u2026", Modifier.padding(start = 12.dp), color = cs.onSurfaceVariant)
+                } else Text("The full story couldn't load. Check your internet and open it again.", color = cs.onSurfaceVariant)
             }
         }
     }

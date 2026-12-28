@@ -141,7 +141,7 @@ object News {
     private const val CARRIED = 1800
     private const val LEAST = 600
     private val wall = listOf("to continue reading", "subscribe to read", "already a subscriber", "subscribers only", "for subscribers", "to read the full")
-    private val teaser = Regex("(\u2026|\[\.\.\.]|\[\u2026]|(?i:read more|continue reading|read the full (story|article))\W*)$")
+    private val teaser = Regex("""(\u2026|\[\.\.\.]|\[\u2026]|(?i:read more|continue reading|read the full (story|article))\W*)$""")
 
     private fun carried(story: Story) = story.body.split("\n\n").filter { it.isNotBlank() }.map { Block(it, null) }
 

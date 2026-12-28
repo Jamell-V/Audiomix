@@ -1,0 +1,51 @@
+name: Audiomix TV
+
+# Builds the Android TV app and puts it at one fixed link. A pre-release with a
+# tag that is not a number, so the phone app never offers it as an update.
+on:
+  push:
+    branches: [tv]
+  workflow_dispatch:
+
+concurrency:
+  group: tv-release
+  cancel-in-progress: true
+
+jobs:
+  build-tv:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+    - name: Setup Secrets (Keystore & local.properties)
+      run: |
+        echo "LASTFM_API_KEY=${{ secrets.LASTFM_API_KEY }}" > local.properties
+        echo "LASTFM_SECRET=${{ secrets.LASTFM_SECRET }}" >> local.properties
+        echo "LISTEN_TOGETHER_SERVER=${{ secrets.LISTEN_TOGETHER_SERVER }}" >> local.properties
+        if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
+            echo "keyAlias=${{ secrets.KEY_ALIAS }}"
+            echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+          } > keystore.properties
+        fi
+    - run: chmod +x gradlew && ./gradlew :tv:assembleProdRelease
+    - name: Put the TV app at its link
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir -p release
+        cp tv/build/outputs/apk/prod/release/*armeabi-v7a*.apk release/AudiomixTV.apk
+        cp tv/build/outputs/apk/prod/release/*universal*.apk release/AudiomixTV-all.apk
+        gh release view tv --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+          gh release create tv --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --prerelease --latest=false --title "Audiomix TV" --notes "Audiomix for Android TV and Google TV."
+        gh release upload tv release/AudiomixTV.apk release/AudiomixTV-all.apk --repo "${{ github.repository }}" --clobber

@@ -212,6 +212,8 @@ object AppUpdateChecker {
             if (ShotMode.request != null) return@runCatching
             // Audiomix Beta is updated from its own link; the real app's file would not install over it.
             if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching
+            // The TV app has its own download link; the phone releases hold nothing for it.
+            if (BuildConfig.UPDATE_APK_PREFIX == "AudiomixTV") return@runCatching
             val request = Request.Builder().url(ALL_RELEASES_URL).build()
             val body = updateClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()

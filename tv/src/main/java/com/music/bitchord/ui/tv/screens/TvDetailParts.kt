@@ -73,7 +73,7 @@ internal fun TvActionRow(
         )
         if (subscribed != null) {
             TvCircleAction(
-                icon = if (subscribed) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                icon = if (subscribed) com.music.bitchord.ui.icons.Sym.StarFilled else com.music.bitchord.ui.icons.Sym.Star,
                 contentDescription = if (subscribed) "Unsubscribe" else "Subscribe",
                 size = 43.dp,
                 onClick = onToggleSubscription,

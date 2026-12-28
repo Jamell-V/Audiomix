@@ -154,7 +154,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Play Next",
-                    trailingIcon = Icons.AutoMirrored.Rounded.QueueMusic,
+                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.Queue,
                     modifier = Modifier.tvInitialFocus(),
                     onClick = {
                         mediaController?.let { it.addMediaItem(it.currentMediaItemIndex + 1, song.toMediaItem()) }
@@ -165,7 +165,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Play Last",
-                    trailingIcon = Icons.Rounded.PlaylistPlay,
+                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.QueuePlay,
                     onClick = {
                         mediaController?.addMediaItem(song.toMediaItem())
                         onDismiss()
@@ -175,7 +175,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Start Station",
-                    trailingIcon = Icons.Rounded.Radio,
+                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.TabRadio,
                     onClick = {
                         val controller = mediaController
                         if (controller != null) scope.launch { controller.startStation(song) }
@@ -186,7 +186,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = if (isLiked) "Unlove" else "Love",
-                    trailingIcon = if (isLiked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                    trailingIcon = if (isLiked) com.music.bitchord.ui.icons.BitChordIcons.HeartFilled else com.music.bitchord.ui.icons.BitChordIcons.Heart,
                     onClick = {
                         onToggleLike()
                         onDismiss()
@@ -196,7 +196,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Add to Playlist…",
-                    trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.LibraryAdd,
                     onClick = { sheet = SongSheet.Playlist },
                 )
             }
@@ -204,7 +204,7 @@ fun TvSongActionMenuDialog(
                 item {
                     TvListRow(
                         title = "Go to Album",
-                        trailingIcon = Icons.Rounded.Album,
+                        trailingIcon = com.music.bitchord.ui.icons.Sym.MusicNote,
                         onClick = {
                             onDismiss()
                             onOpenAlbum(song.albumId.orEmpty())
@@ -216,7 +216,7 @@ fun TvSongActionMenuDialog(
                 item {
                     TvListRow(
                         title = "Go to Artist",
-                        trailingIcon = Icons.Rounded.Person,
+                        trailingIcon = com.music.bitchord.ui.icons.Sym.Person,
                         onClick = {
                             onDismiss()
                             onOpenArtist(song.artistId.orEmpty())
@@ -227,7 +227,7 @@ fun TvSongActionMenuDialog(
             item {
                 TvListRow(
                     title = "Equalizer",
-                    trailingIcon = Icons.Rounded.Equalizer,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.Tune,
                     onClick = { sheet = SongSheet.Equalizer },
                 )
             }
@@ -235,7 +235,7 @@ fun TvSongActionMenuDialog(
                 TvListRow(
                     title = "Sleep Timer",
                     value = if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
-                    trailingIcon = Icons.Rounded.Timer,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.Timer,
                     onClick = { sheet = SongSheet.Sleep },
                 )
             }
@@ -243,7 +243,7 @@ fun TvSongActionMenuDialog(
                 TvListRow(
                     title = "Stats for Nerds",
                     value = if (nerdStats) "On" else "Off",
-                    trailingIcon = Icons.Rounded.Info,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.Info,
                     onClick = { AppSettings.setShowNerdStats(!nerdStats) },
                 )
             }
@@ -328,7 +328,7 @@ fun TvAddToPlaylistDialog(
                 item {
                     TvListRow(
                         title = "New Playlist…",
-                        trailingIcon = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        trailingIcon = com.music.bitchord.ui.icons.Sym.LibraryAdd,
                         modifier = Modifier.tvInitialFocus(),
                         onClick = { creating = true },
                     )
@@ -381,7 +381,7 @@ fun TvSleepTimerDialog(onDismiss: () -> Unit) {
             }
             TvListRow(
                 title = "End of Current Song",
-                trailingIcon = if (afterTrack) Icons.Rounded.Check else null,
+                trailingIcon = if (afterTrack) com.music.bitchord.ui.icons.Sym.Check else null,
                 onClick = {
                     SleepTimer.startAfterTrack()
                     onDismiss()

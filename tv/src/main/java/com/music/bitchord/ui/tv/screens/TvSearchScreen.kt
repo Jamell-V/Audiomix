@@ -152,7 +152,7 @@ fun TvSearchScreen(
                     value = query,
                     onValueChange = viewModel::onQueryChange,
                     placeholder = "Artists, Songs, Albums and More",
-                    leadingIcon = Icons.Rounded.Search,
+                    leadingIcon = com.music.bitchord.ui.icons.BitChordIcons.TabSearch,
                     imeAction = ImeAction.Search,
                     onImeAction = {
                         keyboard?.hide()
@@ -178,7 +178,7 @@ fun TvSearchScreen(
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         TvListRow(
                             title = suggestion,
-                            leadingIcon = Icons.Rounded.Search,
+                            leadingIcon = com.music.bitchord.ui.icons.BitChordIcons.TabSearch,
                             resting = androidx.compose.ui.graphics.Color.Transparent,
                             modifier = Modifier.widthIn(max = 576.dp),
                             onClick = {

@@ -191,7 +191,7 @@ fun TvEqualizerDialog(
                     }
                     TvListRow(
                         title = label,
-                        trailingIcon = if (selected) Icons.Default.Check else null,
+                        trailingIcon = if (selected) com.music.bitchord.ui.icons.Sym.Check else null,
                         onClick = {
                             AppSettings.setEqualizerEnabled(preset != EqualizerPreset.FLAT)
                             AppSettings.setEqualizerPreset(preset)

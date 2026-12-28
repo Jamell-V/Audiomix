@@ -390,7 +390,7 @@ fun TvArtwork(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(10.dp),
     px: Int = 544,
-    glyph: ImageVector = Icons.Rounded.MusicNote,
+    glyph: ImageVector = com.music.bitchord.ui.icons.Sym.MusicNote,
 ) {
     val model = remember(url, px) { url.artworkAt(px) ?: url }
     Box(

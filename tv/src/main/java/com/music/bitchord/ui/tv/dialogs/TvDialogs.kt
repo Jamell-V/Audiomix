@@ -187,14 +187,14 @@ fun TvAccountDialog(
                 TvListRow(
                     title = "Sign In on This TV",
                     subtitle = "Use the remote to sign in to Google.",
-                    leadingIcon = Icons.Rounded.Tv,
+                    leadingIcon = com.music.bitchord.ui.icons.Sym.Tv,
                     modifier = Modifier.tvInitialFocus(),
                     onClick = { mode = AccountDialogMode.SignInTv },
                 )
                 TvListRow(
                     title = "Sign In with Your Phone",
                     subtitle = "Scan a code with a phone on the same Wi-Fi.",
-                    leadingIcon = Icons.Rounded.PhoneAndroid,
+                    leadingIcon = com.music.bitchord.ui.icons.Sym.PhoneAndroid,
                     onClick = { mode = AccountDialogMode.SignInPhone },
                 )
             }
@@ -494,7 +494,7 @@ private fun TvProfileCard(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Person,
+                    imageVector = com.music.bitchord.ui.icons.Sym.Person,
                     contentDescription = null,
                     tint = if (focused) TvGlass.OnPlatterSecondary else TvGlass.TextSecondary,
                     modifier = Modifier.size(44.dp),
@@ -559,7 +559,7 @@ private fun TvProfileSettingsButton(
         contentAlignment = Alignment.Center,
     ) {
         Icon(
-            imageVector = Icons.Rounded.Settings,
+            imageVector = com.music.bitchord.ui.icons.Sym.Settings,
             contentDescription = "Account Settings",
             tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
             modifier = Modifier.size(18.dp),
@@ -688,7 +688,7 @@ private fun TvAccountSettingsDialog(
                         title = "App Lock (4-Digit PIN)",
                         subtitle = if (isLocked) "Profile lock is On" else "Profile lock is Off",
                         value = if (isLocked) "On" else "Off",
-                        leadingIcon = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.LockOpen,
+                        leadingIcon = if (isLocked) com.music.bitchord.ui.icons.Sym.Lock else com.music.bitchord.ui.icons.Sym.LockOpen,
                         onClick = {
                             pinError = null
                             pinMode = if (isLocked) PinMode.Remove else PinMode.Set
@@ -700,7 +700,7 @@ private fun TvAccountSettingsDialog(
                             title = "Sign Out",
                             subtitle = "Remove this account from TV",
                             destructive = true,
-                            leadingIcon = Icons.AutoMirrored.Rounded.Logout,
+                            leadingIcon = com.music.bitchord.ui.icons.Sym.Login,
                             onClick = {
                                 if (isLocked) {
                                     pinError = null
@@ -1246,7 +1246,7 @@ fun TvRefreshRateDialog(onDismiss: () -> Unit) {
                 TvListRow(
                     title = preference.label,
                     subtitle = preference.description,
-                    trailingIcon = if (preference == current) Icons.Rounded.Check else null,
+                    trailingIcon = if (preference == current) com.music.bitchord.ui.icons.Sym.Check else null,
                     enabled = supported,
                     modifier = if (preference == current) Modifier.tvInitialFocus() else Modifier,
                     onClick = {
@@ -1270,7 +1270,7 @@ fun TvThemeDialog(onDismiss: () -> Unit) {
                 TvListRow(
                     title = theme.title,
                     subtitle = theme.description,
-                    trailingIcon = if (theme == current) Icons.Rounded.Check else null,
+                    trailingIcon = if (theme == current) com.music.bitchord.ui.icons.Sym.Check else null,
                     modifier = if (theme == current) Modifier.tvInitialFocus() else Modifier,
                     onClick = {
                         TvSettings.setTvTheme(theme.id)
@@ -1310,7 +1310,7 @@ fun TvLyricsSourcesDialog(onDismiss: () -> Unit) {
                     title = source.label,
                     subtitle = source.detail,
                     value = "${index + 1}",
-                    leadingIcon = if (checked) Icons.Rounded.Check else null,
+                    leadingIcon = if (checked) com.music.bitchord.ui.icons.Sym.Check else null,
                     modifier = Modifier
                         .tvInitialFocus(enabled = index == 0)
                         .onKeyEvent { event ->

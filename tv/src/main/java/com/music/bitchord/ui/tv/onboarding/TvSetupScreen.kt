@@ -142,7 +142,7 @@ fun TvSetupScreen(
                 message = "Find music in Home and Explore. Everything you save is in Library.",
                 hero = {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        imageVector = com.music.bitchord.ui.icons.Sym.CheckCircleFilled,
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier.size(77.dp),
@@ -332,7 +332,7 @@ private fun TvThemeSwatch(
             }
             if (selected) {
                 Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
+                    imageVector = com.music.bitchord.ui.icons.Sym.CheckCircleFilled,
                     contentDescription = "Selected",
                     tint = Color.White,
                     modifier = Modifier

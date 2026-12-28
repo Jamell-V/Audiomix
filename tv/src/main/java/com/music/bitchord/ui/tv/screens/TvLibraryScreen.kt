@@ -122,7 +122,7 @@ fun TvLibraryScreen(
                 TvListRow(
                     title = "Downloaded",
                     resting = Color.Transparent,
-                    trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.KeyboardArrowRight,
                     onClick = { onNavigateToDetail("local:downloads", "Downloaded", "", null, BrowseType.PLAYLIST) },
                 )
             }
@@ -130,7 +130,7 @@ fun TvLibraryScreen(
                 TvListRow(
                     title = "On This Device",
                     resting = Color.Transparent,
-                    trailingIcon = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    trailingIcon = com.music.bitchord.ui.icons.Sym.KeyboardArrowRight,
                     onClick = { onNavigateToDetail("local:all", "On This Device", "", null, BrowseType.PLAYLIST) },
                 )
             }

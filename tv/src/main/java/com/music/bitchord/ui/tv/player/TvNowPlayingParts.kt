@@ -386,7 +386,7 @@ internal fun TvTransport(
                     onClick = onToggleUpNext,
                 )
                 TvTransportButton(
-                    icon = Icons.Rounded.MoreHoriz,
+                    icon = com.music.bitchord.ui.icons.Sym.MoreVert,
                     contentDescription = "More",
                     onClick = onMore,
                 )

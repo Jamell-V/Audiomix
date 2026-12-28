@@ -650,7 +650,7 @@ private fun TvAvatarButton(
     ) {
         if (imageUrl.isNullOrBlank()) {
             Icon(
-                imageVector = Icons.Rounded.Person,
+                imageVector = com.music.bitchord.ui.icons.Sym.Person,
                 contentDescription = "Account",
                 tint = TvGlass.TextSecondary,
                 modifier = Modifier.size(18.dp),

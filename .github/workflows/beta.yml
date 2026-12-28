@@ -38,7 +38,7 @@ jobs:
             echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
           } > keystore.properties
         fi
-    - run: chmod +x gradlew && ./gradlew :app:assembleDevRelease
+    - run: chmod +x gradlew && ./gradlew :app:assembleDevRelease -Parm64Only
     # One release named "beta", replaced each time. It is a pre-release with a tag
     # that is not a number, so the real app never offers it as an update.
     - name: Put the test app at its link

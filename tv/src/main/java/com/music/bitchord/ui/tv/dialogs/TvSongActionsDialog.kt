@@ -164,7 +164,11 @@ fun TvSongActionMenuDialog(
                     .focusGroup(),
             ) {
                 com.music.bitchord.ui.components.SongActionsMenu(
-                    song = song,
+                    // No row for a page this caller can't open.
+                    song = song.copy(
+                        albumId = song.albumId.takeIf { onOpenAlbum != null },
+                        artistId = song.artistId.takeIf { onOpenArtist != null },
+                    ),
                     signedIn = signedIn,
                     likeStatus = if (isLiked) LikeStatus.LIKE else viewModel.likeStatusOf(song.videoId),
                     onPlayNext = { mediaController?.let { it.addMediaItem(it.currentMediaItemIndex + 1, song.toMediaItem()) } },

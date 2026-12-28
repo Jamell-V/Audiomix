@@ -153,7 +153,7 @@ internal fun NewsScreen() {
                         }
                     }
                     val all = stories
-                    val shown = if (showRead) NewsLook.read.toList() else all?.filterNot { NewsLook.isRead(it.link) }
+                    val shown = if (showRead) NewsLook.read.toList() else all?.filter { !NewsLook.isRead(it.link) && News.whole(it) }
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -196,6 +196,7 @@ internal fun NewsScreen() {
                                 Message(when {
                                     showRead -> "Stories you have read will be here."
                                     all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and tap refresh."
+                                    all.any { !NewsLook.isRead(it.link) } -> "Getting the full stories\u2026"
                                     else -> "You've read them all. Tap refresh for more."
                                 })
                             }

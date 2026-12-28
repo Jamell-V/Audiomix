@@ -975,6 +975,13 @@ private fun BitChordApp(
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
+    // Artist and playlist pages from your library and Home are saved before they are tapped.
+    val homeForPages by viewModel.home.collectAsStateWithLifecycle()
+    LaunchedEffect(libraryState, homeForPages) {
+        kotlinx.coroutines.delay(10_000)
+        val shelves = (libraryState as? UiState.Success)?.data?.shelves.orEmpty() + (homeForPages as? UiState.Success)?.data.orEmpty()
+        viewModel.savePagesAhead(shelves.flatMap { it.items })
+    }
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val searchSource by viewModel.searchSource.collectAsStateWithLifecycle()
     val libraryResults by viewModel.libraryResults.collectAsStateWithLifecycle()

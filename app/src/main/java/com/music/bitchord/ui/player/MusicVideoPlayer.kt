@@ -100,12 +100,12 @@ object MusicVideoEngine {
     private const val FIRST_FRAME_TIMEOUT_MS = 12_000L
 
     /** Past this the picture jumps to the audio; under it, its rate is nudged. */
-    private const val SEEK_DRIFT_MS = 450L
+    private const val SEEK_DRIFT_MS = 2_500L
     private const val IGNORE_DRIFT_MS = 25L
     private const val SYNC_EVERY_MS = 250L
 
     /** No second seek inside this, while the first is still landing. */
-    private const val SEEK_COOLDOWN_MS = 4_000L
+    private const val SEEK_COOLDOWN_MS = 10_000L
 
     /** How long the picture outlives its last surface: a rotation, a sheet reopened. */
     private const val RELEASE_GRACE_MS = 4_000L
@@ -239,6 +239,13 @@ object MusicVideoEngine {
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
+            val id = loadedId
+            if (playbackState == Player.STATE_BUFFERING && id != null && _shownVideoId.value == id &&
+                System.currentTimeMillis() - lastSeekAt > 3_000L && ++stalls >= 3 && slowed.add(id) && loadedCap > METERED_HEIGHT
+            ) {
+                load(id)
+                return
+            }
             if (playbackState == Player.STATE_READY && seekStartedAt > 0L) {
                 val took = System.currentTimeMillis() - seekStartedAt
                 seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 5_000L)
@@ -320,7 +327,18 @@ object MusicVideoEngine {
         }
     }
 
+    /** Videos that kept stopping to load: these are fetched smaller. */
+    private val slowed = HashSet<String>()
+    private var stalls = 0
+
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
+        // Well ahead of the song, so a slow patch is ridden out without stopping.
+        .setLoadControl(
+            androidx.media3.exoplayer.DefaultLoadControl.Builder()
+                .setBufferDurationsMs(40_000, 120_000, 1_000, 3_000)
+                .setBackBuffer(20_000, true)
+                .build(),
+        )
         .build()
         .apply {
             volume = 0f
@@ -579,7 +597,8 @@ object MusicVideoEngine {
                 }
             }
         }
-        val cap = capFor(videoId)
+        stalls = 0
+        val cap = if (videoId in slowed) minOf(capFor(videoId), METERED_HEIGHT) else capFor(videoId)
         loadedCap = cap
         loadJob = scope.launch {
             val stream = try {
@@ -702,7 +721,9 @@ object MusicVideoEngine {
             return
         }
         // Catch up (or wait) over about a second, rather than jumping.
-        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.1f, 0.1f) else 0f
+        // The picture is silent, so it can run a good deal faster or slower to catch up unnoticed;
+        // a jump empties the buffer and is what made it stop and start.
+        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 2000f).coerceIn(-0.25f, 0.25f) else 0f
         setSpeed(exo, speed * (1f + nudge))
     }
 
@@ -719,7 +740,7 @@ object MusicVideoEngine {
     }
 
     /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
-    private const val AUTO_HEIGHT = 720
+    private const val AUTO_HEIGHT = 480
     private const val METERED_HEIGHT = 360
     private const val KEY_QUALITY = "quality"
 
@@ -790,6 +811,23 @@ internal fun AndroidMusicVideo(
         label = "musicVideoAlpha",
     )
 
+    // Many videos carry black bands inside the picture itself. They are measured from a few
+    // frames and the picture is enlarged past them, so it fills its card.
+    var zoom by remember(videoId) { mutableStateOf(1f) }
+    LaunchedEffect(videoId, rendered) {
+        if (!rendered) return@LaunchedEffect
+        var least = 1f
+        var seen = 0
+        repeat(12) {
+            view?.let { texture -> blackBand(texture) }?.let { band ->
+                least = minOf(least, band)
+                seen++
+                if (seen >= 3) zoom = (1f / (1f - 2f * least)).coerceIn(1f, 1.45f)
+            }
+            kotlinx.coroutines.delay(700)
+        }
+    }
+
     Box(modifier.clipToBounds(), contentAlignment = Alignment.Center) {
         AndroidView(
             factory = { context ->
@@ -823,13 +861,39 @@ internal fun AndroidMusicVideo(
                 } else {
                     width to (width / aspect).roundToInt()
                 }
-                val placeable = measurable.measure(Constraints.fixed(w.coerceAtLeast(1), h.coerceAtLeast(1)))
+                val grow = if (fit) 1f else zoom
+                val bigW = (w * grow).roundToInt().coerceAtLeast(1)
+                val bigH = (h * grow).roundToInt().coerceAtLeast(1)
+                val placeable = measurable.measure(Constraints.fixed(bigW, bigH))
                 layout(width, height) {
-                    placeable.place((width - w) / 2, (height - h) / 2)
+                    placeable.place((width - bigW) / 2, (height - bigH) / 2)
                 }
             },
         )
     }
+}
+
+/**
+ * How much of the frame on [view] is black at the top and at the bottom, as a share of its
+ * height; null when the frame is too dark to tell.
+ */
+private fun blackBand(view: TextureView): Float? {
+    val frame = runCatching { view.getBitmap(48, 90) }.getOrNull() ?: return null
+    fun dark(y: Int): Boolean {
+        var lit = 0
+        for (x in 0 until frame.width) {
+            val c = frame.getPixel(x, y)
+            if (maxOf(android.graphics.Color.red(c), android.graphics.Color.green(c), android.graphics.Color.blue(c)) > 28) lit++
+        }
+        return lit <= 2
+    }
+    var top = 0
+    while (top < frame.height / 2 && dark(top)) top++
+    var bottom = 0
+    while (bottom < frame.height / 2 && dark(frame.height - 1 - bottom)) bottom++
+    val band = minOf(top, bottom).toFloat() / frame.height
+    frame.recycle()
+    return band.takeIf { it < 0.3f }
 }
 
 /** Why a video did not come, on its own box, with a way to ask again and to copy the reason. */

@@ -3018,6 +3018,59 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
+    private var pagesAhead: kotlinx.coroutines.Job? = null
+
+    /** Fetches the pages behind these cards before they are tapped, one at a time, once a day each. */
+    fun savePagesAhead(cards: List<ShelfItem>) {
+        if (pagesAhead?.isActive == true) return
+        pagesAhead = viewModelScope.launch(Dispatchers.IO) {
+            val app: Application = getApplication()
+            cards.asSequence()
+                .filter { card ->
+                    val id = card.browseId
+                    card.videoId == null && id != null && !id.startsWith("local:") && !id.contains(':') && id.removePrefix("VL") != "LM"
+                }
+                .distinctBy { it.browseId }
+                .filterNot { com.music.bitchord.data.PageStore.isFresh(app, it.browseId!!) }
+                .take(60)
+                .toList()
+                .forEach { card ->
+                    val id = card.browseId!!
+                    com.music.bitchord.ui.Calm.wait()
+                    val page = runCatching { pageFor(id, card) }.getOrNull() ?: return@forEach
+                    com.music.bitchord.data.PageStore.save(app, page)
+                    com.music.bitchord.ui.components.CoverWarm.warm(
+                        listOf(page.thumbnailUrl) + (page.songs as? UiState.Success)?.data.orEmpty().take(16).map { it.thumbnailUrl },
+                    )
+                }
+        }
+    }
+
+    private suspend fun pageFor(id: String, card: ShelfItem): DetailPage? {
+        val type = browseTypeOf(id)
+        val bare = DetailPage(id, card.title, card.subtitle, card.thumbnailUrl, UiState.Loading, type)
+        if (type == BrowseType.ARTIST) {
+            val page = YtMusicRepository.artistPage(id).getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return null
+            return bare.copy(
+                title = page.name ?: card.title,
+                thumbnailUrl = page.thumbnailUrl ?: card.thumbnailUrl,
+                songs = UiState.Success(page.songs.withArtwork(card.thumbnailUrl ?: page.thumbnailUrl)),
+                sections = page.sections,
+                description = page.description,
+                subscriberCountText = page.subscriberCountText,
+                monthlyListenerCount = page.monthlyListenerCount,
+            )
+        }
+        val page = YtMusicRepository.browseSongs(id).getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return null
+        val art = card.thumbnailUrl ?: page.header?.thumbnailUrl
+        return bare.copy(
+            thumbnailUrl = art,
+            songs = UiState.Success(page.songs.withArtwork(art)),
+            suggestedSongs = page.suggested.withArtwork(art),
+            description = page.description,
+        )
+    }
+
     fun openDetail(
         browseId: String,
         title: String,
@@ -3051,7 +3104,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         val resolved = browseTypeOf(browseId, type)
+        // From this run, or kept on the phone from before.
         val seen = seenPages[browseId]
+            ?: if (browseId.startsWith("local:") || browseId.removePrefix("VL") == "LM") null
+            else com.music.bitchord.data.PageStore.load(getApplication(), browseId)
         _detailStack.value += seen ?: DetailPage(
             browseId = browseId,
             title = title,
@@ -3218,7 +3274,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             if (state is UiState.Success) {
-                _detailStack.value.lastOrNull { it.browseId == browseId }?.let { seenPages[browseId] = it }
+                _detailStack.value.lastOrNull { it.browseId == browseId }?.let {
+                    seenPages[browseId] = it
+                    if (!browseId.startsWith("local:") && browseId.removePrefix("VL") != "LM") {
+                        viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.PageStore.save(getApplication(), it) }
+                    }
+                }
             }
             // Only once the first page is on screen: [fillIn] appends to it,
             // and has nothing to append to before this.

@@ -1527,6 +1527,7 @@ object AudioCache {
                 if (cacheBytes) {
                     launch(TrackLog.about(next)) {
                         delay(PREFETCH_DELAY_MS)
+                        NetworkTurn.wait()
                         fetch(next, 0, PRELOAD_BYTES)
                         fetchWhole(next)
                         // Then the ones after it, whole, so a weak signal later finds them saved.
@@ -1590,6 +1591,7 @@ object AudioCache {
             // The song being started comes first.
             var held = 0
             while (com.music.bitchord.ui.podcasts.PodcastNav.loading && held++ < 40) delay(250)
+            NetworkTurn.wait()
             val id = synchronized(waiting) {
                 val next = waiting.pollFirst()
                 if (next == null) warmers--
@@ -1745,6 +1747,7 @@ object AudioCache {
             // to need several chunks can lose the race partway through one,
             // and a queue change mid-pass is exactly the "the player has it
             // now" case the guard in [fetchWhole] exists for.
+            NetworkTurn.wait()
             if (videoId !in pendingQueue.take(QUEUE_DEPTH)) return false
             val length = minOf(CHUNK_BYTES, total - position)
             if (cache.getCachedBytes(videoId, position, length) < length) {

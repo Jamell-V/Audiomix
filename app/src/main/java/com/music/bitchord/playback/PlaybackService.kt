@@ -1455,6 +1455,17 @@ class PlaybackService : MediaLibraryService() {
 
     override fun onCreate() {
         super.onCreate()
+        // Audiomix: watched so that saving ahead stands aside while the song needs the connection.
+        scope.launch {
+            try {
+                while (true) {
+                    NetworkTurn.update(player)
+                    delay(500)
+                }
+            } finally {
+                NetworkTurn.over()
+            }
+        }
         androidx.core.content.ContextCompat.registerReceiver(
             this, muteWatch, android.content.IntentFilter("android.media.VOLUME_CHANGED_ACTION"),
             androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED,

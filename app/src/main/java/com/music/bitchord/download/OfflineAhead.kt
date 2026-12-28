@@ -23,6 +23,7 @@ import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.data.stats.NewToYou
 import com.music.bitchord.playback.AudioCache
+import com.music.bitchord.playback.NetworkTurn
 import com.music.bitchord.ui.home.Loved
 import com.music.bitchord.ui.home.OfflineShelf
 import com.music.bitchord.ui.podcasts.Bells
@@ -240,6 +241,9 @@ object OfflineAhead {
             return@withContext true
         }
         if (id in Downloads.active.value) return@withContext true
+        // The one being heard is already being fetched by the player.
+        if (id == NetworkTurn.playingId) return@withContext true
+        NetworkTurn.wait()
         if (!roomFor(keep)) return@withContext false
         val part = File(file.path + ".part")
         try {
@@ -259,13 +263,14 @@ object OfflineAhead {
                             if (n < 0) break
                             total += n
                             check(total <= LARGEST && onWifi(context)) { "stopped" }
+                            NetworkTurn.block()
                             sink.write(buffer, 0, n)
                         }
                     }
                 }
             } else if (YOUTUBE_ID.matches(id)) {
                 val stream = StreamResolver.resolveForDownload(id, KBPS, false)
-                part.outputStream().use { Downloader.fetch(id, stream, KBPS, false, it) { _, _ -> } }
+                part.outputStream().use { Downloader.fetch(id, stream, KBPS, false, NetworkTurn.behind(it)) { _, _ -> } }
             } else {
                 return@withContext true
             }

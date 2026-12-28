@@ -212,8 +212,8 @@ object AppUpdateChecker {
             if (ShotMode.request != null) return@runCatching
             // Audiomix Beta is updated from its own link; the real app's file would not install over it.
             if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching
-            // The TV app has its own download link; the phone releases hold nothing for it.
-            if (BuildConfig.UPDATE_APK_PREFIX == "AudiomixTV") return@runCatching
+            // The TV app lives at its own link; the phone releases hold nothing for it.
+            if (BuildConfig.UPDATE_APK_PREFIX == "AudiomixTV") return@runCatching checkTv()
             val request = Request.Builder().url(ALL_RELEASES_URL).build()
             val body = updateClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
@@ -277,6 +277,21 @@ object AppUpdateChecker {
         _available.value = UpdateInfo(
             version = latest,
             releaseUrl = "https://github.com/Jamell-V/Audiomix/releases/tag/$tag",
+            apkUrl = base + file,
+            notes = "A new version of Audiomix is ready.",
+        )
+    }
+
+    /** The TV release keeps one tag, so its newest version is written in a small file beside the APKs. */
+    private fun checkTv() {
+        val base = "https://github.com/Jamell-V/Audiomix/releases/download/tv/"
+        val latest = updateClient.newCall(Request.Builder().url(base + "version.txt").build()).execute()
+            .use { if (it.isSuccessful) it.body?.string() else null }?.trim() ?: return
+        if (!isNewer(latest, BuildConfig.VERSION_NAME)) return
+        val file = if (Build.SUPPORTED_ABIS.contains("armeabi-v7a")) "AudiomixTV.apk" else "AudiomixTV-all.apk"
+        _available.value = UpdateInfo(
+            version = latest,
+            releaseUrl = "https://github.com/Jamell-V/Audiomix/releases/tag/tv",
             apkUrl = base + file,
             notes = "A new version of Audiomix is ready.",
         )

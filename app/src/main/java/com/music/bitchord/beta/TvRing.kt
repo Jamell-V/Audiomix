@@ -30,11 +30,11 @@ object TvRing : IndicationNodeFactory {
     /** Set by the TV theme, so the glow is ink on light and white on dark. */
     var light = false
 
-    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource)
+    override fun create(interactionSource: InteractionSource): DelegatableNode = Node(interactionSource, onDark = false)
     override fun hashCode() = 1
     override fun equals(other: Any?) = other === this
 
-    private class Node(private val source: InteractionSource) : androidx.compose.ui.Modifier.Node(), DrawModifierNode {
+    internal class Node(private val source: InteractionSource, private val onDark: Boolean) : androidx.compose.ui.Modifier.Node(), DrawModifierNode {
         private val lift = Animatable(0f)
         private val press = Animatable(0f)
 
@@ -61,8 +61,9 @@ object TvRing : IndicationNodeFactory {
             // Cards grow more than wide rows, so nothing is pushed off the screen.
             val grow = minOf(0.07f, 12.dp.toPx() / size.width.coerceAtLeast(1f))
             val by = 1f + grow * up - grow * 0.8f * down
+            val light = TvRing.light && !onDark
             val tint = if (light) Color.Black else Color.White
-            val round = CornerRadius(16.dp.toPx())
+            val round = CornerRadius(6.dp.toPx())
             scale(by, by) {
                 drawRoundRect(tint.copy(alpha = (if (light) 0.07f else 0.14f) * up), cornerRadius = round)
                 this@draw.drawContent()
@@ -70,4 +71,11 @@ object TvRing : IndicationNodeFactory {
             }
         }
     }
+}
+
+/** The same glow on pages that stay dark in the light theme, such as the player. */
+object TvRingOnDark : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = TvRing.Node(interactionSource, onDark = true)
+    override fun hashCode() = 2
+    override fun equals(other: Any?) = other === this
 }

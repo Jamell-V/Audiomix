@@ -1507,7 +1507,7 @@ private const val DISABLED_ACTION_ALPHA = 0.38f
 private const val TOP_RELEASE_EDGE_ALPHA = 0.10f
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun SectionCard(
+internal fun SectionCard(
     item: ShelfItem,
     palette: ArtworkPalette,
     onClick: () -> Unit,
@@ -1564,7 +1564,7 @@ private fun SectionCard(
 }
 
 @Composable
-private fun ArtistShelfGridPage(
+internal fun ArtistShelfGridPage(
     shelf: HomeShelf,
     palette: ArtworkPalette,
     onItemClick: (ShelfItem) -> Unit,
@@ -1611,7 +1611,7 @@ private fun ArtistShelfGridPage(
  * and a home card frequently knows neither.
  */
 @Composable
-private fun DetailPage.headerLines(trackCount: Int, playtime: String? = null): Pair<String, String> {
+internal fun DetailPage.headerLines(trackCount: Int, playtime: String? = null): Pair<String, String> {
     val parts = subtitle.split("•", "·").map { it.trim() }.filter { it.isNotEmpty() }
     val year = parts.lastOrNull { it.length == 4 && it.all(Char::isDigit) }
     val kind = parts.firstOrNull { it.lowercase(Locale.ROOT) in KIND_WORDS }
@@ -1672,7 +1672,7 @@ private fun BrowseType.localizedLabel(): String? = when (this) {
  * in counts up with it, so the figure is never ahead of the list it sits over.
  */
 @Composable
-private fun List<Song>.playtime(): String? {
+internal fun List<Song>.playtime(): String? {
     val minutes = sumOf { it.durationMillis() } / 60_000
     return when {
         minutes <= 0 -> null

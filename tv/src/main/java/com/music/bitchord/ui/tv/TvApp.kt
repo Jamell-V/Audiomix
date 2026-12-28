@@ -81,7 +81,6 @@ import com.music.bitchord.ui.tv.components.rememberDominantCardColor
 import com.music.bitchord.ui.tv.components.tvClick
 import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
-import com.music.bitchord.ui.tv.dialogs.TvUpdateDialog
 import com.music.bitchord.ui.tv.player.TvNowPlayingScreen
 import com.music.bitchord.ui.tv.screens.TvDetailScreen
 import com.music.bitchord.ui.tv.screens.TvExploreScreen
@@ -177,11 +176,6 @@ fun TvApp(
             showAccountDialog = true
         }
     }
-
-    // Offered once per launch, and not over first-time setup. Settings'
-    // "Software Update" row reopens it after it is dismissed.
-    val update by viewModel.updateAvailable.collectAsState()
-    var updateDismissed by remember { mutableStateOf(false) }
 
     val spatialAudio by TvSettings.spatialAudioEnabled.collectAsState()
     LaunchedEffect(spatialAudio) {
@@ -282,11 +276,6 @@ fun TvApp(
             },
             onOpenArtist = { _, _ -> },
         )
-
-        val pendingUpdate = update
-        if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
-            TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
-        }
     }
 }
 
@@ -466,7 +455,7 @@ private fun TvMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = SideWidth)
+                        .padding(start = RailWidth)
                         .focusRequester(contentFocus)
                         .focusGroup(),
                 ) {
@@ -519,7 +508,7 @@ private fun TvMainShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(start = SideWidth)
+                            .padding(start = RailWidth)
                             .focusRequester(detailFocus)
                             .focusGroup(),
                     ) {
@@ -577,6 +566,10 @@ private fun TvSideBar(
     val ink = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
     val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
     val intoContent = Modifier.focusProperties { right = contentFocus }
+    // A rail of icons until the remote comes to it; then it opens over the page with the names.
+    var open by remember { mutableStateOf(false) }
+    val width by androidx.compose.animation.core.animateDpAsState(if (open) SideWidth else RailWidth, tween(200), label = "rail")
+    val paper = androidx.compose.material3.MaterialTheme.colorScheme.background
 
     @Composable
     fun Item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, extra: Modifier = Modifier, follow: Boolean = false, onClick: () -> Unit) {
@@ -593,7 +586,7 @@ private fun TvSideBar(
             selected -> ink
             else -> ink.copy(alpha = 0.68f)
         }
-        val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
         val pressed by interaction.collectIsPressedAsState()
         val grow = animateFloatAsState(
             if (pressed) 0.97f else if (focused) 1.05f else 1f,
@@ -617,12 +610,12 @@ private fun TvSideBar(
                 .clip(shape)
                 .background(fill)
                 .tvClick(interaction, onClick = onClick)
-                .padding(horizontal = 14.dp),
+                .padding(horizontal = if (open) 14.dp else 11.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(13.dp),
         ) {
             Icon(icon, contentDescription = null, tint = if (selected && !focused) accent else tint, modifier = Modifier.size(20.dp))
-            androidx.compose.material3.Text(
+            if (open) androidx.compose.material3.Text(
                 label,
                 color = tint,
                 fontSize = 14.sp,
@@ -635,10 +628,12 @@ private fun TvSideBar(
 
     androidx.compose.foundation.layout.Column(
         modifier = modifier
-            .width(SideWidth)
+            .width(width)
             .fillMaxHeight()
+            .onFocusChanged { open = it.hasFocus }
             .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
-            .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(paper)
             .background(ink.copy(alpha = 0.07f))
             .focusRestorer(tabFocus)
             .focusGroup()
@@ -646,7 +641,7 @@ private fun TvSideBar(
         verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
     ) {
         androidx.compose.foundation.layout.Row(
-            modifier = Modifier.padding(start = 14.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = if (open) 14.dp else 6.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
         ) {
@@ -656,7 +651,7 @@ private fun TvSideBar(
                 colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
                 modifier = Modifier.height(18.dp).aspectRatio(730f / 484f),
             )
-            androidx.compose.material3.Text("Audiomix", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            if (open) androidx.compose.material3.Text("Audiomix", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
         }
         fun at(tab: TvDestination) = if (destination == tab) Modifier.focusRequester(tabFocus) else Modifier
         Item("Home", BitChordIcons.Home, destination == TvDestination.HOME, at(TvDestination.HOME), follow = true) { onSelect(TvDestination.HOME) }
@@ -672,6 +667,7 @@ private fun TvSideBar(
 }
 
 private val SideWidth = 204.dp
+private val RailWidth = 76.dp
 
 /** The BitChord mark, for the few places that show the app itself. */
 @Composable

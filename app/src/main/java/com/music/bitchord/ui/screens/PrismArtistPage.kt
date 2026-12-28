@@ -157,6 +157,8 @@ internal fun PrismArtistPage(
     onShowAll: (HomeShelf) -> Unit,
     subscription: SubscriptionState?,
     onToggleSubscription: (() -> Unit)?,
+    /** How many covers sit side by side; a television fits more than a phone. */
+    columns: Int = 2,
 ) {
     val context = LocalContext.current
     // Home's own page, whatever the photo's colours are.
@@ -270,7 +272,7 @@ internal fun PrismArtistPage(
             fun cards(key: String, heading: String, entries: List<ShelfItem>, all: HomeShelf? = null) {
                 if (entries.isEmpty()) return
                 item(key = "head-$key") { Header(heading, ink, soft, all?.let { { onShowAll(it) } }) }
-                itemsIndexed(entries.chunked(2), key = { row, _ -> "$key-$row" }) { _, pair ->
+                itemsIndexed(entries.chunked(columns), key = { row, _ -> "$key-$row" }) { _, pair ->
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         pair.forEach { item ->
                             Column(Modifier.weight(1f).combinedClickable(onClick = { onItemClick(item) }, onLongClick = { onItemLongPress?.invoke(item) })) {
@@ -279,7 +281,7 @@ internal fun PrismArtistPage(
                                 Text(releaseYear(item)?.toString() ?: item.subtitle, color = soft, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        repeat(columns - pair.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

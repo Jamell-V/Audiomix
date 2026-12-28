@@ -49,3 +49,6 @@ jobs:
           gh release create tv --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --prerelease --latest=false --title "Audiomix TV" --notes "Audiomix for Android TV and Google TV."
         gh release upload tv release/AudiomixTV.apk release/AudiomixTV-all.apk --repo "${{ github.repository }}" --clobber
+        # The app reads this to know a newer build is here; it goes up after the APKs.
+        echo "1.0.$GITHUB_RUN_NUMBER" > release/version.txt
+        gh release upload tv release/version.txt --repo "${{ github.repository }}" --clobber

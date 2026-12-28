@@ -130,7 +130,9 @@ fun TvHomeScreen(
             onAiPickPlay = { play(picks, it) },
             onPlaySongs = { songs, index -> play(songs, index) },
             onOpenArtist = { id, name -> onNavigateToDetail(id, name, "Artist", null, BrowseType.ARTIST) },
-            header = com.music.bitchord.ui.screens.HomeHeader(avatarUrl = account?.thumbnailUrl, onProfile = onOpenAccount),
+            header = com.music.bitchord.ui.screens.HomeHeader(avatarUrl = account?.thumbnailUrl, onProfile = onOpenAccount) {
+                com.music.bitchord.ui.components.UpdateHomeCard()
+            },
         )
     }
 

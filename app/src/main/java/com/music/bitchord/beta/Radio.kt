@@ -28,6 +28,7 @@ import okhttp3.Request
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class Station(
@@ -46,16 +47,26 @@ data class Station(
     }
 }
 
-/** A row of stations on the radio page: a country, a kind, or a search. */
-internal class Dial(val name: String, val country: String? = null, val tag: String? = null, val search: String? = null)
+/** A set of stations: a country, a kind, a search, or what's rising. */
+internal data class Dial(
+    val name: String, val country: String? = null, val tag: String? = null,
+    val search: String? = null, val order: String = "clickcount",
+)
+
+/** A country in the directory, and how many stations it has. */
+internal class Land(val code: String, val name: String, val count: Int) {
+    /** The flag, made from the country's two letters. */
+    val flag: String get() = code.map { String(Character.toChars(0x1F1E6 + (it - 'A'))) }.joinToString("")
+}
 
 /** Stations from the free Radio Browser directory, and the one that is on. */
 internal object Radio {
-    val dials = listOf(
-        Dial("Zambia", country = "ZM"), Dial("South Africa", country = "ZA"), Dial("Kenya", country = "KE"),
-        Dial("Nigeria", country = "NG"), Dial("UK", country = "GB"), Dial("USA", country = "US"),
-        Dial("World"), Dial("News", tag = "news"), Dial("Gospel", tag = "gospel"),
-        Dial("Pop", tag = "pop"), Dial("Sports", tag = "sport"),
+    val trending = Dial("Trending", order = "clicktrend")
+    val world = Dial("World")
+    val zambia = Dial("Zambia", country = "ZM")
+    val kinds = listOf(
+        Dial("Music", tag = "music"), Dial("Education", tag = "education"), Dial("News", tag = "news"),
+        Dial("Sports", tag = "sport"), Dial("Gospel", tag = "gospel"),
     )
 
     var playing by mutableStateOf<Station?>(null)
@@ -87,15 +98,15 @@ internal object Radio {
     /** The most listened stations on [dial], kept for a day; an older copy serves without a connection. */
     suspend fun stations(context: Context, dial: Dial, again: Boolean): List<Station> = withContext(Dispatchers.IO) {
         val kept = File(File(context.cacheDir, "radio").apply { mkdirs() },
-            Integer.toHexString("${dial.country}|${dial.tag}|${dial.search}".hashCode()) + ".json")
+            Integer.toHexString("${dial.country}|${dial.tag}|${dial.search}|${dial.order}".hashCode()) + ".json")
         if (!again && System.currentTimeMillis() - kept.lastModified() < 86_400_000L) {
             runCatching { parse(kept.readText()) }.getOrNull()?.let { return@withContext it }
         }
         for (server in servers) {
             val url = "$server/json/stations/search".toHttpUrl().newBuilder()
                 .addQueryParameter("hidebroken", "true").addQueryParameter("is_https", "true")
-                .addQueryParameter("order", "clickcount").addQueryParameter("reverse", "true")
-                .addQueryParameter("limit", "80")
+                .addQueryParameter("order", dial.order).addQueryParameter("reverse", "true")
+                .addQueryParameter("limit", if (dial.country != null) "500" else "120")
             dial.country?.let { url.addQueryParameter("countrycode", it) }
             dial.tag?.let { url.addQueryParameter("tag", it) }
             dial.search?.let { url.addQueryParameter("name", it) }
@@ -105,6 +116,30 @@ internal object Radio {
             return@withContext found
         }
         runCatching { parse(kept.readText()) }.getOrDefault(emptyList())
+    }
+
+    /** Every country with stations, A to Z, kept for a day. */
+    suspend fun countries(context: Context, again: Boolean): List<Land> = withContext(Dispatchers.IO) {
+        val kept = File(File(context.cacheDir, "radio").apply { mkdirs() }, "countries.json")
+        fun read(json: String): List<Land> {
+            val rows = JSONArray(json)
+            return (0 until rows.length()).map { rows.getJSONObject(it) }.mapNotNull { o ->
+                val code = o.optString("iso_3166_1").uppercase()
+                if (code.length != 2 || code.any { it !in 'A'..'Z' }) return@mapNotNull null
+                val name = Locale("", code).getDisplayCountry(Locale.ENGLISH).takeIf { it != code } ?: o.optString("name")
+                Land(code, name, o.optInt("stationcount"))
+            }.filter { it.count > 0 }.distinctBy { it.code }.sortedBy { it.name }
+        }
+        if (!again && System.currentTimeMillis() - kept.lastModified() < 86_400_000L) {
+            runCatching { read(kept.readText()) }.getOrNull()?.takeIf { it.isNotEmpty() }?.let { return@withContext it }
+        }
+        for (server in servers) {
+            val body = get("$server/json/countries?hidebroken=true".toHttpUrl()) ?: continue
+            val found = runCatching { read(body) }.getOrNull() ?: continue
+            kept.writeText(body)
+            return@withContext found
+        }
+        runCatching { read(kept.readText()) }.getOrDefault(emptyList())
     }
 
     private fun prefs(context: Context) = context.getSharedPreferences("audiomix_radio", Context.MODE_PRIVATE)

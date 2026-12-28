@@ -6,7 +6,15 @@ import android.os.ParcelFileDescriptor
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,15 +31,25 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.music.bitchord.data.PodcastShow
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -48,12 +66,6 @@ internal fun ShowRow(show: PodcastShow) {
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        if (book) {
-            val saved = BetaStore.version.let { BookPdf.file(context, show).exists() }
-            Chip(if (saved) "📖 Read PDF" else "📄 Get PDF") {
-                if (saved) BetaNav.reading = show else BetaNav.page = BetaPage.GetPdf(show)
-            }
-        }
         Chip("Quiz") { BetaNav.page = BetaPage.Quizzes(show) }
         Chip("Quotes") { BetaNav.page = BetaPage.Quotes(show) }
         if (book) Chip("🔥 Streak") { BetaNav.page = BetaPage.Streaks }
@@ -69,51 +81,71 @@ private fun Chip(text: String, onClick: () -> Unit) {
     )
 }
 
+/** Books being fetched, by title, and how far each has got; 0 while that isn't known. */
+private val fetching = mutableStateMapOf<String, Float>()
+private val jobs = HashMap<String, Job>()
+private val fetchScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
+/**
+ * "PDF" in a ring, beside download. A tap fetches the book and opens it; the line turns while
+ * it looks, then runs round the ring as it arrives. Holding adds a PDF of your own.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun ColumnScope.GetPdfPage(show: PodcastShow) {
-    val context = LocalContext.current
+internal fun PdfButton(show: PodcastShow) {
+    val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
-    var busy by remember { mutableStateOf<String?>(null) }
-    var found by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
-    fun open(ok: Boolean) {
-        busy = null
-        if (ok) { BetaStore.changed(); BetaNav.page = null; BetaNav.reading = show }
-        else Toast.makeText(context, "Couldn't get that PDF. Try another.", Toast.LENGTH_SHORT).show()
-    }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) { busy = "Adding…"; scope.launch { open(BookPdf.add(context, show, uri)) } }
-    }
-    Title(show.title, "Add the book as a PDF and read it here while you listen.")
-    Pill("Choose a PDF from this phone", modifier = Modifier.fillMaxWidth()) { if (busy == null) picker.launch(arrayOf("application/pdf")) }
-    Pill("Get the free classic (Project Gutenberg)", on = false, modifier = Modifier.fillMaxWidth()) {
-        if (busy == null) { busy = "Making your book. This can take a minute…"; scope.launch { open(BookPdf.fromGutenberg(context, show)) } }
-    }
-    Pill("Find a scanned copy (Internet Archive)", on = false, modifier = Modifier.fillMaxWidth()) {
-        if (busy == null) {
-            busy = "Searching…"
-            scope.launch {
-                found = BookPdf.find(show)
-                busy = null
-                if (found == null) Toast.makeText(context, "Couldn't search. Check your internet.", Toast.LENGTH_SHORT).show()
-            }
+    val key = show.title
+    val fraction = fetching[key]
+    val saved = BetaStore.version.let { BookPdf.file(context, show).exists() }
+    val shown by animateFloatAsState(fraction ?: 0f, tween(300), label = "pdf")
+    val turn by rememberInfiniteTransition(label = "wait").animateFloat(
+        0f, 360f, infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Restart), label = "turn",
+    )
+    val own = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            if (BookPdf.add(context, show, uri)) { BetaStore.changed(); BetaNav.reading = show }
+            else Toast.makeText(context, "That file couldn't be opened as a PDF", Toast.LENGTH_SHORT).show()
         }
     }
-    busy?.let { Note(it) }
-    found?.let { list ->
-        if (list.isEmpty()) Note("No free copy found. You can add your own PDF.")
-        list.forEach { (id, title) ->
-            Column(
-                Modifier.fillMaxWidth().clickable {
-                    if (busy == null) {
-                        busy = "Downloading…"
-                        scope.launch { open(BookPdf.download(context, show, id) { busy = "Downloading… ${(it * 100).toInt()}%" }) }
+    val ink = MaterialTheme.colorScheme.onBackground
+    val accent = com.music.bitchord.ui.components.PrismViolet
+    val ring = when {
+        fraction != null -> Modifier.drawWithContent {
+            drawContent()
+            val wide = 3.dp.toPx()
+            val at = Offset(wide / 2, wide / 2)
+            val box = Size(size.width - wide, size.height - wide)
+            val unknown = fraction <= 0f
+            drawArc(ink.copy(alpha = 0.18f), 0f, 360f, false, at, box, style = Stroke(wide))
+            drawArc(accent, (if (unknown) turn else 0f) - 90f, if (unknown) 90f else 360f * shown.coerceIn(0.02f, 1f), false, at, box, style = Stroke(wide, cap = StrokeCap.Round))
+        }
+        saved -> Modifier.border(2.dp, accent, CircleShape)
+        else -> Modifier.border(1.5.dp, ink.copy(alpha = 0.35f), CircleShape)
+    }
+    Box(
+        Modifier.size(38.dp).clip(CircleShape).then(ring).combinedClickable(
+            onLongClick = { own.launch(arrayOf("application/pdf")) },
+            onClick = {
+                when {
+                    fraction != null -> { jobs.remove(key)?.cancel(); fetching.remove(key) }
+                    saved -> BetaNav.reading = show
+                    else -> {
+                        fetching[key] = 0f
+                        jobs[key] = fetchScope.launch {
+                            val got = BookPdf.fetch(context, show) { f -> fetchScope.launch { if (fetching.containsKey(key)) fetching[key] = f } }
+                            fetching.remove(key)
+                            jobs.remove(key)
+                            if (got) { BetaStore.changed(); BetaNav.reading = show }
+                            else Toast.makeText(context, "No free copy found. Hold PDF to add your own.", Toast.LENGTH_LONG).show()
+                        }
                     }
-                }.padding(vertical = 8.dp),
-            ) {
-                Text(title.ifBlank { id }, color = MaterialTheme.colorScheme.onSurface)
-                Note("Internet Archive · $id")
-            }
-        }
+                }
+            },
+        ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("PDF", color = if (fraction != null || saved) accent else ink, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
     }
 }
 

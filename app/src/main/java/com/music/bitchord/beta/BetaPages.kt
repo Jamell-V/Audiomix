@@ -77,7 +77,6 @@ sealed interface BetaPage {
     class Quotes(val show: PodcastShow) : BetaPage
     data object Streaks : BetaPage
     class Quizzes(val show: PodcastShow?) : BetaPage
-    class GetPdf(val show: PodcastShow) : BetaPage
     data object Skipped : BetaPage
     data object SendList : BetaPage
 }
@@ -122,7 +121,6 @@ fun BetaHost() {
                     is BetaPage.Quotes -> QuotesPage(page.show)
                     BetaPage.Streaks -> StreaksPage()
                     is BetaPage.Quizzes -> QuizPage(page.show)
-                    is BetaPage.GetPdf -> GetPdfPage(page.show)
                     BetaPage.Skipped -> SkippedPage()
                     BetaPage.SendList -> SendListPage()
                 }

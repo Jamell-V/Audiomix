@@ -111,6 +111,8 @@ fun WarmWhileShown(videoId: String?) {
 /** What the app adds near the top of a show's or book's page. */
 object ShowExtras {
     var row: (@Composable (PodcastShow) -> Unit)? = null
+    /** A book's PDF button, beside its download button. */
+    var pdf: (@Composable (PodcastShow) -> Unit)? = null
 }
 
 /** The podcast pages open over the app, the last on top. */
@@ -525,6 +527,7 @@ private fun ShowPage(show: PodcastShow) {
                 }
                 Spacer(Modifier.width(12.dp))
                 DownloadButton(episodes.map { it.song(show) }, show.title, "Download all episodes")
+                if (book) ShowExtras.pdf?.let { button -> Spacer(Modifier.width(12.dp)); button(show) }
             }
         }
         item { ShowExtras.row?.invoke(show) }

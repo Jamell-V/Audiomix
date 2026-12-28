@@ -52,6 +52,26 @@ object BookPdf {
             .use { if (it.isSuccessful) it.body?.string() else null }
     }.getOrNull()
 
+    /** Like [text], saying how far it has got when the server says how long it is. */
+    private fun long(url: String, onProgress: (Float) -> Unit): String? = runCatching {
+        client.newCall(Request.Builder().url(url).header("User-Agent", "Audiomix").header("Accept-Encoding", "identity").build()).execute().use { response ->
+            check(response.isSuccessful)
+            val body = response.body!!
+            val total = body.contentLength()
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(32_768)
+            body.byteStream().use { input ->
+                while (true) {
+                    val n = input.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    if (total > 0) onProgress(out.size().toFloat() / total)
+                }
+            }
+            out.toString("UTF-8")
+        }
+    }.getOrNull()
+
     private fun words(s: String) = s.replace(Regex("[^\\p{L}\\p{N} ]"), " ").trim()
 
     /** Openly readable copies on the Internet Archive, as identifier to title. Null when it can't be reached. */
@@ -98,11 +118,11 @@ object BookPdf {
     }
 
     /** This book's whole text from Project Gutenberg's free library, or null if it isn't there. */
-    private fun gutenberg(show: PodcastShow): String? = runCatching {
+    private fun gutenberg(show: PodcastShow, onProgress: (Float) -> Unit = {}): String? = runCatching {
         val search = "https://gutendex.com/books?search=" + URLEncoder.encode("${words(show.title)} ${words(show.author.substringAfterLast(' '))}", "UTF-8")
         val formats = JSONObject(text(search)!!).getJSONArray("results").getJSONObject(0).getJSONObject("formats")
         val link = formats.keys().asSequence().first { it.startsWith("text/plain") }
-        val book = text(formats.getString(link))!!.replace("\r", "")
+        val book = long(formats.getString(link), onProgress)!!.replace("\r", "")
         // Lines are wrapped in these files; only blank lines end a paragraph.
         book.substringAfter("*** START OF", book).substringAfter('\n').substringBefore("*** END OF")
     }.getOrNull()
@@ -117,9 +137,16 @@ object BookPdf {
         unwrap((chapters.getOrNull(chapter) ?: book.drop(2_000).take(12_000)).take(20_000))
     }
 
+    /** Gets this book from a free library: Gutenberg's text first, then a scan from the Internet Archive. */
+    suspend fun fetch(context: Context, show: PodcastShow, onProgress: (Float) -> Unit): Boolean {
+        if (fromGutenberg(context, show, onProgress)) return true
+        onProgress(0f)
+        return find(show).orEmpty().take(3).any { (id, _) -> download(context, show, id, onProgress) }
+    }
+
     /** Lays the free text out as pages, so it opens in the same reader as any PDF. */
-    suspend fun fromGutenberg(context: Context, show: PodcastShow): Boolean = withContext(Dispatchers.IO) {
-        val book = gutenberg(show)?.let { unwrap(it).replace(Regex("\n{3,}"), "\n\n").trim() } ?: return@withContext false
+    private suspend fun fromGutenberg(context: Context, show: PodcastShow, onProgress: (Float) -> Unit): Boolean = withContext(Dispatchers.IO) {
+        val book = gutenberg(show) { onProgress(0.6f * it) }?.let { unwrap(it).replace(Regex("\n{3,}"), "\n\n").trim() } ?: return@withContext false
         val part = File(context.cacheDir, "made.pdf")
         runCatching {
             val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; typeface = Typeface.SERIF; color = Color.BLACK }
@@ -138,6 +165,7 @@ object BookPdf {
                 layout.draw(page.canvas)
                 pdf.finishPage(page)
                 line = end
+                onProgress(0.6f + 0.4f * line / layout.lineCount)
             }
             part.outputStream().use { pdf.writeTo(it) }
             pdf.close()

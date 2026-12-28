@@ -115,6 +115,9 @@ import com.music.bitchord.data.stats.ReplayPeriod
 import com.music.bitchord.data.stats.SmartMix
 import com.music.bitchord.data.stats.TasteMemory
 import com.music.bitchord.playback.AudioCache
+import kotlinx.coroutines.flow.collectLatest
+import com.music.bitchord.ui.podcasts.topicSongs
+import com.music.bitchord.ui.podcasts.topicNow
 import com.music.bitchord.playback.ChunkedDataSource
 import com.music.bitchord.ui.replay.year.BestParts
 import com.music.bitchord.ui.theme.rememberArtworkPalette
@@ -159,8 +162,17 @@ fun DiscoverHost(
     // Ready before it is opened: found in the background as the app starts, again on each
     // refresh of Explore and after each visit, with the first cards' links and best parts.
     LaunchedEffect(refresh, open) { if (!open) DiscoverSongs.preload(context.applicationContext, fresh = refresh > 0) }
+    // Each card's first snippet is saved ahead, so it plays the moment it is opened.
+    LaunchedEffect(Unit) {
+        delay(8_000)
+        DiscoverEntry.topics.collectLatest { DiscoverSongs.warmTopics(context.applicationContext, it) }
+    }
     if (!open) return
-    val close = { DiscoverEntry.open.value = false; DiscoverSongs.used() }
+    val close = {
+        DiscoverEntry.open.value = false
+        // A visit to one subject leaves your own picks waiting as they were.
+        if (DiscoverEntry.topic.value == null) DiscoverSongs.used() else DiscoverEntry.topic.value = null
+    }
     BackHandler(onBack = close)
     LaunchedEffect(Unit) { controller?.pause() }
     DiscoverFeed(close, isLiked, onLike, onQueue, { id, name -> close(); onOpenArtist(id, name) }) { list, i -> close(); onPlayFull(list, i) }
@@ -202,13 +214,27 @@ private fun DiscoverFeed(
     // The feeds found ahead of time ([DiscoverSongs.preload]), so cards are on screen at
     // once; if they are still being found, Discover waits for them rather than starting
     // over. Each feed still finds more as it runs low.
+    val topic = remember { DiscoverEntry.topic.value }
     val feeds = remember {
-        mutableStateListOf(Feed("#made for you") { fresh(withTimeoutOrNull(30_000) { SmartMix.build(80).getOrNull() }.orEmpty()) })
+        mutableStateListOf(
+            if (topic != null) Feed("#${topic.title}") { DiscoverSongs.unseen(topicSongs(topic.key)).also { DiscoverSongs.longStarts(topic.key, it) } }
+            else Feed("#made for you") { fresh(withTimeoutOrNull(30_000) { SmartMix.build(80).getOrNull() }.orEmpty()) },
+        )
     }
     var settled by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
-        val ready = DiscoverSongs.awaitReady(context.applicationContext)
+        DiscoverSeen.init(context.applicationContext)
         fun usable(list: List<Song>) = list.filter { !isLiked(it.videoId) && it.videoId !in shown }.also { l -> shown += l.map { it.videoId } }
+        if (topic != null) {
+            val kept = DiscoverSongs.unseen(topicNow(topic.key))
+            DiscoverSongs.longStarts(topic.key, kept)
+            feeds[0].songs.addAll(usable(kept))
+            settled = true
+            return@LaunchedEffect
+        }
+        // What was saved last time is on screen at once, while the new set is found.
+        feeds[0].songs.addAll(usable(DiscoverSongs.unseen(DiscoverSongs.saved(context))))
+        val ready = DiscoverSongs.awaitReady(context.applicationContext)
         ready.firstOrNull { it.seed == null }?.songs?.let { feeds[0].songs.addAll(usable(it)) }
         val others = ready.filter { it.seed != null }.ifEmpty { DiscoverSongs.artistFeeds() }
         others.forEach { r ->
@@ -910,6 +936,9 @@ object DiscoverSongs {
                 }
                 val main = keep(withTimeoutOrNull(30_000) { SmartMix.build(80).getOrNull() }.orEmpty())
                 if (main.isNotEmpty()) {
+                    save(context, main)
+                    // Apart from this job, so opening Discover never waits for the saving.
+                    scope.launch { unseen(main).take(5).forEach { warm(context, it) } }
                     DiscoverEntry.covers.value = main.mapNotNull { it.thumbnailUrl.artworkAt(800) }.take(12)
                     main.take(2).forEach { s ->
                         launch { runCatching { StreamResolver.resolve(s.videoId) } }
@@ -921,6 +950,60 @@ object DiscoverSongs {
             } finally {
                 DiscoverEntry.ready.value = true
             }
+        }
+    }
+
+    /** [list] without what Discover has shown; all of it again once every one has been. */
+    fun unseen(list: List<Song>): List<Song> = list.filterNot { DiscoverSeen.has(it.videoId) }.ifEmpty { list }
+
+    /** Talks and books start a minute in, past the opening, with nothing to work out. */
+    fun longStarts(key: String, songs: List<Song>) {
+        if (key.startsWith("long:")) songs.forEach { starts[it.videoId] = 60_000L }
+    }
+
+    private fun savedFile(context: Context) = java.io.File(context.filesDir, "discover_ready.txt")
+
+    private fun save(context: Context, songs: List<Song>) {
+        fun clean(s: String?) = s.orEmpty().replace('\t', ' ').replace('\n', ' ')
+        runCatching {
+            savedFile(context).writeText(
+                songs.take(60).joinToString("\n") { listOf(it.videoId, clean(it.title), clean(it.artist), clean(it.thumbnailUrl), clean(it.durationText)).joinToString("\t") },
+            )
+        }
+    }
+
+    /** The last set found, kept on the phone. */
+    suspend fun saved(context: Context): List<Song> = withContext(Dispatchers.IO) {
+        runCatching {
+            savedFile(context).readLines().map { it.split('\t') }.filter { it.size == 5 }
+                .map { Song(it[0], it[1], it[2], it[3].ifEmpty { null }, it[4].ifEmpty { null }) }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun onWifi(context: Context): Boolean {
+        if (AudioCache.isOffline()) return false
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java) ?: return false
+        if (!net.isActiveNetworkMetered) return true
+        return net.getNetworkCapabilities(net.activeNetwork)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) == true
+    }
+
+    /** On Wi-Fi, saves [song] up to the end of its snippet. */
+    private suspend fun warm(context: Context, song: Song) {
+        if (!onWifi(context)) return
+        val start = startOf(context, song)
+        val (_, uri) = AudioCache.opusShareSource(song.videoId) ?: return
+        val bytes = ((start / 1_000 + 34) * 20_000L).coerceAtMost(4_000_000L)
+        com.music.bitchord.ui.Calm.wait()
+        runCatching { AudioCache.warmRange(uri, 0, bytes) }
+    }
+
+    /** The first snippet of every card, one after another. */
+    suspend fun warmTopics(context: Context, topics: List<DiscoverEntry.Topic>) {
+        DiscoverSeen.init(context)
+        topics.forEach { t ->
+            val first = unseen(topicSongs(t.key)).firstOrNull() ?: return@forEach
+            longStarts(t.key, listOf(first))
+            warm(context, first)
         }
     }
 

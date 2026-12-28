@@ -386,7 +386,22 @@ private val TileMixes = mapOf(
 )
 
 /** Fills the tiles' pages ahead. */
-internal fun preloadBrowse() = com.music.bitchord.ui.podcasts.Mixes.preload(TileMixes.values.toList())
+internal fun preloadBrowse() {
+    val cards = ExploreGenres.map { discoverTopic(it, true) } + DiscoverTalks.map { discoverTopic(it, false) }
+    DiscoverEntry.topics.value = cards
+    com.music.bitchord.ui.podcasts.Mixes.preload(TileMixes.values.toList() + cards.map { it.key })
+}
+
+/** Where a Discover card's snippets come from. */
+private fun discoverTopic(t: ExploreTile, isGenre: Boolean): DiscoverEntry.Topic {
+    val key = when {
+        isGenre -> "tag:${t.query}"
+        t.query.startsWith("pod:") -> "long:${t.title.lowercase().removeSuffix(" podcasts")} podcast full episode"
+        t.query.endsWith(" audiobook") -> "long:${t.query.removeSuffix(" audiobook")} full audiobook"
+        else -> TileMixes[t.query] ?: "mix:${t.query}"
+    }
+    return DiscoverEntry.Topic(t.title.lowercase(), key)
+}
 
 /** Every tile opens a page of its own; none of them searches. */
 private fun openTile(t: ExploreTile) {
@@ -457,7 +472,7 @@ private fun DiscoverSomethingNew() {
                 Box(
                     Modifier.width(112.dp).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
                         .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10))
-                        .clickable { if (isGenre) PodcastNav.open(PodcastPage.Chart(t.title, "tag:${t.query}")) else openTile(t) },
+                        .clickable { discoverTopic(t, isGenre).let { DiscoverEntry.openOn(it.title, it.key) } },
                 ) {
                     // Show and book covers carry their names, so they are shown whole.
                     if (cover != null) {

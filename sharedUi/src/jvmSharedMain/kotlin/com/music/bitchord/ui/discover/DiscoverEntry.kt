@@ -39,6 +39,20 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object DiscoverEntry {
     val open = MutableStateFlow(false)
 
+    /** A subject the feed can be opened on: its tag, and the list its snippets come from. */
+    class Topic(val title: String, val key: String)
+
+    /** The subject the feed is open on; none for your own picks. */
+    val topic = MutableStateFlow<Topic?>(null)
+
+    /** Every subject there is a card for, so their snippets can be got ready ahead. */
+    val topics = MutableStateFlow<List<Topic>>(emptyList())
+
+    fun openOn(title: String, key: String) {
+        topic.value = Topic(title, key)
+        open.value = true
+    }
+
     /** Covers of the songs Discover has ready, for the card's background picture. */
     val covers = MutableStateFlow<List<String>>(emptyList())
 

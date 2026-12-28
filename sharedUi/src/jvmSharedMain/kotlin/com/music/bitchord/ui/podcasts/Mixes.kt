@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.podcasts
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -182,4 +186,14 @@ internal object Mixes {
         val gate = Semaphore(AT_ONCE)
         keys.forEach { key -> launch { gate.withPermit { com.music.bitchord.ui.Calm.wait(); runCatching { job(key) }.onFailure { if (it is CancellationException) throw it } } } }
     }
+}
+
+/** What is already kept for a Discover subject, without asking anything. */
+suspend fun topicNow(key: String): List<Song> = withContext(Dispatchers.Main) { Mixes.pool(key).value }
+
+/** The songs for a Discover subject, waiting for them to be found if none are kept yet. */
+suspend fun topicSongs(key: String): List<Song> = withContext(Dispatchers.Main) {
+    val pool = Mixes.pool(key)
+    if (pool.value.isEmpty()) Mixes.fill(key)
+    withTimeoutOrNull(30_000) { snapshotFlow { pool.value }.first { it.isNotEmpty() } }.orEmpty()
 }

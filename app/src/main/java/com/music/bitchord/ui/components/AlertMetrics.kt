@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -45,13 +46,14 @@ internal fun AlertAction(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .height(ACTION_HEIGHT)
             // iOS washes the whole row instead of drawing a ripple inside it.
             .background(
-                if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent,
+                if (pressed || focused) MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.18f else 0.09f) else Color.Transparent,
             )
             .clickable(
                 enabled = enabled,

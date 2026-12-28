@@ -108,7 +108,7 @@ import com.music.bitchord.ui.tv.components.tvClick
 import com.music.bitchord.ui.tv.components.tvInitialFocus
 import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.components.tvPlatter
-import com.music.bitchord.ui.tv.theme.TvGlass
+import com.music.bitchord.ui.tv.theme.TvDarkGlass
 import com.music.bitchord.ui.tv.theme.TvType
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.painterResource
@@ -234,7 +234,7 @@ internal fun TvNowPlayingStage(
                 Text(
                     text = song.title,
                     style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
-                    color = TvGlass.TextPrimary,
+                    color = TvDarkGlass.TextPrimary,
                     textAlign = TextAlign.Center,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -243,7 +243,7 @@ internal fun TvNowPlayingStage(
                     Text(
                         text = song.artist,
                         style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
-                        color = TvGlass.TextSecondary,
+                        color = TvDarkGlass.TextSecondary,
                         textAlign = TextAlign.Center,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -353,14 +353,14 @@ internal fun TvTransport(
                 Text(
                     text = song.title,
                     style = TvType.Title.copy(fontSize = 19.sp, lineHeight = 24.sp),
-                    color = TvGlass.TextPrimary,
+                    color = TvDarkGlass.TextPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = listOf(song.artist, song.albumName.orEmpty()).filter { it.isNotBlank() }.joinToString(" — "),
                     style = TvType.Body.copy(fontWeight = FontWeight.W400, fontSize = 14.sp),
-                    color = TvGlass.TextSecondary,
+                    color = TvDarkGlass.TextSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -435,7 +435,7 @@ private fun TvTransportButton(
             .size(size)
             .graphicsLayer { alpha = if (enabled) 1f else 0.4f }
             .tvLift(interaction, CircleShape, focusedScale = 1.1f, elevation = 10.dp)
-            .tvPlatter(interaction, resting = if (active) TvGlass.FillSelected else TvGlass.Fill)
+            .tvPlatter(interaction, resting = if (active) TvDarkGlass.FillSelected else TvDarkGlass.Fill)
             .tvClick(interaction, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -443,7 +443,7 @@ private fun TvTransportButton(
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
+                tint = if (focused) TvDarkGlass.OnPlatter else TvDarkGlass.TextPrimary,
                 modifier = Modifier.size(size * 0.46f),
             )
         } else if (badge != null) {
@@ -451,7 +451,7 @@ private fun TvTransportButton(
             Text(
                 text = badge,
                 style = TvType.Body.copy(fontSize = 14.sp, fontWeight = FontWeight.W700),
-                color = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
+                color = if (focused) TvDarkGlass.OnPlatter else TvDarkGlass.TextPrimary,
             )
         }
     }
@@ -561,7 +561,7 @@ private fun TvScrubTimes(
         Text(
             text = formatClock(shownMs),
             style = TvType.Caption,
-            color = if (scrubTarget != null) TvGlass.TextPrimary else TvGlass.TextSecondary,
+            color = if (scrubTarget != null) TvDarkGlass.TextPrimary else TvDarkGlass.TextSecondary,
             modifier = Modifier.align(Alignment.CenterStart),
         )
         if (isLoading) {
@@ -570,7 +570,7 @@ private fun TvScrubTimes(
         Text(
             text = if (durationMs > 0) "-" + formatClock((durationMs - shownMs).coerceAtLeast(0L)) else "",
             style = TvType.Caption,
-            color = TvGlass.TextSecondary,
+            color = TvDarkGlass.TextSecondary,
             modifier = Modifier.align(Alignment.CenterEnd),
         )
     }
@@ -622,19 +622,19 @@ private fun TvQualityLine(showStats: Boolean, modifier: Modifier = Modifier) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_dolby_atmos),
                         contentDescription = null,
-                        tint = TvGlass.TextPrimary.copy(alpha = 0.85f),
+                        tint = TvDarkGlass.TextPrimary.copy(alpha = 0.85f),
                         modifier = Modifier.height(9.dp),
                     )
                 }
                 Text(
                     text = label,
                     style = TvType.Caption.copy(fontSize = 11.sp, fontWeight = FontWeight.W600),
-                    color = TvGlass.TextPrimary.copy(alpha = 0.85f),
+                    color = TvDarkGlass.TextPrimary.copy(alpha = 0.85f),
                 )
             }
         }
         if (!detail.isNullOrBlank()) {
-            Text(text = detail, style = TvType.Caption, color = TvGlass.TextTertiary, maxLines = 1)
+            Text(text = detail, style = TvType.Caption, color = TvDarkGlass.TextTertiary, maxLines = 1)
         }
     }
 }
@@ -694,7 +694,7 @@ internal fun TvUpNext(
             Text(
                 text = "Up Next",
                 style = TvType.Headline,
-                color = TvGlass.TextPrimary,
+                color = TvDarkGlass.TextPrimary,
                 modifier = Modifier.weight(1f),
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -730,7 +730,7 @@ internal fun TvUpNext(
             Text(
                 text = if (autoplay) "Similar music will play when this song ends." else "Nothing is queued after this song.",
                 style = TvType.Callout,
-                color = TvGlass.TextSecondary,
+                color = TvDarkGlass.TextSecondary,
                 modifier = Modifier
                     .padding(vertical = 21.dp)
                     .focusRequester(firstCardFocus)
@@ -825,16 +825,16 @@ internal fun TvNothingPlaying(onBrowse: () -> Unit, modifier: Modifier = Modifie
         Icon(
             imageVector = BitChordIcons.MusicNote,
             contentDescription = null,
-            tint = TvGlass.TextTertiary,
+            tint = TvDarkGlass.TextTertiary,
             modifier = Modifier.size(58.dp),
         )
         Spacer(modifier = Modifier.height(19.dp))
-        Text(text = "Not Playing", style = TvType.Title, color = TvGlass.TextPrimary)
+        Text(text = "Not Playing", style = TvType.Title, color = TvDarkGlass.TextPrimary)
         Spacer(modifier = Modifier.height(6.dp))
         Text(
             text = "Choose something from Home, Explore or your Library.",
             style = TvType.Callout,
-            color = TvGlass.TextSecondary,
+            color = TvDarkGlass.TextSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 384.dp),
         )

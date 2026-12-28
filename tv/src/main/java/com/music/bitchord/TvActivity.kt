@@ -5,7 +5,7 @@ import androidx.compose.runtime.getValue
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
-import androidx.activity.ComponentActivity
+import androidx.appcompat.app.AppCompatActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
 import androidx.core.view.WindowCompat
@@ -24,7 +24,7 @@ import com.music.bitchord.ui.tv.theme.BitChordTvTheme
  * Dedicated TV Activity for Android TV, Google TV, and Fire TV devices.
  * Launched via `android.intent.category.LEANBACK_LAUNCHER`.
  */
-class TvActivity : ComponentActivity() {
+class TvActivity : AppCompatActivity() {
 
     private val viewModel: MainViewModel by viewModels()
 
@@ -42,9 +42,9 @@ class TvActivity : ComponentActivity() {
             BitChordTvTheme {
                 // The phone's Material theme too, so the components shared with
                 // it (lyrics, mood sleeves) are set in SF Pro on its type scale.
-                // The phone's chosen font and accent; dark, as a television wants.
+                // The phone's chosen font, accent and light or dark.
                 val appFont by com.music.bitchord.data.settings.AppSettings.appFont.collectAsState()
-                BitChordTheme(darkTheme = true, font = appFont) {
+                BitChordTheme(darkTheme = !com.music.bitchord.ui.tv.theme.TvLight.on, font = appFont) {
                     // The phone's glass surfaces look for this.
                     val backdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop()
                     androidx.compose.runtime.CompositionLocalProvider(com.music.bitchord.ui.components.LocalAppBackdrop provides backdrop) {

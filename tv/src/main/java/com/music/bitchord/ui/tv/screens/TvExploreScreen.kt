@@ -67,7 +67,7 @@ fun TvExploreScreen(
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         TvChromeScrollEffect(list)
         com.music.bitchord.ui.screens.BrowseLayout.columns = 4
-        com.music.bitchord.ui.screens.BrowseLayout.discover = false
+        com.music.bitchord.ui.screens.BrowseLayout.discover = true
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing,
         ) {
@@ -133,7 +133,7 @@ private fun TvMoodGrid(
                         .fillMaxWidth()
                         .aspectRatio(MOOD_CARD_ASPECT)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(Color.White.copy(alpha = 0.06f)),
+                        .background(TvGlass.TextPrimary.copy(alpha = 0.06f)),
                 )
             }
             is UiState.Error -> item(span = { GridItemSpan(maxLineSpan) }) {

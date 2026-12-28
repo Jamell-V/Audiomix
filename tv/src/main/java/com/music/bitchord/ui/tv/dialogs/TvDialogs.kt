@@ -348,7 +348,7 @@ private fun TvProfileSwitcher(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF2111113)),
+                .background(TvGlass.Sheet),
             contentAlignment = Alignment.Center,
         ) {
             Column(
@@ -816,7 +816,7 @@ private fun TvPinDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xF2111113))
+                .background(TvGlass.Sheet)
                 .onPreviewKeyEvent { event ->
                     if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
 
@@ -893,7 +893,7 @@ private fun TvPinDialog(
                                 .size(width = 54.dp, height = 62.dp)
                                 .clip(RoundedCornerShape(12.dp))
                                 .background(
-                                    if (filled) Color.White.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.08f)
+                                    if (filled) TvGlass.TextPrimary.copy(alpha = 0.22f) else TvGlass.TextPrimary.copy(alpha = 0.08f)
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
@@ -1099,7 +1099,7 @@ private fun TvGoogleSignIn(viewModel: MainViewModel, onBack: () -> Unit, onSigne
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xFF141416)),
+                .background(TvGlass.Sheet),
         ) {
             Row(
                 modifier = Modifier

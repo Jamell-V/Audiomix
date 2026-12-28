@@ -90,7 +90,7 @@ private fun TvCircleAction(
     size: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    resting: Color = Color.White.copy(alpha = 0.16f),
+    resting: Color = TvGlass.TextPrimary.copy(alpha = 0.16f),
     iconScale: Float = 0.44f,
     enabled: Boolean = true,
 ) {
@@ -108,7 +108,7 @@ private fun TvCircleAction(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = if (focused) TvGlass.OnPlatter else Color.White,
+            tint = if (focused) TvGlass.OnPlatter else TvGlass.TextPrimary,
             modifier = Modifier.size(size * iconScale),
         )
     }

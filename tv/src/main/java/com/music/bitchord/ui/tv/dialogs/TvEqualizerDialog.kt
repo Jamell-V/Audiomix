@@ -241,7 +241,7 @@ private fun TvBandFader(
                 scaleY = faderScale
             }
             .clip(RoundedCornerShape(10.dp))
-            .background(if (isFocused) Color.White.copy(alpha = 0.12f) else Color.Transparent)
+            .background(if (isFocused) TvGlass.TextPrimary.copy(alpha = 0.12f) else Color.Transparent)
             .focusable(interactionSource = interactionSource)
             .onKeyEvent { event ->
                 if (event.type != KeyEventType.KeyDown) return@onKeyEvent false
@@ -277,7 +277,7 @@ private fun TvBandFader(
             fontSize = 11.sp,
             fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Medium,
             fontFamily = TvSFProDisplay,
-            color = if (isFocused) Color.White else if (abs(gainDb) >= 0.5f) Color.White else Color.White.copy(alpha = 0.5f),
+            color = if (isFocused) TvGlass.TextPrimary else if (abs(gainDb) >= 0.5f) TvGlass.TextPrimary else TvGlass.TextPrimary.copy(alpha = 0.5f),
             textAlign = TextAlign.Center,
         )
 
@@ -299,7 +299,7 @@ private fun TvBandFader(
 
                 // 1. Background Groove
                 drawRoundRect(
-                    color = Color.White.copy(alpha = 0.15f),
+                    color = TvGlass.TextPrimary.copy(alpha = 0.15f),
                     topLeft = Offset(centerX - trackRadius, topY),
                     size = Size(trackWidth, trackHeight),
                     cornerRadius = CornerRadius(trackRadius, trackRadius),
@@ -307,7 +307,7 @@ private fun TvBandFader(
 
                 // 2. Center 0dB Reference Tick
                 drawLine(
-                    color = Color.White.copy(alpha = 0.40f),
+                    color = TvGlass.TextPrimary.copy(alpha = 0.40f),
                     start = Offset(centerX - 6.dp.toPx(), centerY),
                     end = Offset(centerX + 6.dp.toPx(), centerY),
                     strokeWidth = 1.5.dp.toPx(),
@@ -323,7 +323,7 @@ private fun TvBandFader(
                 val fillHeight = kotlin.math.max(fillBottom - fillTop, 2.dp.toPx())
 
                 drawRoundRect(
-                    color = if (isFocused) Color.White else Color.White.copy(alpha = 0.85f),
+                    color = if (isFocused) TvGlass.TextPrimary else TvGlass.TextPrimary.copy(alpha = 0.85f),
                     topLeft = Offset(centerX - trackRadius, fillTop),
                     size = Size(trackWidth, fillHeight),
                     cornerRadius = CornerRadius(trackRadius, trackRadius),
@@ -332,7 +332,7 @@ private fun TvBandFader(
                 // 5. White Fader Thumb Knob
                 val knobRadius = if (isFocused) 8.dp.toPx() else 6.dp.toPx()
                 drawCircle(
-                    color = Color.White,
+                    color = TvGlass.TextPrimary,
                     radius = knobRadius,
                     center = Offset(centerX, knobY),
                 )
@@ -359,7 +359,7 @@ private fun TvBandFader(
             fontSize = 11.sp,
             fontWeight = if (isFocused) FontWeight.Bold else FontWeight.Normal,
             fontFamily = TvSFProDisplay,
-            color = if (isFocused) Color.White else Color.White.copy(alpha = 0.65f),
+            color = if (isFocused) TvGlass.TextPrimary else TvGlass.TextPrimary.copy(alpha = 0.65f),
             textAlign = TextAlign.Center,
         )
     }

@@ -58,7 +58,7 @@ import com.music.bitchord.ui.tv.components.tvLift
 import com.music.bitchord.ui.tv.dialogs.TvAccountDialog
 import com.music.bitchord.ui.tv.personalization.AppThemeOption
 import com.music.bitchord.ui.tv.theme.TvDarkPalette
-import com.music.bitchord.ui.tv.theme.TvGlass
+import com.music.bitchord.ui.tv.theme.TvDarkGlass
 import com.music.bitchord.ui.tv.theme.TvMidnightPalette
 import com.music.bitchord.ui.tv.theme.TvOledPalette
 import com.music.bitchord.ui.tv.theme.TvType
@@ -172,12 +172,12 @@ private fun TvSetupPage(
         Spacer(modifier = Modifier.weight(1f))
         hero()
         Spacer(modifier = Modifier.height(29.dp))
-        Text(text = title, style = TvType.LargeTitle, color = TvGlass.TextPrimary, textAlign = TextAlign.Center)
+        Text(text = title, style = TvType.LargeTitle, color = TvDarkGlass.TextPrimary, textAlign = TextAlign.Center)
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = message,
             style = TvType.Body.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.W400),
-            color = TvGlass.TextSecondary,
+            color = TvDarkGlass.TextSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.widthIn(max = 448.dp),
         )
@@ -346,7 +346,7 @@ private fun TvThemeSwatch(
         Text(
             text = option.title,
             style = TvType.CardTitle,
-            color = if (focused || selected) TvGlass.TextPrimary else TvGlass.TextSecondary,
+            color = if (focused || selected) TvDarkGlass.TextPrimary else TvDarkGlass.TextSecondary,
         )
     }
 }

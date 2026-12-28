@@ -124,10 +124,9 @@ fun TvLibraryScreen(
                 listState = list,
                 onShelfItemClick = open,
                 onShelfItemLongPress = { item -> menuSong = item.toSong() },
-                // The phone's new-playlist box is typed on a phone.
-                onNewPlaylist = {},
+                onNewPlaylist = { TvExtras.newPlaylist = true },
                 onShowAll = { showAll = it },
-                replay = {},
+                replay = { com.music.bitchord.ui.replay.LibraryReplayAndStreaks(onOpenReplay = { TvExtras.replay = true }) },
                 topArtists = com.music.bitchord.ui.replay.rememberTopArtists(),
                 onSignIn = onOpenAccount,
                 onRetry = { viewModel.loadLibrary() },

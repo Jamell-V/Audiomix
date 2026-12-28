@@ -111,8 +111,38 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
         val scope = androidx.compose.runtime.rememberCoroutineScope()
         val keys = remember { androidx.compose.ui.focus.FocusRequester() }
         if (tv) LaunchedEffect(story.link) { kotlinx.coroutines.delay(120); runCatching { keys.requestFocus() } }
+        // OK starts marking: up and down choose a paragraph, OK opens the colours, Back stops.
+        var marking by remember(story.link) { mutableStateOf<Int?>(null) }
+        val words = article.blocks.indices.filter { article.blocks[it].picture == null }
+        var head by remember(story.link) { mutableIntStateOf(3) }
+        androidx.activity.compose.BackHandler(enabled = tv && marking != null) { marking = null }
+        fun show(at: Int) {
+            marking = at
+            scope.launch { list.animateScrollToItem(head + words[at], -160) }
+        }
         val remote = if (!tv) Modifier else Modifier
             .onPreviewKeyEvent { e ->
+                if (e.key == Key.DirectionCenter || e.key == Key.Enter) {
+                    if (e.type == KeyEventType.KeyUp && words.isNotEmpty()) {
+                        val at = marking
+                        if (at == null) {
+                            // The first paragraph on screen.
+                            val first = list.firstVisibleItemIndex - head
+                            show(words.indexOfFirst { it >= first }.takeIf { it >= 0 } ?: words.lastIndex)
+                        } else {
+                            val block = article.blocks[words[at.coerceIn(0, words.lastIndex)]]
+                            val screen = context.resources.displayMetrics
+                            kind = 2
+                            picked = Picked(block, 0, screen.widthPixels / 2, screen.heightPixels / 2)
+                        }
+                    }
+                    return@onPreviewKeyEvent true
+                }
+                marking?.let { at ->
+                    val by = if (e.key == Key.DirectionDown) 1 else if (e.key == Key.DirectionUp) -1 else return@onPreviewKeyEvent false
+                    if (e.type == KeyEventType.KeyDown && words.isNotEmpty()) show((at + by).coerceIn(0, words.lastIndex))
+                    return@onPreviewKeyEvent true
+                }
                 val step = when (e.key) {
                     Key.DirectionDown -> if (list.canScrollForward) 320f else 0f
                     Key.DirectionUp -> if (list.canScrollBackward) -320f else 0f
@@ -135,6 +165,7 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
             }
             item { Text(story.title, fontSize = (26 * NewsLook.scale).sp, lineHeight = (32 * NewsLook.scale).sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground) }
             item { Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            head = if ((story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead) != null) 4 else 3
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
             }
@@ -147,7 +178,10 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                         }
                     } else {
                         val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, kind) }
-                        Words(story.link, block, size, picking) { at, x, y -> picked = Picked(block, at, x, y) }
+                        val chosen = marking?.let { words.getOrNull(it) }?.let { article.blocks[it] } === block
+                        Box(if (chosen) Modifier.clip(RoundedCornerShape(12.dp)).background(cs.primary.copy(alpha = 0.16f)).padding(8.dp) else Modifier) {
+                            Words(story.link, block, size, picking) { at, x, y -> picked = Picked(block, at, x, y) }
+                        }
                     }
                 }
             }

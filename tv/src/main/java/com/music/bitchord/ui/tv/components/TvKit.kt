@@ -402,7 +402,7 @@ fun TvArtwork(
         Icon(
             imageVector = glyph,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.22f),
+            tint = TvGlass.TextPrimary.copy(alpha = 0.22f),
             modifier = Modifier.fillMaxSize(0.34f),
         )
         if (!model.isNullOrBlank()) {
@@ -676,7 +676,7 @@ fun TvListRow(
     trailingIcon: ImageVector? = null,
     destructive: Boolean = false,
     enabled: Boolean = true,
-    resting: Color = Color.White.copy(alpha = 0.06f),
+    resting: Color = TvGlass.TextPrimary.copy(alpha = 0.06f),
     onFocused: (() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -866,7 +866,7 @@ fun TvMoodCard(
 fun TvActivityIndicator(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
-    color: Color = Color.White,
+    color: Color = TvGlass.TextPrimary,
 ) {
     val transition = rememberInfiniteTransition(label = "tvSpinner")
     val step = transition.animateFloat(
@@ -907,7 +907,7 @@ fun TvShelfPlaceholder(
                 .padding(horizontal = TvDimensions.SafeMarginHorizontal)
                 .size(width = 144.dp, height = 14.dp)
                 .clip(RoundedCornerShape(5.dp))
-                .background(Color.White.copy(alpha = 0.06f)),
+                .background(TvGlass.TextPrimary.copy(alpha = 0.06f)),
         )
         Spacer(modifier = Modifier.height(14.dp))
         Row(
@@ -920,7 +920,7 @@ fun TvShelfPlaceholder(
                         .width(width)
                         .aspectRatio(1f)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color.White.copy(alpha = 0.06f)),
+                        .background(TvGlass.TextPrimary.copy(alpha = 0.06f)),
                 )
             }
         }

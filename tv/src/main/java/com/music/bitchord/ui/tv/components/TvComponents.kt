@@ -282,7 +282,7 @@ fun TvButton(
             .tvPlatter(
                 interaction,
                 resting = when {
-                    !enabled -> Color.White.copy(alpha = 0.05f)
+                    !enabled -> TvGlass.TextPrimary.copy(alpha = 0.05f)
                     isPrimary -> TvGlass.FillStrong
                     else -> TvGlass.Fill
                 },
@@ -405,7 +405,7 @@ fun TvDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = progress }
-                .background(Color(0xF2111113)),
+                .background(TvGlass.Sheet),
             contentAlignment = Alignment.Center,
         ) {
             Column(

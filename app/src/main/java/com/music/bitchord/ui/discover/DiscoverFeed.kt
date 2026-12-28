@@ -1,5 +1,13 @@
 package com.music.bitchord.ui.discover
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.nativeKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -175,7 +183,15 @@ fun DiscoverHost(
     }
     BackHandler(onBack = close)
     LaunchedEffect(Unit) { controller?.pause() }
-    DiscoverFeed(close, isLiked, onLike, onQueue, { id, name -> close(); onOpenArtist(id, name) }) { list, i -> close(); onPlayFull(list, i) }
+    val feed = @Composable {
+        DiscoverFeed(close, isLiked, onLike, onQueue, { id, name -> close(); onOpenArtist(id, name) }) { list, i -> close(); onPlayFull(list, i) }
+    }
+    if (!com.music.bitchord.beta.isTelevision(context)) feed() else {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = close,
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) { androidx.compose.material3.Surface(Modifier.fillMaxSize()) { feed() } }
+    }
 }
 
 /** One feed: a tag, and its songs as they are found. */
@@ -185,6 +201,7 @@ private class Feed(val tag: String, val find: suspend () -> List<Song>) {
     var loading by mutableStateOf(false)
     var tried by mutableStateOf(false)
     var advance by mutableIntStateOf(0)
+    var retreat by mutableIntStateOf(0)
 }
 
 @Composable
@@ -323,7 +340,45 @@ private fun DiscoverFeed(
         )
     }
 
-    Box(Modifier.fillMaxSize().background(Color(0xFF121212))) {
+    // On TV: up and down change the song, left and right change the feed, OK pauses,
+    // holding OK plays the whole song and the menu key adds it to Liked Songs.
+    val tv = remember { com.music.bitchord.beta.isTelevision(context) }
+    val keys = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (tv) LaunchedEffect(Unit) { delay(200); runCatching { keys.requestFocus() } }
+    var held by remember { mutableStateOf(false) }
+    val remote = if (!tv) Modifier else Modifier
+        .onPreviewKeyEvent { e ->
+            val f = feeds.getOrNull(hPager.currentPage)
+            val down = e.type == KeyEventType.KeyDown
+            val first = down && e.nativeKeyEvent.repeatCount == 0
+            when (e.key) {
+                Key.DirectionDown -> { if (first && f != null) f.advance++; true }
+                Key.DirectionUp -> { if (first && f != null) f.retreat++; true }
+                Key.DirectionLeft -> { if (first && hPager.currentPage > 0) scope.launch { hPager.animateScrollToPage(hPager.currentPage - 1) }; true }
+                Key.DirectionRight -> { if (first && hPager.currentPage < feeds.lastIndex) scope.launch { hPager.animateScrollToPage(hPager.currentPage + 1) }; true }
+                Key.DirectionCenter, Key.Enter -> {
+                    if (first) held = false
+                    else if (down && !held && f != null && f.songs.isNotEmpty()) {
+                        held = true
+                        snippet.release()
+                        onPlayFull(f.songs.drop(f.index).take(40), 0)
+                    } else if (e.type == KeyEventType.KeyUp && !held) snippet.toggle()
+                    true
+                }
+                Key.Menu -> {
+                    val s = f?.songs?.getOrNull(f.index)
+                    if (first && s != null) {
+                        toast = if (isLiked(s.videoId)) "Removed from Liked Songs." else "Added to Liked Songs."
+                        onLike(s)
+                    }
+                    true
+                }
+                else -> false
+            }
+        }
+        .focusRequester(keys)
+        .focusable()
+    Box(Modifier.fillMaxSize().background(Color(0xFF121212)).then(remote)) {
         HorizontalPager(
             state = hPager, modifier = Modifier.fillMaxSize(), beyondViewportPageCount = 1,
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(state = hPager, snapAnimationSpec = SoftSnap),
@@ -378,6 +433,12 @@ private fun DiscoverFeed(
             }
         }
 
+        if (tv) Text(
+            "Up/Down: song · Left/Right: feed · OK: pause · Hold OK: full song · Menu: like",
+            color = Color.White.copy(alpha = 0.6f), fontSize = 11.sp,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
+        )
+
         AnimatedVisibility(
             visible = toast != null,
             enter = fadeIn() + slideInVertically { it / 2 }, exit = fadeOut() + slideOutVertically { it / 2 },
@@ -423,6 +484,9 @@ private fun FeedColumn(
         if (feed.advance > 0 && vPager.currentPage < feed.songs.lastIndex) {
             vPager.animateScrollToPage(vPager.currentPage + 1, animationSpec = tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
         }
+    }
+    LaunchedEffect(feed.retreat) {
+        if (feed.retreat > 0 && vPager.currentPage > 0) vPager.animateScrollToPage(vPager.currentPage - 1, animationSpec = tween(650, easing = androidx.compose.animation.core.FastOutSlowInEasing))
     }
     VerticalPager(
         state = vPager,

@@ -207,10 +207,12 @@ fun TvApp(
             modifier = Modifier.fillMaxSize(),
         ) { setup ->
             if (setup) {
-                com.music.bitchord.ui.tv.onboarding.TvSetupScreen(
-                    viewModel = viewModel,
-                    onComplete = { isRunningSetup = false },
-                )
+                CompositionLocalProvider(com.music.bitchord.ui.tv.theme.LocalTvColors provides com.music.bitchord.ui.tv.theme.TvDarkPalette) {
+                    com.music.bitchord.ui.tv.onboarding.TvSetupScreen(
+                        viewModel = viewModel,
+                        onComplete = { isRunningSetup = false },
+                    )
+                }
             } else {
                 Box(modifier = Modifier.fillMaxSize()) {
                     // The pages stay alive under the player, so closing it comes
@@ -239,12 +241,16 @@ fun TvApp(
                     ) {
                         // The player places its own focus (scrubber or stage).
                         Box(modifier = Modifier.fillMaxSize().focusGroup()) {
-                            TvNowPlayingScreen(
-                                viewModel = viewModel,
-                                mediaController = mediaController,
-                                playerState = playerState,
-                                onBack = { isNowPlayingOpen = false },
-                            )
+                            com.music.bitchord.ui.theme.BitChordTheme(darkTheme = true) {
+                                CompositionLocalProvider(com.music.bitchord.ui.tv.theme.LocalTvColors provides com.music.bitchord.ui.tv.theme.TvDarkPalette) {
+                                    TvNowPlayingScreen(
+                                        viewModel = viewModel,
+                                        mediaController = mediaController,
+                                        playerState = playerState,
+                                        onBack = { isNowPlayingOpen = false },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -261,6 +267,20 @@ fun TvApp(
                 allowPhoneSignIn = false,
             )
         }
+
+        com.music.bitchord.ui.tv.screens.TvExtrasHost(viewModel, mediaController)
+        val discoverScope = androidx.compose.runtime.rememberCoroutineScope()
+        com.music.bitchord.ui.discover.DiscoverHost(
+            controller = mediaController,
+            isLiked = { viewModel.likeStatusOf(it) == com.music.bitchord.data.model.LikeStatus.LIKE },
+            onLike = { viewModel.toggleLike(it.videoId) },
+            onQueue = {},
+            onPlayFull = { songs, i ->
+                discoverScope.launch { mediaController?.playSongs(songs, i) }
+                isNowPlayingOpen = true
+            },
+            onOpenArtist = { _, _ -> },
+        )
 
         val pendingUpdate = update
         if (pendingUpdate != null && !updateDismissed && !isRunningSetup && !showAccountDialog) {
@@ -568,7 +588,7 @@ private fun TvSideBar(
             }
         }
         val tint = when {
-            focused -> Color(0xFF141014)
+            focused -> com.music.bitchord.ui.tv.theme.TvGlass.OnPlatter
             selected -> ink
             else -> ink.copy(alpha = 0.68f)
         }
@@ -581,7 +601,7 @@ private fun TvSideBar(
                 .clip(shape)
                 .background(
                     when {
-                        focused -> Color.White
+                        focused -> com.music.bitchord.ui.tv.theme.TvGlass.Platter
                         selected -> accent.copy(alpha = 0.26f)
                         else -> Color.Transparent
                     },

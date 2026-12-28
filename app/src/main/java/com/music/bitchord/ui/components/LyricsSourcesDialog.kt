@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import com.music.bitchord.R
@@ -171,12 +177,13 @@ fun LyricsSourcesDialog(
 private fun SyllableSyncToggle(checked: Boolean, onToggle: () -> Unit) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
+    val focused by interactionSource.collectIsFocusedAsState()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = ACTION_HEIGHT)
             .background(
-                if (pressed) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.09f) else Color.Transparent,
+                if (pressed || focused) MaterialTheme.colorScheme.onSurface.copy(alpha = if (focused) 0.18f else 0.09f) else Color.Transparent,
             )
             .clickable(
                 indication = null,
@@ -407,14 +414,32 @@ private fun ReorderableSourceList(
                         },
                 ) {
                     AlertRule()
+                    val touch = remember { MutableInteractionSource() }
+                    val focused by touch.collectIsFocusedAsState()
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = ACTION_HEIGHT)
+                            .background(if (focused) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.18f) else Color.Transparent)
+                            // On TV the remote's left and right move a source up and down the order.
+                            .onPreviewKeyEvent { e ->
+                                val by = when (e.key) {
+                                    Key.DirectionLeft -> -1
+                                    Key.DirectionRight -> 1
+                                    else -> return@onPreviewKeyEvent false
+                                }
+                                val at = liveOrder.indexOf(source)
+                                val to = at + by
+                                if (e.type == KeyEventType.KeyDown && to in liveOrder.indices) {
+                                    liveOrder = liveOrder.toMutableList().apply { add(to, removeAt(at)) }
+                                    onReorder(liveOrder)
+                                }
+                                true
+                            }
                             .clickable(
                                 enabled = toggleable,
                                 indication = null,
-                                interactionSource = remember { MutableInteractionSource() },
+                                interactionSource = touch,
                                 onClick = { onToggle(source) },
                             )
                             .padding(start = 4.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),

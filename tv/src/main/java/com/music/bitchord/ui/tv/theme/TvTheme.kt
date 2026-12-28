@@ -7,6 +7,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -477,11 +478,39 @@ object TvDimensions {
     val NavigationRailExpandedWidth = 176.dp
 }
 
+/** Whether the phone's theme setting asks for light. */
+object TvLight {
+    var on by androidx.compose.runtime.mutableStateOf(false)
+}
+
+/**
+ * The same materials for whichever theme is on: white washes on the dark canvas,
+ * ink washes on the light one. [TvDarkGlass] stays dark, for what sits on artwork.
+ */
+object TvGlass {
+    private val ink get() = if (TvLight.on) Color(0xFF17131A) else Color.White
+    val Fill get() = ink.copy(alpha = if (TvLight.on) 0.07f else 0.10f)
+    val FillStrong get() = ink.copy(alpha = if (TvLight.on) 0.13f else 0.18f)
+    val FillSelected get() = ink.copy(alpha = if (TvLight.on) 0.20f else 0.28f)
+    val Bar get() = ink.copy(alpha = 0.08f)
+    val Placeholder get() = if (TvLight.on) Color(0xFFDDDAE0) else Color(0xFF2E2F33)
+    val Hairline get() = ink.copy(alpha = 0.10f)
+    val Sheet get() = if (TvLight.on) Color(0xFAF6F4F8) else Color(0xF2111113)
+    val Platter get() = if (TvLight.on) Color(0xFF1C1820) else Color.White
+    val OnPlatter get() = if (TvLight.on) Color.White else Color(0xFF0C0C0E)
+    val OnPlatterSecondary get() = OnPlatter.copy(alpha = 0.60f)
+    val TextPrimary get() = ink
+    val TextSecondary get() = ink.copy(alpha = if (TvLight.on) 0.66f else 0.60f)
+    val TextTertiary get() = ink.copy(alpha = if (TvLight.on) 0.46f else 0.38f)
+    val AppleRed = Color(0xFFFA2D48)
+    val Destructive = Color(0xFFFF453A)
+}
+
 /**
  * tvOS "materials" on a dark canvas. Everything is white at an alpha so the same
  * values read correctly on every theme, and nothing here needs a theme lookup.
  */
-object TvGlass {
+object TvDarkGlass {
     /** Resting fill for buttons, rows, the tab bar's capsule. */
     val Fill = Color.White.copy(alpha = 0.10f)
     /** Resting fill for a primary button, a touch brighter than [Fill]. */
@@ -526,6 +555,29 @@ object TvType {
 
 val LocalTvFontFamily = compositionLocalOf { TvSFProDisplay }
 
+val TvLightPalette = TvDarkPalette.copy(
+    accentRed = Color(0xFF17131A),
+    accentRedGlow = Color(0x3317131A),
+    accentPink = Color(0xFF3A3440),
+    accentPurple = Color(0xFF4A4452),
+    background = Color(0xFFF6F4F8),
+    backgroundElevated = Color(0xFFFFFFFF),
+    surface = Color(0xFFFFFFFF),
+    surfaceVariant = Color(0xFFECE9EF),
+    surfaceFocused = Color(0xFFDDDAE2),
+    surfaceSelected = Color(0xFFF3E1E6),
+    textPrimary = Color(0xFF17131A),
+    textSecondary = Color(0xFF5E5866),
+    textMuted = Color(0xFF8A848F),
+    borderSubtle = Color(0xFFDDDAE2),
+    borderFocused = Color(0xFF17131A),
+    borderFocusedWhite = Color(0xFF17131A),
+    isDark = false,
+    canvasTop = Color(0xFFF6F4F8),
+    canvasBottom = Color(0xFFECE9EF),
+    tintsCanvas = false,
+)
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Theme wrapper — reacts directly to TvSettings.tvTheme
 // ─────────────────────────────────────────────────────────────────────────────
@@ -537,7 +589,12 @@ fun BitChordTvTheme(
     val tvThemeId by TvSettings.tvTheme.collectAsState()
     val tvUiScale by TvSettings.tvUiScale.collectAsState()
 
-    val palette = when (tvThemeId.lowercase()) {
+    val mode by AppSettings.themeMode.collectAsState()
+    val light = mode == com.music.bitchord.data.settings.ThemeMode.LIGHT ||
+        (mode == com.music.bitchord.data.settings.ThemeMode.SYSTEM && !androidx.compose.foundation.isSystemInDarkTheme())
+    androidx.compose.runtime.SideEffect { TvLight.on = light }
+
+    val palette = if (light) TvLightPalette else when (tvThemeId.lowercase()) {
         "pure_black", "oled", "pure_black_oled" -> TvOledPalette
         "midnight" -> TvMidnightPalette
         else -> TvDarkPalette // Dynamic Artwork (default) — light/white mode removed
@@ -545,11 +602,11 @@ fun BitChordTvTheme(
 
     val colorScheme = darkColorScheme(
         primary = palette.accentRed,
-        onPrimary = Color.Black,
+        onPrimary = if (light) Color.White else Color.Black,
         primaryContainer = palette.surfaceVariant,
         onPrimaryContainer = palette.textPrimary,
         secondary = palette.accentPink,
-        onSecondary = Color.Black,
+        onSecondary = if (light) Color.White else Color.Black,
         background = palette.background,
         onBackground = palette.textPrimary,
         surface = palette.surface,

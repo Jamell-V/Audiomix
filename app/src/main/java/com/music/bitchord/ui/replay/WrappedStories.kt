@@ -1,5 +1,12 @@
 package com.music.bitchord.ui.replay
 
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.foundation.pager.PagerDefaults
@@ -178,7 +185,27 @@ fun WrappedStories(
     LaunchedEffect(track?.videoId, muted) { onSoundtrack?.invoke(if (muted) null else track) }
     DisposableEffect(Unit) { onDispose { onSoundtrack?.invoke(null) } }
 
-    Box(Modifier.fillMaxSize().background(Ink)) {
+    // On TV the remote's left and right (or up and down) turn the pages; OK goes on.
+    val tv = remember { com.music.bitchord.beta.isTelevision(view.context) }
+    val keys = remember { androidx.compose.ui.focus.FocusRequester() }
+    if (tv) androidx.compose.runtime.LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { keys.requestFocus() } }
+    val remote = if (!tv) Modifier else Modifier
+        .onPreviewKeyEvent { e ->
+            val by = when (e.key) {
+                Key.DirectionRight, Key.DirectionDown, Key.DirectionCenter, Key.Enter -> 1
+                Key.DirectionLeft, Key.DirectionUp -> -1
+                else -> return@onPreviewKeyEvent false
+            }
+            if (e.type == KeyEventType.KeyUp) {
+                val to = pager.currentPage + by
+                if (to > pages.lastIndex) onClose()
+                else if (to >= 0) scope.launch { pager.animateScrollToPage(to, animationSpec = Glide) }
+            }
+            true
+        }
+        .focusRequester(keys)
+        .focusable()
+    Box(Modifier.fillMaxSize().background(Ink).then(remote)) {
         // Each page's own ground; as you slide, one melts softly into the next where it lies.
         val here by remember { derivedStateOf { (pager.currentPage + pager.currentPageOffsetFraction).coerceAtLeast(0f) } }
         val under = here.toInt().coerceAtMost(pages.lastIndex)

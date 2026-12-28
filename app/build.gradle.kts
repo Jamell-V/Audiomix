@@ -144,7 +144,7 @@ android {
         create("dev") {
             dimension = "env"
             applicationId = "com.audiomix.app.dev"
-            resValue("string", "app_name", "Audiomix Dev")
+            resValue("string", "app_name", "Audiomix Beta")
         }
         create("prod") {
             dimension = "env"

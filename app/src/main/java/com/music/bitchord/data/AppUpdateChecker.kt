@@ -210,6 +210,8 @@ object AppUpdateChecker {
         runCatching {
             // The pictures are of the app itself, not of an update offer popping over it.
             if (ShotMode.request != null) return@runCatching
+            // Audiomix Beta is updated from its own link; the real app's file would not install over it.
+            if (BuildConfig.APPLICATION_ID.endsWith(".dev")) return@runCatching
             val request = Request.Builder().url(ALL_RELEASES_URL).build()
             val body = updateClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()

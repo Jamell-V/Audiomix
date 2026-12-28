@@ -517,6 +517,17 @@ fun SongActionsMenu(
                         add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) SfIcons.Check else SfIcons.PlayNext, onClick = next))
                         add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) SfIcons.Check else SfIcons.PlayLast, onClick = queue))
                     }
+                    // Audiomix Beta.
+                    if (com.music.bitchord.beta.BetaStore.isSpoken(song)) {
+                        add(PlayerRow("quote", "Save this moment", SfIcons.Notes) { com.music.bitchord.beta.BetaNav.saveMoment(context, song) })
+                    } else {
+                        add(PlayerRow("photo", "Add a photo", SfIcons.Pencil) { com.music.bitchord.beta.BetaNav.page = com.music.bitchord.beta.BetaPage.Photo(song) })
+                        add(PlayerRow("capsule", "Add to time capsule", SfIcons.Clock) {
+                            com.music.bitchord.beta.BetaStore.addToDraft(song)
+                            Toast.makeText(context, "Added to your next time capsule", Toast.LENGTH_SHORT).show()
+                        })
+                    }
+                    add(PlayerRow("dark", "Black screen", SfIcons.Fullscreen) { com.music.bitchord.beta.BetaNav.dark = true })
                 }
                 val lyricRows = buildList {
                     onSing?.let { add(PlayerRow("sing", stringResource(R.string.menu_sing), SfIcons.Artist, value = if (singing) stringResource(R.string.menu_sing_on_value) else null, active = singing, onClick = it)) }

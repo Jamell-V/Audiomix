@@ -1187,6 +1187,7 @@ class PlaybackService : MediaLibraryService() {
             loadLyricsForCurrentTrack()
             if (exoPlayer.isPlaying) startLyricsTicker()
             refreshCustomLayouts()
+        com.music.bitchord.beta.BetaPlayback.attach(this, facade)
         }
 
         /**
@@ -8773,6 +8774,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        com.music.bitchord.beta.BetaPlayback.detach()
         runCatching { unregisterReceiver(muteWatch) }
         micPause?.stop()
         micPause = null

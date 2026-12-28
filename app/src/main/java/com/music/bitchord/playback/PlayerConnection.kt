@@ -575,6 +575,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     }
     androidx.compose.runtime.SideEffect {
         com.music.bitchord.ui.components.MiniLyrics.position = state.position
+        com.music.bitchord.beta.currentSong = state.song
         com.music.bitchord.ui.podcasts.PodcastNav.playingId = state.song?.videoId
         com.music.bitchord.ui.podcasts.PodcastNav.playing = state.isPlaying
         com.music.bitchord.ui.podcasts.PodcastNav.loading = state.isLoading

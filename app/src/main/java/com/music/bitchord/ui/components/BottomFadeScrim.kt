@@ -82,6 +82,7 @@ fun BottomFadeScrim(
     // Audiomix: the podcast pages sit here, over the page and under the bars. Called
     // from this composable because the app's root has no room left for one more call.
     com.music.bitchord.ui.podcasts.PodcastOverlay()
+    com.music.bitchord.beta.BetaHost()
     val inset = floatingBarInsets.asPaddingValues().calculateBottomPadding()
     val height by animateDpAsState(
         targetValue = inset + if (withMiniPlayer) FADE_HEIGHT_WITH_MINI_PLAYER else FADE_HEIGHT,

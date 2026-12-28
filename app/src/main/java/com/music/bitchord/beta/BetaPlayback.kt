@@ -42,9 +42,20 @@ object BetaPlayback : SensorEventListener {
 
     fun attach(context: Context, of: Player) {
         player = of
+        val app = context.applicationContext
+        of.addListener(object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) Radio.quiet(app)
+            }
+        })
         manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
         main.removeCallbacks(tick)
         main.post(tick)
+    }
+
+    /** The radio is starting; the music gives way. */
+    fun pauseMusic() {
+        main.post { player?.pause() }
     }
 
     fun detach() {

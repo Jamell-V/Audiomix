@@ -84,6 +84,7 @@ sealed interface BetaPage {
 object BetaNav {
     var page by mutableStateOf<BetaPage?>(null)
     var dark by mutableStateOf(false)
+    var radio by mutableStateOf(false)
     var reading by mutableStateOf<PodcastShow?>(null)
 
     fun saveMoment(context: Context, song: Song) {
@@ -129,7 +130,8 @@ fun BetaHost() {
     if (BetaNav.dark) DarkScreen()
     BetaNav.reading?.let { PdfReader(it) }
     if (NewsNav.open) NewsScreen()
-    if (BetaNav.page != null || BetaNav.dark || BetaNav.reading != null || NewsNav.open) return
+    if (BetaNav.radio) RadioScreen()
+    if (BetaNav.page != null || BetaNav.dark || BetaNav.reading != null || NewsNav.open || BetaNav.radio) return
 
     // The photo kept with a song shows for a while when that song comes on.
     var shown by remember { mutableStateOf<Pair<Song, File>?>(null) }

@@ -42,6 +42,7 @@ object BetaStore {
         com.music.bitchord.ui.podcasts.ShowExtras.row = { ShowRow(it) }
         com.music.bitchord.ui.podcasts.ShowExtras.pdf = { PdfButton(it) }
         com.music.bitchord.ui.screens.NewsEntry.open = { NewsNav.open = true }
+        com.music.bitchord.ui.screens.RadioEntry.open = { BetaNav.radio = true }
     }
 
     private fun read(key: String): String {

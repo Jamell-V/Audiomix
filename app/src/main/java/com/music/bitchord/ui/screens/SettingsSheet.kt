@@ -14,6 +14,7 @@ import com.music.bitchord.ui.icons.SfIcons
 import android.content.Context
 import androidx.annotation.StringRes
 import android.content.Intent
+import androidx.compose.material.icons.rounded.Share
 import android.media.AudioFormat
 import android.media.audiofx.AudioEffect
 import android.net.Uri
@@ -474,6 +475,19 @@ fun SettingsScreen(
             )
         }
     }
+    var savedAt by remember { mutableStateOf(Backup.savedSettingsAt(context)) }
+    var saveNote by remember { mutableStateOf<String?>(null) }
+    var settingsFileNote by remember { mutableStateOf<String?>(null) }
+    var confirmRestore by remember { mutableStateOf(false) }
+    val settingsExportPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json"),
+    ) { target ->
+        if (target == null) return@rememberLauncherForActivityResult
+        backupScope.launch {
+            settingsFileNote = Backup.exportSettingsTo(context, target)
+                .fold(onSuccess = { "Settings exported" }, onFailure = { "Could not export: ${it.message ?: "try again"}" })
+        }
+    }
     val importPicker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { source ->
@@ -481,7 +495,8 @@ fun SettingsScreen(
         backupScope.launch {
             importStatus = Backup.importFrom(context, source).fold(
                 onSuccess = {
-                    context.getString(R.string.import_succeeded, context.countOfMonths(it.months), it.from)
+                    if (it.settingsOnly) "Settings imported"
+                    else context.getString(R.string.import_succeeded, context.countOfMonths(it.months), it.from)
                 },
                 onFailure = {
                     context.getString(R.string.import_failed, it.message ?: context.getString(R.string.unknown_error))
@@ -2477,8 +2492,56 @@ fun SettingsScreen(
                 SettingsRow(
                     icon = SfIcons.FileDownload,
                     title = importDataTitle,
-                    subtitle = importStatus ?: stringResource(R.string.import_data_subtitle),
+                    subtitle = importStatus ?: "A settings file or a full backup",
                     onClick = { confirmImport = true },
+                )
+            }
+        }
+        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Your settings") {
+            row("Save settings", "save", "keep", "settings") {
+                SettingsRow(
+                    icon = SfIcons.FileDownload,
+                    title = "Save settings",
+                    subtitle = saveNote ?: "Keep a copy of your settings as they are now",
+                    onClick = {
+                        backupScope.launch {
+                            saveNote = Backup.saveSettings(context)
+                                .fold(onSuccess = { "Saved" }, onFailure = { "Could not save: ${it.message ?: "try again"}" })
+                            savedAt = Backup.savedSettingsAt(context)
+                        }
+                    },
+                )
+            }
+            savedAt?.let { at ->
+                row("Restore saved settings", "restore", "saved", "settings") {
+                    SettingsRow(
+                        icon = com.music.bitchord.ui.icons.PrismGlyphs.Sync,
+                        title = "Restore saved settings",
+                        subtitle = "Saved " + java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(at)),
+                        onClick = { confirmRestore = true },
+                    )
+                }
+            }
+            row("Export settings", "export", "file", "settings") {
+                SettingsRow(
+                    icon = SfIcons.FileUpload,
+                    title = "Export settings",
+                    subtitle = settingsFileNote ?: "Put your settings in a file",
+                    onClick = { settingsExportPicker.launch(Backup.settingsName()) },
+                )
+            }
+            row("Share settings", "share", "send", "settings") {
+                SettingsRow(
+                    icon = Icons.Rounded.Share,
+                    title = "Share settings",
+                    subtitle = "Send them to someone. No history or accounts inside",
+                    onClick = {
+                        backupScope.launch {
+                            Backup.shareSettings(context).onFailure {
+                                settingsFileNote = "Could not share: ${it.message ?: "try again"}"
+                            }
+                        }
+                    },
                 )
             }
         }
@@ -2622,7 +2685,7 @@ fun SettingsScreen(
                 )
             }
         }
-        if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "App icon") {
+        if (shows(SettingsCategory.APP_ICON)) SearchableSettingsGroup(search, header = "App icon") {
             val appIconTitle = stringResource(R.string.app_icon)
             row(appIconTitle, "icon", "launcher", "logo") {
                 var selectedIcon by remember { mutableStateOf(AppIcon.current(context)) }
@@ -2833,7 +2896,7 @@ fun SettingsScreen(
             onDismissRequest = { confirmImport = false },
             title = { Text(stringResource(R.string.import_backup_title)) },
             text = {
-                Text(stringResource(R.string.import_backup_warning))
+                Text("A settings file changes your settings only. A full backup also replaces your listening history with the one in the file.")
             },
             confirmButton = {
                 TextButton(onClick = {
@@ -2847,6 +2910,26 @@ fun SettingsScreen(
                 TextButton(onClick = { confirmImport = false }) {
                     Text(stringResource(R.string.cancel))
                 }
+            },
+        )
+    }
+
+    if (confirmRestore) {
+        PageAlert(
+            onDismissRequest = { confirmRestore = false },
+            title = { Text("Restore saved settings?") },
+            text = { Text("Your settings go back to how they were when you saved them. Your music and history stay.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmRestore = false
+                    backupScope.launch {
+                        saveNote = Backup.restoreSavedSettings(context)
+                            .fold(onSuccess = { "Saved settings restored" }, onFailure = { "Could not restore: ${it.message ?: "try again"}" })
+                    }
+                }) { Text("Restore") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmRestore = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
@@ -3897,6 +3980,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     VPN(R.string.miscellaneous),
     EXPLORE(R.string.customize),
     LOOKS(R.string.customize),
+    APP_ICON(R.string.app_icon),
     ;
 
     // Audiomix: bold, filled icons of its own.
@@ -3925,6 +4009,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             VPN -> androidx.compose.material.icons.Icons.Rounded.Public
             EXPLORE -> androidx.compose.material.icons.Icons.Rounded.Explore
             LOOKS -> androidx.compose.material.icons.Icons.Filled.FilledPalette
+            APP_ICON -> SfIcons.Apps
         }
 
     companion object {
@@ -3965,6 +4050,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             STORAGE -> "Space & Cache"
             LANGUAGE -> "Language"
             VPN -> "VPN"
+            APP_ICON -> "App icon"
         }
 }
 

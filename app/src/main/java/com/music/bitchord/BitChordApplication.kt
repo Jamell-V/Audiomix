@@ -172,6 +172,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         }
         AppSettings.init(this, authStore)
         com.music.bitchord.beta.NewsNav.init(this)
+        com.music.bitchord.beta.RadioNav.init()
         com.music.bitchord.playback.RadioMemory.init(this)
         // Audiomix: these hold what the screens watch, and are also read in the background.
         // They are made here, on the main thread, before either happens: state first made

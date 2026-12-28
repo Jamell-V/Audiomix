@@ -1226,15 +1226,23 @@ object AudioCache {
     fun playbackFactory(upstream: DataSource.Factory): DataSource.Factory = DataSource.Factory {
         val cacheDs = cacheFactory(upstream).createDataSource()
         val upstreamDs = upstream.createDataSource()
+        // Audiomix: live radio comes straight off the air, never through the cache or in pieces.
+        val liveDs = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(com.music.bitchord.data.Http.client).createDataSource()
         object : DataSource {
             private var activeDs: DataSource = cacheDs
 
             override fun addTransferListener(transferListener: androidx.media3.datasource.TransferListener) {
                 cacheDs.addTransferListener(transferListener)
                 upstreamDs.addTransferListener(transferListener)
+                liveDs.addTransferListener(transferListener)
             }
 
             override fun open(dataSpec: DataSpec): Long {
+                // A live playlist is re-read as it grows, so a kept copy would stall it.
+                if (dataSpec.uri.fragment?.startsWith("radio") == true || dataSpec.uri.path?.endsWith(".m3u8") == true) {
+                    activeDs = liveDs
+                    return activeDs.open(dataSpec)
+                }
                 val kept = offlineCopy(dataSpec)
                 if (kept != null) {
                     activeDs = upstreamDs
@@ -1598,7 +1606,9 @@ object AudioCache {
                 next
             } ?: return
             try {
-                if (id.startsWith("https://")) {
+                if (com.music.bitchord.beta.Radio.isRadio(id)) {
+                    // Nothing to warm: it is live.
+                } else if (id.startsWith("https://")) {
                     // A podcast episode: its opening seconds, straight from the show.
                     warmRange(Uri.parse(id), 0, WARM_BYTES)
                     warmedAt[id] = SystemClock.elapsedRealtime()

@@ -229,7 +229,8 @@ internal fun SpotifyMiniCard(
     ) { held ->
         SideEffect { finger = held }
         // A chosen bar sits where the plain line did, on the card's top edge.
-        if (flow > 0) FlowBar(flow, progress, ink, Modifier.fillMaxWidth().height(24.dp), held)
+        if (com.music.bitchord.ui.LiveRadio.on) com.music.bitchord.ui.components.LiveBar(flow, Modifier.fillMaxWidth())
+        else if (flow > 0) FlowBar(flow, progress, ink, Modifier.fillMaxWidth().height(24.dp), held)
     }
     }
 }

@@ -425,7 +425,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         album: String? = null,
         localUri: String? = null,
     ) {
-        val sources = if (AppSettings.syncedLyrics.value) {
+        val sources = if (AppSettings.syncedLyrics.value && !com.music.bitchord.ui.LiveRadio.isStation(videoId)) {
             AppSettings.lyricsSources.value
         } else {
             emptySet()

@@ -575,6 +575,7 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     }
     androidx.compose.runtime.SideEffect {
         com.music.bitchord.ui.components.MiniLyrics.position = state.position
+        com.music.bitchord.ui.LiveRadio.on = state.song?.let { com.music.bitchord.ui.LiveRadio.isStation(it.videoId) } == true
         com.music.bitchord.ui.podcasts.PodcastNav.playingId = state.song?.videoId
         com.music.bitchord.ui.podcasts.PodcastNav.playing = state.isPlaying
         com.music.bitchord.ui.podcasts.PodcastNav.loading = state.isLoading
@@ -899,6 +900,8 @@ fun Song.toMediaItem(): MediaItem {
     return MediaItem.Builder()
         .setMediaId(videoId)
         .setUri(resolvePlaybackUri(uriString, localPath))
+        // Audiomix: a live playlist stream, whose address may not say so.
+        .apply { if (videoId.endsWith("#radio-hls")) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)

@@ -232,7 +232,7 @@ private fun TileRow(row: List<ExploreTile>, columns: Int, tick: Int, onClick: (E
 private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifier, onClick: () -> Unit) {
     // Today's cover: shown at once when it is already kept, else found and kept for the day.
     var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
-    LaunchedEffect(t.query) { if (cover == null && t.query != "news") cover = ExploreCovers.pick(t) }
+    LaunchedEffect(t.query) { if (cover == null && t.query != "news" && t.query != "liveradio") cover = ExploreCovers.pick(t) }
     val color = Color(t.color)
     val small = columns >= 3
     Box(
@@ -265,6 +265,13 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
                 Column(Modifier.fillMaxSize().background(Color(0xFFF4EDE1)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("NEWS", color = Color(0xFF2A2226), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
                     listOf(1f, 0.8f, 0.95f, 0.65f).forEach { Box(Modifier.fillMaxWidth(it).height(4.dp).background(Color(0x552A2226))) }
+                }
+            } else if (t.query == "liveradio") {
+                // A little radio, drawn here so the tile is never empty.
+                Column(Modifier.fillMaxSize().background(Color(0xFFF4EDE1)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("ON AIR", color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                    Box(Modifier.fillMaxWidth().weight(1f).background(Color(0x332A2226)))
+                    Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x882A2226)))
                 }
             } else if (cover != null) {
                 AsyncImage(cover, t.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
@@ -327,6 +334,11 @@ object NewsEntry {
     var open: (() -> Unit)? = null
 }
 
+/** The Live Radio tile, opened by the app. */
+object RadioEntry {
+    var open: (() -> Unit)? = null
+}
+
 private fun browseTile(title: String, query: String, color: Long) = ExploreTile(title, query, color, emptyList())
 
 private val BrowseSections = listOf(
@@ -335,6 +347,7 @@ private val BrowseSections = listOf(
         browseTile("Podcasts", "podcast", 0xFF006450),
         browseTile("Audiobooks", "audiobook", 0xFF1E3264),
         browseTile("News", "news", 0xFF7A3B52),
+        browseTile("Live Radio", "liveradio", 0xFF2E5E57),
     ),
     "Podcasts" to listOf(
         browseTile("Podcast Charts", "pod:0", 0xFF1E3264),
@@ -418,6 +431,7 @@ private fun discoverTopic(t: ExploreTile, isGenre: Boolean): DiscoverEntry.Topic
 /** Every tile opens a page of its own; none of them searches. */
 private fun openTile(t: ExploreTile) {
     if (t.query == "news") { NewsEntry.open?.invoke(); return }
+    if (t.query == "liveradio") { RadioEntry.open?.invoke(); return }
     val page = when {
         t.query == "podcast" -> PodcastPage.Hub
         t.query == "new music" || t.query == "top charts" -> PodcastPage.Music

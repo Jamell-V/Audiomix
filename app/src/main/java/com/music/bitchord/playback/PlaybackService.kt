@@ -2067,6 +2067,7 @@ class PlaybackService : MediaLibraryService() {
             .setSessionActivity(sessionActivity())
             .setSessionExtras(transportSlotReservations())
             .build()
+        com.music.bitchord.beta.BetaPlayback.attach(this, facade)
         refreshCustomLayouts()
 
         // Last, so a receiver that outlived the app is adopted by a service
@@ -8784,6 +8785,7 @@ class PlaybackService : MediaLibraryService() {
 
 
     override fun onDestroy() {
+        com.music.bitchord.beta.BetaPlayback.detach()
         runCatching { unregisterReceiver(muteWatch) }
         micPause?.stop()
         micPause = null
@@ -9464,6 +9466,11 @@ class PlaybackService : MediaLibraryService() {
                 castPrevious()
                 return
             }
+            // On the radio, back is the station before, however long this one has played.
+            if (com.music.bitchord.beta.Radio.isRadio(wrappedPlayer.currentMediaItem?.mediaId)) {
+                wrappedPlayer.seekToPreviousMediaItem()
+                return
+            }
             super.seekToPrevious()
         }
 
@@ -9619,6 +9626,10 @@ class PlaybackService : MediaLibraryService() {
             crossfade.onSkipRequested()
             if (cast.active) {
                 castPrevious()
+                return
+            }
+            if (com.music.bitchord.beta.Radio.isRadio(wrappedPlayer.currentMediaItem?.mediaId)) {
+                wrappedPlayer.seekToPreviousMediaItem()
                 return
             }
             wrappedPlayer.seekToPrevious()

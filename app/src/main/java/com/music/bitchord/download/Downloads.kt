@@ -1506,6 +1506,7 @@ object Downloads {
      */
     private suspend fun routeFor(context: Context, track: Song, quality: DownloadQuality): Route {
         // A podcast episode or book chapter is its own file at its own address.
+        check(!com.music.bitchord.beta.Radio.isRadio(track.videoId)) { "Live radio can't be saved" }
         if (track.videoId.startsWith("https://")) {
             val extension = when {
                 track.videoId.substringBefore('?').endsWith(".m4a", true) -> "m4a"

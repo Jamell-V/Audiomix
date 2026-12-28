@@ -235,6 +235,8 @@ object OfflineAhead {
     /** False when there is no room for more. */
     private suspend fun save(context: Context, song: Song, keep: Set<String>): Boolean = withContext(Dispatchers.IO) {
         val id = song.videoId
+        // A live station has no end to save.
+        if (com.music.bitchord.beta.Radio.isRadio(id)) return@withContext true
         val file = fileFor(id) ?: return@withContext false
         if (has(id)) {
             if (file.isFile) remember(song)

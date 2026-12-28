@@ -1094,6 +1094,7 @@ fun NowPlayingScreen(
     // Audiomix: look up this song's music video while the player is open, so the camera
     // button switches to it at once. Waits a moment so it never slows the song starting.
     LaunchedEffect(song.videoId) {
+        if (com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) return@LaunchedEffect
         if (!song.isVideo || !com.music.bitchord.data.YtMusicRepository.pictureAllowed(song)) {
             kotlinx.coroutines.delay(800)
             runCatching {

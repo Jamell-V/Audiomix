@@ -1,0 +1,30 @@
+package com.music.bitchord.beta
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+
+/** Whether Live Radio is up, and what the app needs to do to have it. */
+object RadioNav {
+    var open by mutableStateOf(false)
+    private val hosts = mutableStateListOf<Any>()
+
+    fun init() {
+        com.music.bitchord.ui.screens.RadioEntry.open = { open = true }
+    }
+
+    /** Draws the radio when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */
+    @Composable
+    fun Host() {
+        val me = remember { Any() }
+        DisposableEffect(Unit) {
+            hosts.add(me)
+            onDispose { hosts.remove(me) }
+        }
+        if (open && hosts.firstOrNull() === me) RadioScreen()
+    }
+}

@@ -1016,6 +1016,10 @@ object AppSettings {
         this.authStore = authStore
         val app = context.applicationContext
         com.music.bitchord.ui.home.HomeCollections.downloads = { com.music.bitchord.download.Downloads.getDownloadedSongs(app) }
+        // Asked before anything is written: true only the first time on this phone.
+        val brandNew = prefs.all.isEmpty() && runCatching {
+            app.packageManager.getPackageInfo(app.packageName, 0).let { it.firstInstallTime == it.lastUpdateTime }
+        }.getOrDefault(false)
         moveSecretsOutOfSettings()
         com.music.bitchord.data.spotify.LocalPlaylistStore.init(context)
         com.music.bitchord.data.OfflinePlaylists.init(
@@ -1023,7 +1027,27 @@ object AppSettings {
             likedTitle = context.getString(com.music.bitchord.R.string.auto_liked),
         )
         readAll()
+        // After the one-time fix-ups in readAll, so that none of them undoes these.
+        if (brandNew) startWithFirstSettings(app)
         watchConnection(context)
+    }
+
+    /** How the app looks and behaves on a new install: assets/first_settings.json. */
+    private fun startWithFirstSettings(context: Context) {
+        runCatching {
+            val saved = org.json.JSONObject(context.assets.open("first_settings.json").bufferedReader().use { it.readText() })
+            val values = saved.keys().asSequence().associateWith { key ->
+                val (type, value) = saved.getJSONArray(key).let { it.getString(0) to it.getString(1) }
+                when (type) {
+                    "bool" -> value.toBoolean()
+                    "int" -> value.toInt()
+                    "long" -> value.toLong()
+                    "float" -> value.toFloat()
+                    else -> value
+                }
+            }
+            importSettingsOnly(values)
+        }
     }
 
     /**

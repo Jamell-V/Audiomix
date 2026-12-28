@@ -2626,7 +2626,9 @@ fun NowPlayingScreen(
                                     overlayOpen = { overlayOpen.value },
                                 )
                             },
-                            lyricStrip = if (syncedLyricsEnabled && !hideLyricsPreview) {
+                            lyricStrip = if (com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) {
+                                { com.music.bitchord.ui.components.OnAirLine(song.videoId, PlayerInk.color) }
+                            } else if (syncedLyricsEnabled && !hideLyricsPreview) {
                                 {
                                     CurrentLyricStrip(
                                         lines = lyricsTranslation.displayedLyrics,
@@ -4682,7 +4684,9 @@ fun NowPlayingScreen(
                             .height(lyricSlotHeight),
                         contentAlignment = Alignment.CenterStart,
                     ) {
-                    if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview) {
+                    if (!lyricsOpen && com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) {
+                        com.music.bitchord.ui.components.OnAirLine(song.videoId, PlayerInk.color)
+                    } else if (!lyricsOpen && syncedLyricsEnabled && !hideLyricsPreview) {
                         CurrentLyricStrip(
                             lines = lyricsTranslation.displayedLyrics,
                             trackKey = song.videoId,
@@ -4698,7 +4702,7 @@ fun NowPlayingScreen(
                             onClick = openLyrics,
                         )
                     }
-                    if (!lyricsOpen && !syncedLyricsEnabled) {
+                    if (!lyricsOpen && !syncedLyricsEnabled && !com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) {
                         Text(
                             text = "\u00A0",
                             style = MaterialTheme.typography.titleMedium,

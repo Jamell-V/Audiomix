@@ -52,6 +52,8 @@ fun FlowBar(
     modifier: Modifier = Modifier,
     /** Where a finger is, while one is on the bar. */
     held: () -> Float? = { null },
+    /** A colour to draw in instead of the theme's. */
+    tone: Color? = null,
 ) {
     val latest by rememberUpdatedState(progress)
     var at by remember { mutableFloatStateOf(progress().coerceIn(0f, 1f)) }
@@ -76,8 +78,8 @@ fun FlowBar(
     }
     // White ink means a dark surface: the colour is lifted to stay bright on it.
     val dark = ink.luminance() > 0.5f
-    val base = PrismViolet
-    val accent = if (dark) lerp(base, Color.White, 0.46f) else lerp(base, Color.White, 0.18f)
+    val base = tone ?: PrismViolet
+    val accent = tone ?: if (dark) lerp(base, Color.White, 0.46f) else lerp(base, Color.White, 0.18f)
     val light = lerp(accent, Color.White, 0.55f)
     Canvas(modifier.graphicsLayer {}) {
         val finger = held()

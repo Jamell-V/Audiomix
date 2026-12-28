@@ -1263,6 +1263,10 @@ object AudioCache {
 
             override fun getUri(): Uri? = activeDs.uri
 
+            // Without these the player can't tell where a station's song titles sit in the stream,
+            // and plays them as sound: a click every second or so.
+            override fun getResponseHeaders(): Map<String, List<String>> = activeDs.responseHeaders
+
             override fun close() {
                 activeDs.close()
             }

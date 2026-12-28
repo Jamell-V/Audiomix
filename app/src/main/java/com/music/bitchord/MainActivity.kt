@@ -102,6 +102,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -1142,6 +1143,8 @@ private fun BitChordApp(
         val device = offlineLiked
         val rating = likeStatuses[song.videoId] ?: LikeStatus.INDIFFERENT
         when {
+            com.music.bitchord.beta.Radio.isRadio(song.videoId) ->
+                if (com.music.bitchord.beta.Radio.isFavourite(song.videoId)) LikeStatus.LIKE else LikeStatus.INDIFFERENT
             // Audiomix: podcast episodes and book chapters are not on YouTube; their heart is kept here.
             song.videoId.startsWith("http") ->
                 if (com.music.bitchord.ui.home.Loved.hasEpisode(song)) LikeStatus.LIKE else LikeStatus.INDIFFERENT
@@ -1152,16 +1155,20 @@ private fun BitChordApp(
         }
     }
     val toggleLikeOf: (Song) -> Unit = { song ->
-        val like = likeStatusOf(song) != LikeStatus.LIKE
-        if (song.videoId.startsWith("http")) com.music.bitchord.ui.home.Loved.toggleEpisode(song)
-        com.music.bitchord.data.Hearts.setOnDevice(song, like)
-        // Audiomix: a liked song downloads by itself; un-liking leaves the file where it is.
-        if (like && song.localUri == null && com.music.bitchord.data.Hearts.isOnYouTube(song)) {
-            com.music.bitchord.download.Downloads.enqueue(context, song)
-        }
-        // A download liked while signed out stays on the device without a sign-in prompt.
-        if (com.music.bitchord.data.Hearts.isOnYouTube(song) && (song.localUri == null || viewModel.signedIn.value)) {
-            viewModel.setLike(song.videoId, if (like) LikeStatus.LIKE else LikeStatus.INDIFFERENT)
+        if (com.music.bitchord.beta.Radio.isRadio(song.videoId)) {
+            com.music.bitchord.beta.Radio.favourite(context, song)
+        } else {
+            val like = likeStatusOf(song) != LikeStatus.LIKE
+            if (song.videoId.startsWith("http")) com.music.bitchord.ui.home.Loved.toggleEpisode(song)
+            com.music.bitchord.data.Hearts.setOnDevice(song, like)
+            // Audiomix: a liked song downloads by itself; un-liking leaves the file where it is.
+            if (like && song.localUri == null && com.music.bitchord.data.Hearts.isOnYouTube(song)) {
+                com.music.bitchord.download.Downloads.enqueue(context, song)
+            }
+            // A download liked while signed out stays on the device without a sign-in prompt.
+            if (com.music.bitchord.data.Hearts.isOnYouTube(song) && (song.localUri == null || viewModel.signedIn.value)) {
+                viewModel.setLike(song.videoId, if (like) LikeStatus.LIKE else LikeStatus.INDIFFERENT)
+            }
         }
     }
     // Which tracks are being held on YouTube's own upload, so the player's menu
@@ -1536,6 +1543,27 @@ private fun BitChordApp(
     }
 
     val scope = rememberCoroutineScope()
+    // Audiomix: the song heard on the radio is looked up and liked, only if it is plainly the same one.
+    SideEffect {
+        com.music.bitchord.ui.LiveRadio.findAndLike = { heard ->
+            val air = com.music.bitchord.ui.LiveRadio
+            air.answer = heard to "Finding"
+            scope.launch {
+                val song = com.music.bitchord.data.YtMusicRepository.search(heard, com.music.bitchord.data.model.SearchFilter.SONGS)
+                    .getOrNull().orEmpty()
+                    .filterIsInstance<com.music.bitchord.data.model.SearchResult.Track>()
+                    .map { it.song }
+                    .take(6)
+                    .firstOrNull { air.matches(heard, it.title, it.artist) }
+                if (song == null) {
+                    air.answer = heard to "Couldn't find it"
+                } else {
+                    if (likeStatusOf(song) != LikeStatus.LIKE) toggleLikeOf(song)
+                    air.answer = heard to "Added to Liked Songs"
+                }
+            }
+        }
+    }
 
     // Copies tracks to the WebDAV server, leaving the local files alone.
     // A clash suspends the batch on WebDavUploads.conflict until the dialog

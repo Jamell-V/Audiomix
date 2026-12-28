@@ -114,7 +114,8 @@ private object RadioLook {
 internal fun RadioScreen() {
     val context = LocalContext.current.applicationContext
     remember { Radio.load(context); RadioLook.load(context); true }
-    var tab by remember { mutableIntStateOf(0) }
+    var tab by remember { mutableIntStateOf(if (Radio.openOnLiked) 3 else 0) }
+    LaunchedEffect(Unit) { Radio.openOnLiked = false }
     var open by remember { mutableStateOf<Dial?>(null) }
     var about by remember { mutableStateOf<Station?>(null) }
     var round by remember { mutableIntStateOf(0) }
@@ -348,7 +349,7 @@ private fun StationRow(station: Station, onPlay: (Station) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current.applicationContext
     val current = Radio.playing?.id == station.id
-    val kept = Radio.favourites.any { it.id == station.id }
+    val kept = Radio.isFavourite(station)
     Row(
         Modifier.appear().fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onPlay(station) }.padding(horizontal = 4.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -474,7 +475,7 @@ private fun StationPage(chosen: Station, onChange: (Station) -> Unit) {
         seen = playing?.url ?: seen
     }
     val station = chosen
-    val kept = Radio.favourites.any { it.id == station.id }
+    val kept = Radio.isFavourite(station)
     val on = Radio.playing?.id == station.id && Radio.on
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = PLAYER_ROOM), horizontalAlignment = Alignment.CenterHorizontally) {
         CoverArt(station, Modifier.appear().fillMaxWidth(0.72f).aspectRatio(1f).clip(artCorner(16)).glassPane(artCorner(16)))
@@ -548,6 +549,7 @@ private fun NowPlaying() {
             LiveBar(flow, Modifier.weight(1f).padding(horizontal = 8.dp), chosen)
             Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LiveRed, maxLines = 1)
         }
+        com.music.bitchord.ui.components.OnAirLine(Radio.idOf(station), cs.onSurface)
     }
 }
 

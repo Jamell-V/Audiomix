@@ -44,6 +44,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Brush
@@ -186,12 +191,13 @@ internal fun RadioScreen() {
                         SearchBar(typed) { typed = it; open = null }
                         Tabs(tab) { tab = it; open = null; typed = "" }
                         // Grid or list, under the tabs.
-                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 10.dp), contentAlignment = Alignment.CenterEnd) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 4.dp), contentAlignment = Alignment.CenterEnd) {
                             LayoutSwitch { RadioLook.swap(context) }
                         }
                     }
                 }
                 Box(Modifier.weight(1f).nestedScroll(scrolling)) {
+                    Box(Modifier.fillMaxSize().fadingTop()) {
                     if (station != null) StationPage(station) { about = it }
                     else PullToRefreshBox(isRefreshing = pulled, onRefresh = { pulled = true; round++ }, modifier = Modifier.fillMaxSize()) {
                         val page = open
@@ -201,13 +207,20 @@ internal fun RadioScreen() {
                             tab == 0 -> HomeTab(homeList, round, tune, onRadio = { tab = 2 }) { open = it }
                             tab == 1 -> GenresTab(genreList) { open = it }
                             tab == 2 -> CountriesTab(countryList, countries) { open = it }
-                            else -> Panel {
-                                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
-                                    if (Radio.favourites.isEmpty()) item { RadioNote("Tap the heart on a station to keep it here.") }
-                                    else stations(Radio.favourites.toList(), tune)
+                            else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM)) {
+                                item {
+                                    val kept = Radio.favourites.toList()
+                                    Column(Modifier.fillMaxWidth().face().padding(12.dp)) {
+                                        when {
+                                            kept.isEmpty() -> RadioNote("Tap the heart on a station to keep it here.")
+                                            RadioLook.list -> kept.forEach { StationRow(it, tune) }
+                                            else -> kept.chunked(3).forEach { StationGrid(it, tune) }
+                                        }
+                                    }
                                 }
                             }
                         }
+                    }
                     }
                     androidx.compose.animation.AnimatedVisibility(
                         !hidden, Modifier.align(Alignment.BottomCenter),
@@ -219,15 +232,23 @@ internal fun RadioScreen() {
     }
 }
 
+/** Lets what scrolls here melt away towards the top. */
+private fun Modifier.fadingTop(): Modifier = graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        val deep = 20.dp.toPx()
+        drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color.Black), endY = deep), size = Size(size.width, deep), blendMode = BlendMode.DstIn)
+    }
+
 @Composable
 private fun LayoutSwitch(onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     Row(
-        Modifier.clip(CircleShape).background(glassFill(cs.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
+        Modifier.clip(CircleShape).background(glassFill(cs.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick).padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(if (RadioLook.list) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, null, tint = cs.onSurface, modifier = Modifier.size(18.dp))
-        Text(if (RadioLook.list) "Grid view" else "List view", Modifier.padding(start = 6.dp), color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        Icon(if (RadioLook.list) Icons.Rounded.GridView else Icons.AutoMirrored.Rounded.ViewList, null, tint = cs.onSurface, modifier = Modifier.size(14.dp))
+        Text(if (RadioLook.list) "Grid view" else "List view", Modifier.padding(start = 4.dp), color = cs.onSurface, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
     }
 }
 
@@ -242,7 +263,7 @@ private fun Modifier.face(): Modifier {
 /** One unbroken background behind everything scrolling inside it. */
 @Composable
 private fun Panel(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp).face()) { content() }
+    Box(Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 6.dp).face()) { content() }
 }
 
 @Composable
@@ -301,7 +322,7 @@ private fun StationGrid(row: List<Station>, onPlay: (Station) -> Unit) {
 
 @Composable
 private fun HomeTab(state: LazyListState, round: Int, onPlay: (Station) -> Unit, onRadio: () -> Unit, onOpen: (Dial) -> Unit) {
-    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Shelf(Radio.trending, round, onPlay, onOpen = onOpen) }
         item { Shelf(Radio.world, round, onPlay, title = "Around the world", onAll = onRadio, onOpen = onOpen) }
         item { Shelf(Radio.zambia, round, onPlay, onOpen = onOpen) }
@@ -390,7 +411,7 @@ private fun StationRow(station: Station, onPlay: (Station) -> Unit) {
 private fun GenresTab(state: LazyListState, onOpen: (Dial) -> Unit) {
     val cs = MaterialTheme.colorScheme
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM)) {
             listOf("Music" to Radio.music, "Learning and talk" to Radio.talk).forEach { (title, genres) ->
                 item(title) { Text(title, Modifier.padding(start = 4.dp, top = 6.dp, bottom = 12.dp), fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = cs.onSurface) }
                 items(genres.chunked(if (RadioLook.list) 1 else 2), key = { it.first().second }) { row ->
@@ -416,7 +437,7 @@ private fun GenresTab(state: LazyListState, onOpen: (Dial) -> Unit) {
 @Composable
 private fun CountriesTab(state: LazyListState, countries: List<Land>?, onOpen: (Dial) -> Unit) {
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
+        LazyColumn(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM)) {
             when {
                 countries == null -> item { RadioNote("Getting the countries…") }
                 countries.isEmpty() -> item { RadioNote("Couldn't load the countries. Check your internet and pull down.") }
@@ -452,7 +473,7 @@ private fun SearchPage(typed: String, countries: List<Land>?, round: Int, onPlay
     }
     val lands = countries.orEmpty().filter { it.name.contains(typed, true) }.take(3)
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM)) {
             items(lands, key = { it.code }) { CountryRow(it, onCountry) }
             val list = found
             when {
@@ -472,7 +493,7 @@ private fun StationsPage(dial: Dial, round: Int, onPlay: (Station) -> Unit) {
     LaunchedEffect(dial, round) { stations = Radio.stations(context, dial, round > 0) }
     val found = stations
     Panel {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 12.dp, bottom = PLAYER_ROOM)) {
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = PLAYER_ROOM)) {
             when {
                 found == null -> item { RadioNote("Finding stations…") }
                 found.isEmpty() -> item { RadioNote("No stations found. Check your internet and pull down.") }

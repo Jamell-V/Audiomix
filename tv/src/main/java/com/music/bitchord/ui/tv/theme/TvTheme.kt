@@ -464,14 +464,14 @@ fun createTvTypography(palette: TvColorPalette): Typography = Typography(
 )
 
 object TvDimensions {
-    val SafeMarginHorizontal = 38.dp
+    val SafeMarginHorizontal = 24.dp
     val SafeMarginVertical = 22.dp
     val CardSpacing = 16.dp
     val ShelfSpacing = 24.dp
     val TopNavBarHeight = 51.dp
 
     /** Where scrolling content starts so its first row clears the floating tab bar. */
-    val ContentTop = 69.dp
+    val ContentTop = 22.dp
 
     val NavigationRailWidth = 61.dp
     val NavigationRailExpandedWidth = 176.dp

@@ -66,7 +66,7 @@ fun TvExploreScreen(
         val explore by viewModel.explore.collectAsState()
         val list = androidx.compose.foundation.lazy.rememberLazyListState()
         TvChromeScrollEffect(list)
-        com.music.bitchord.ui.screens.BrowseLayout.columns = 5
+        com.music.bitchord.ui.screens.BrowseLayout.columns = 4
         com.music.bitchord.ui.screens.BrowseLayout.discover = false
         androidx.compose.runtime.CompositionLocalProvider(
             androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing,

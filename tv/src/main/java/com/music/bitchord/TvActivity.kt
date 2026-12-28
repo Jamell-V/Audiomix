@@ -1,5 +1,7 @@
 package com.music.bitchord
 
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
@@ -40,7 +42,12 @@ class TvActivity : ComponentActivity() {
             BitChordTvTheme {
                 // The phone's Material theme too, so the components shared with
                 // it (lyrics, mood sleeves) are set in SF Pro on its type scale.
-                BitChordTheme(darkTheme = true) {
+                // The phone's chosen font and accent; dark, as a television wants.
+                val appFont by com.music.bitchord.data.settings.AppSettings.appFont.collectAsState()
+                BitChordTheme(darkTheme = true, font = appFont) {
+                    // The phone's glass surfaces look for this.
+                    val backdrop = com.music.bitchord.ui.components.backdrop.backdrops.rememberLayerBackdrop()
+                    androidx.compose.runtime.CompositionLocalProvider(com.music.bitchord.ui.components.LocalAppBackdrop provides backdrop) {
                     val mediaController = rememberMediaController()
                     val playerState = rememberPlayerState(mediaController)
 
@@ -49,6 +56,7 @@ class TvActivity : ComponentActivity() {
                         mediaController = mediaController,
                         playerState = playerState,
                     )
+                    }
                 }
             }
         }

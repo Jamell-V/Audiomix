@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.tv
 
+import com.music.bitchord.ui.prismPage
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -192,7 +198,7 @@ fun TvApp(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .tvCanvas(playerState.song?.thumbnailUrl),
+            .prismPage(androidx.compose.material3.MaterialTheme.colorScheme.background),
     ) {
         AnimatedContent(
             targetState = isRunningSetup,
@@ -302,35 +308,6 @@ private fun TvPhonePages(mediaController: MediaController?, behind: Boolean, onO
     com.music.bitchord.beta.NewsNav.Host()
 }
 
-/**
- * The screen-filling background: a soft top-to-bottom gradient with a wash of the
- * playing song's artwork colour across the top, as Apple Music tints its canvas.
- * Drawn behind everything in one pass; the tint animates in the draw phase.
- */
-@Composable
-private fun Modifier.tvCanvas(artworkUrl: String?): Modifier {
-    val palette = TvThemeColors.current
-    val tintSource = rememberDominantCardColor(
-        artworkUrl = if (palette.tintsCanvas) artworkUrl else null,
-        defaultColor = palette.canvasTop,
-    )
-    val tint = animateColorAsState(tintSource, tween(900), label = "canvasTint")
-    val top = palette.canvasTop
-    val bottom = palette.canvasBottom
-    return drawBehind {
-        drawRect(Brush.verticalGradient(listOf(top, bottom)))
-        if (palette.tintsCanvas) {
-            drawRect(
-                Brush.radialGradient(
-                    colors = listOf(tint.value.copy(alpha = 0.55f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, -size.height * 0.15f),
-                    radius = size.width * 0.75f,
-                ),
-            )
-        }
-    }
-}
-
 @Composable
 private fun TvMainShell(
     viewModel: MainViewModel,
@@ -433,11 +410,6 @@ private fun TvMainShell(
         delay(60)
         runCatching { tabFocus.requestFocus() }
     }
-    // The tab bar only ever sits over a page at its top: taking focus sends the
-    // page home, rather than leaving the bar floating over scrolled content.
-    LaunchedEffect(barHasFocus) {
-        if (barHasFocus) chrome.scrollToTopRequests++
-    }
     var wasCovered by remember { mutableStateOf(false) }
     LaunchedEffect(covered) {
         if (covered) {
@@ -452,10 +424,6 @@ private fun TvMainShell(
             }
         }
     }
-
-    // The bar floats over pushed pages too, stepping aside as they scroll.
-    val barVisible = !chrome.contentScrolled || barHasFocus
-    val barProgress by animateFloatAsState(if (barVisible) 1f else 0f, tween(260), label = "barProgress")
 
     CompositionLocalProvider(LocalTvChrome provides chrome) {
         Box(
@@ -477,8 +445,7 @@ private fun TvMainShell(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        // Down from the tab bar enters the page at its top, never at
-                        // a row remembered from further down.
+                        .padding(start = SideWidth)
                         .focusRequester(contentFocus)
                         .focusGroup(),
                 ) {
@@ -511,11 +478,16 @@ private fun TvMainShell(
                                 onNavigateToDetail = openDetail,
                                 onNavigateToNowPlaying = openNowPlaying,
                             )
-                            TvDestination.SETTINGS -> TvSettingsScreen(
+                            TvDestination.SETTINGS -> com.music.bitchord.ui.tv.screens.TvPhoneSettings(
                                 viewModel = viewModel,
                                 onOpenAccount = onOpenAccount,
-                                onRunSetupAgain = onRunSetupAgain,
-                            )
+                            ) {
+                                TvSettingsScreen(
+                                    viewModel = viewModel,
+                                    onOpenAccount = onOpenAccount,
+                                    onRunSetupAgain = onRunSetupAgain,
+                                )
+                            }
                         }
                     }
                 }
@@ -526,6 +498,7 @@ private fun TvMainShell(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
+                            .padding(start = SideWidth)
                             .focusRequester(detailFocus)
                             .focusGroup(),
                     ) {
@@ -546,37 +519,31 @@ private fun TvMainShell(
                 }
             }
 
-            TvTopBar(
+            TvSideBar(
                 destination = destination,
                 viewModel = viewModel,
+                playingTitle = playerState.song?.title,
                 tabFocus = tabFocus,
-                // Down from the bar goes into whatever page is on top.
+                // Right from the menu goes into whatever page is on top.
                 contentFocus = if (activeDetail != null) detailFocus else contentFocus,
                 onSelect = select,
                 onOpenNowPlaying = openNowPlaying,
                 onOpenAccount = onOpenAccount,
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
+                    .align(Alignment.CenterStart)
                     .zIndex(10f)
-                    .graphicsLayer {
-                        alpha = barProgress
-                        translationY = -(1f - barProgress) * 72.dp.toPx()
-                    }
                     .onFocusChanged { barHasFocus = it.hasFocus },
             )
         }
     }
 }
 
-/**
- * The Apple Music tvOS tab bar: a translucent capsule centred at the top holding
- * the four tabs and, at its end, Search and Settings. Home, Explore and Library
- * switch as focus lands on them, the way tvOS tabs do; the rest act on select.
- */
+/** The menu down the left side: a glass panel with the phone app's icons and accent. */
 @Composable
-private fun TvTopBar(
+private fun TvSideBar(
     destination: TvDestination,
     viewModel: MainViewModel,
+    playingTitle: String?,
     tabFocus: FocusRequester,
     contentFocus: FocusRequester,
     onSelect: (TvDestination) -> Unit,
@@ -584,129 +551,97 @@ private fun TvTopBar(
     onOpenAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val googleAccounts by viewModel.googleAccounts.collectAsState()
-    val activeAccountId by viewModel.activeAccountId.collectAsState()
-    val activeProfileId by viewModel.activeProfileId.collectAsState()
     val account by viewModel.account.collectAsState()
     val signedIn by viewModel.signedIn.collectAsState()
+    val ink = androidx.compose.material3.MaterialTheme.colorScheme.onBackground
+    val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
+    val intoContent = Modifier.focusProperties { right = contentFocus }
 
-    val avatarUrl = remember(googleAccounts, activeAccountId, activeProfileId, account) {
-        googleAccounts.firstOrNull { it.accountId == activeAccountId }
-            ?.profiles?.firstOrNull { it.profileId == activeProfileId }
-            ?.avatar
-            ?: account?.thumbnailUrl
-    }
-
-    // Pages fill the screen from its top edge so they can scroll under this bar,
-    // which puts them outside a plain "below" search from a tab. Point Down at them.
-    val downToContent = Modifier.focusProperties { down = contentFocus }
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(top = 18.dp, start = 38.dp, end = 38.dp),
-    ) {
-        // The mark only, as the phone's Home heading shows it.
-        Icon(
-            painter = painterResource(R.drawable.ic_logo),
-            contentDescription = "Audiomix",
-            tint = TvGlass.TextPrimary,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .height(21.dp)
-                .aspectRatio(730f / 484f),
-        )
-        TvAvatarButton(
-            imageUrl = if (signedIn) avatarUrl else null,
-            onClick = onOpenAccount,
-            modifier = Modifier.align(Alignment.CenterEnd).then(downToContent),
-        )
-        Row(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .clip(CircleShape)
-                .background(TvGlass.Bar)
-                .padding(4.dp)
-                .focusRestorer(tabFocus)
-                .focusGroup(),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            listOf(TvDestination.HOME, TvDestination.EXPLORE, TvDestination.LIBRARY).forEach { tab ->
-                val interaction = remember { MutableInteractionSource() }
-                val focused by interaction.collectIsFocusedAsState()
-                LaunchedEffect(focused) {
-                    if (focused && destination != tab) {
-                        delay(140)
-                        onSelect(tab)
-                    }
-                }
-                TvTabPill(
-                    label = tab.label,
-                    icon = when (tab) {
-                        TvDestination.HOME -> BitChordIcons.Home
-                        TvDestination.EXPLORE -> BitChordIcons.TabExplore
-                        else -> BitChordIcons.TabLibrary
-                    },
-                    selected = destination == tab,
-                    interactionSource = interaction,
-                    onClick = { onSelect(tab) },
-                    modifier = downToContent.then(if (destination == tab) Modifier.focusRequester(tabFocus) else Modifier),
-                )
+    @Composable
+    fun Item(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, selected: Boolean, extra: Modifier = Modifier, follow: Boolean = false, onClick: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        LaunchedEffect(focused) {
+            if (follow && focused && !selected) {
+                delay(160)
+                onClick()
             }
-            TvTabPill(
-                label = "Now Playing",
-                icon = BitChordIcons.Play,
-                selected = false,
-                modifier = downToContent,
-                onClick = onOpenNowPlaying,
-            )
-            TvTabIcon(
-                icon = BitChordIcons.TabSearch,
-                contentDescription = "Search",
-                selected = destination == TvDestination.SEARCH,
-                onClick = { onSelect(TvDestination.SEARCH) },
-                modifier = downToContent.then(if (destination == TvDestination.SEARCH) Modifier.focusRequester(tabFocus) else Modifier),
-            )
-            TvTabIcon(
-                icon = com.music.bitchord.ui.icons.Sym.Settings,
-                contentDescription = "Settings",
-                selected = destination == TvDestination.SETTINGS,
-                onClick = { onSelect(TvDestination.SETTINGS) },
-                modifier = downToContent.then(if (destination == TvDestination.SETTINGS) Modifier.focusRequester(tabFocus) else Modifier),
+        }
+        val tint = when {
+            focused -> Color(0xFF141014)
+            selected -> ink
+            else -> ink.copy(alpha = 0.68f)
+        }
+        val shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp)
+        androidx.compose.foundation.layout.Row(
+            modifier = intoContent.then(extra)
+                .fillMaxWidth()
+                .height(42.dp)
+                .graphicsLayer { val grow = if (focused) 1.04f else 1f; scaleX = grow; scaleY = grow }
+                .clip(shape)
+                .background(
+                    when {
+                        focused -> Color.White
+                        selected -> accent.copy(alpha = 0.26f)
+                        else -> Color.Transparent
+                    },
+                )
+                .tvClick(interaction, onClick = onClick)
+                .padding(horizontal = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(13.dp),
+        ) {
+            Icon(icon, contentDescription = null, tint = if (selected && !focused) accent else tint, modifier = Modifier.size(20.dp))
+            androidx.compose.material3.Text(
+                label,
+                color = tint,
+                fontSize = 14.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
+    }
+
+    androidx.compose.foundation.layout.Column(
+        modifier = modifier
+            .width(SideWidth)
+            .fillMaxHeight()
+            .padding(start = 14.dp, top = 14.dp, bottom = 14.dp)
+            .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
+            .background(ink.copy(alpha = 0.07f))
+            .focusRestorer(tabFocus)
+            .focusGroup()
+            .padding(horizontal = 10.dp, vertical = 14.dp),
+        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(3.dp),
+    ) {
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier.padding(start = 14.dp, bottom = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(9.dp),
+        ) {
+            androidx.compose.foundation.Image(
+                painter = painterResource(R.drawable.ic_logo),
+                contentDescription = null,
+                colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(accent),
+                modifier = Modifier.height(18.dp).aspectRatio(730f / 484f),
+            )
+            androidx.compose.material3.Text("Audiomix", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        }
+        fun at(tab: TvDestination) = if (destination == tab) Modifier.focusRequester(tabFocus) else Modifier
+        Item("Home", BitChordIcons.Home, destination == TvDestination.HOME, at(TvDestination.HOME), follow = true) { onSelect(TvDestination.HOME) }
+        Item("Search", BitChordIcons.TabSearch, destination == TvDestination.SEARCH, at(TvDestination.SEARCH)) { onSelect(TvDestination.SEARCH) }
+        Item("Explore", BitChordIcons.TabExplore, destination == TvDestination.EXPLORE, at(TvDestination.EXPLORE), follow = true) { onSelect(TvDestination.EXPLORE) }
+        Item("Library", BitChordIcons.TabLibrary, destination == TvDestination.LIBRARY, at(TvDestination.LIBRARY), follow = true) { onSelect(TvDestination.LIBRARY) }
+        Item("News", com.music.bitchord.ui.icons.Sym.Newspaper, false) { com.music.bitchord.beta.NewsNav.open = true }
+        androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
+        Item(playingTitle ?: "Now Playing", BitChordIcons.Play, false) { onOpenNowPlaying() }
+        Item("Settings", com.music.bitchord.ui.icons.Sym.Settings, destination == TvDestination.SETTINGS, at(TvDestination.SETTINGS)) { onSelect(TvDestination.SETTINGS) }
+        Item(if (signedIn) account?.name ?: "Account" else "Sign in", com.music.bitchord.ui.icons.Sym.Person, false) { onOpenAccount() }
     }
 }
 
-/** The account's picture at the bar's leading edge; opens Account. */
-@Composable
-private fun TvAvatarButton(
-    imageUrl: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier = modifier
-            .size(32.dp)
-            .tvLift(interaction, CircleShape, focusedScale = 1.15f, elevation = 8.dp)
-            .tvClick(interaction, onClick = onClick)
-            .background(TvGlass.Fill),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (imageUrl.isNullOrBlank()) {
-            Icon(
-                imageVector = com.music.bitchord.ui.icons.Sym.Person,
-                contentDescription = "Account",
-                tint = TvGlass.TextSecondary,
-                modifier = Modifier.size(18.dp),
-            )
-        } else {
-            TvArtwork(url = imageUrl, px = 256, shape = CircleShape, modifier = Modifier.fillMaxSize())
-        }
-    }
-}
+private val SideWidth = 204.dp
 
 /** The BitChord mark, for the few places that show the app itself. */
 @Composable

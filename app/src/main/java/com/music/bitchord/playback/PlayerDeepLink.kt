@@ -40,6 +40,11 @@ object PlayerDeepLink {
         return true
     }
 
+    /** Asks for the full player from inside the app. */
+    fun request() {
+        _pending.value = true
+    }
+
     /**
      * Called once the player has actually been opened.
      *

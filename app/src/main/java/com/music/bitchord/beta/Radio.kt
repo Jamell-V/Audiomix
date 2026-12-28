@@ -1,6 +1,10 @@
 package com.music.bitchord.beta
 
 import android.content.Context
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.async
+import android.net.Uri
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Job
@@ -26,9 +30,10 @@ import java.util.concurrent.TimeUnit
 data class Station(
     val id: String, val name: String, val url: String, val logo: String?,
     val country: String, val kind: String, val hls: Boolean, val code: String = "",
+    val home: String = "", val language: String = "",
 ) {
     fun json(): JSONObject = JSONObject().put("stationuuid", id).put("name", name).put("url_resolved", url)
-        .put("favicon", logo.orEmpty()).put("country", country).put("tags", kind).put("hls", if (hls) 1 else 0).put("countrycode", code)
+        .put("favicon", logo.orEmpty()).put("country", country).put("tags", kind).put("hls", if (hls) 1 else 0).put("countrycode", code).put("homepage", home).put("language", language)
 
     companion object {
         fun of(o: JSONObject) = Station(
@@ -36,6 +41,7 @@ data class Station(
             o.optString("favicon").takeIf { it.startsWith("https://") }, o.optString("country"),
             o.optString("tags").split(",").take(3).filter { it.isNotBlank() }.joinToString(", "), o.optInt("hls") == 1,
             o.optString("countrycode").uppercase(),
+            o.optString("homepage").takeIf { it.startsWith("http") }.orEmpty(), o.optString("language"),
         )
     }
 }
@@ -61,6 +67,20 @@ internal object Radio {
         Dial("Music", tag = "music"), Dial("Education", tag = "education"), Dial("News", tag = "news"),
         Dial("Sports", tag = "sport"), Dial("Gospel", tag = "gospel"),
     )
+
+    /** Genres, the most listened first, then talk and learning. */
+    val music = listOf(
+        "Country" to "country", "R&B" to "rnb", "Pop" to "pop", "Jazz" to "jazz", "Soul" to "soul", "Afrobeats" to "afrobeats",
+        "Gospel" to "gospel", "Hip Hop" to "hip hop", "Rock" to "rock", "Reggae" to "reggae", "Dance" to "dance",
+        "Amapiano" to "amapiano", "Classical" to "classical", "Latin" to "latin", "Oldies" to "oldies", "Blues" to "blues",
+    )
+    val talk = listOf(
+        "Educational" to "education", "News" to "news", "Talk" to "talk", "Sports" to "sport", "Kids" to "children",
+        "Culture" to "culture", "Science" to "science", "Business" to "business", "Comedy" to "comedy", "Health" to "health",
+    )
+
+    /** When the station now on was started. */
+    var since by mutableStateOf(0L)
 
     var playing by mutableStateOf<Station?>(null)
     var status by mutableStateOf("")
@@ -163,10 +183,13 @@ internal object Radio {
 
     fun isRadio(id: String?): Boolean = id != null && id.substringAfter('#', "").startsWith("radio")
 
-    private fun song(station: Station): Song {
+    private fun song(station: Station, art: String?): Song {
         known[station.queueId] = station
-        return Song(station.queueId, station.name, listOf("Live radio", station.kind).filter { it.isNotBlank() }.joinToString(" · "), station.logo, null)
+        return Song(station.queueId, station.name, listOf("Live radio", station.kind).filter { it.isNotBlank() }.joinToString(" · "), art ?: station.logo, null)
     }
+
+    private suspend fun dressed(context: Context, station: Station): Song =
+        song(station, runCatching { Uri.fromFile(RadioArt.cover(context, station)).toString() }.getOrNull())
 
     /**
      * Puts the station in the main player, then queues stations like it behind it, so next and
@@ -176,12 +199,16 @@ internal object Radio {
         playing = station
         status = "Connecting…"
         on = true
-        val first = song(station)
-        PodcastNav.start(listOf(first), 0)
+        since = System.currentTimeMillis()
+        val app = context.applicationContext
         queuing?.cancel()
         queuing = scope.launch {
-            val like = similar(context.applicationContext, station)
-            BetaPlayback.queueAfter(first.videoId, like.map(::song))
+            val first = dressed(app, station)
+            PodcastNav.start(listOf(first), 0)
+            val like = coroutineScope { similar(app, station).map { async { dressed(app, it) } }.awaitAll() }
+            // Some go before it, so previous has somewhere to go too.
+            val before = like.takeLast(like.size / 4)
+            BetaPlayback.queueAround(first.videoId, before, like.dropLast(before.size))
         }
         CoroutineScope(Dispatchers.IO).launch { counted(station.id) }
     }
@@ -217,6 +244,7 @@ internal object Radio {
             status = ""
             return
         }
+        if (playing?.queueId != id) since = System.currentTimeMillis()
         playing = known[id] ?: Station(id!!, title.orEmpty(), id.substringBefore('#'), logo, "", "", id.endsWith("hls"))
         on = wants && !failed
         status = when {

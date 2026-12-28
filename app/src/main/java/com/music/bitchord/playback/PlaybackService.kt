@@ -9466,6 +9466,11 @@ class PlaybackService : MediaLibraryService() {
                 castPrevious()
                 return
             }
+            // On the radio, back is the station before, however long this one has played.
+            if (com.music.bitchord.beta.Radio.isRadio(wrappedPlayer.currentMediaItem?.mediaId)) {
+                wrappedPlayer.seekToPreviousMediaItem()
+                return
+            }
             super.seekToPrevious()
         }
 
@@ -9621,6 +9626,10 @@ class PlaybackService : MediaLibraryService() {
             crossfade.onSkipRequested()
             if (cast.active) {
                 castPrevious()
+                return
+            }
+            if (com.music.bitchord.beta.Radio.isRadio(wrappedPlayer.currentMediaItem?.mediaId)) {
+                wrappedPlayer.seekToPreviousMediaItem()
                 return
             }
             wrappedPlayer.seekToPrevious()

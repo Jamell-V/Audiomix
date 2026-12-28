@@ -58,16 +58,23 @@ object BetaPlayback : SensorEventListener {
         main.post(tick)
     }
 
-    /** Adds [songs] to the queue once [first] is the one playing. */
-    fun queueAfter(first: String, songs: List<Song>) {
+    /** Adds stations around [first] once it is the one playing. */
+    fun queueAround(first: String, before: List<Song>, after: List<Song>) {
         var tries = 0
         main.post(object : Runnable {
             override fun run() {
                 val p = player ?: return
-                if (p.currentMediaItem?.mediaId == first) p.addMediaItems(songs.map { it.toMediaItem() })
-                else if (++tries < 40) main.postDelayed(this, 250)
+                if (p.currentMediaItem?.mediaId == first) {
+                    p.addMediaItems(after.map { it.toMediaItem() })
+                    p.addMediaItems(0, before.map { it.toMediaItem() })
+                } else if (++tries < 40) main.postDelayed(this, 250)
             }
         })
+    }
+
+    /** The next station in the queue, or the one before. */
+    fun skip(forward: Boolean) {
+        main.post { player?.let { if (forward) it.seekToNextMediaItem() else it.seekToPreviousMediaItem(); it.prepare(); it.play() } }
     }
 
     fun toggleRadio() {

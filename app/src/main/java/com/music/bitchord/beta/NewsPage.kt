@@ -56,6 +56,8 @@ import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,6 +112,7 @@ object NewsNav {
 }
 
 /** News over the whole app: the latest stories by region or subject, each read inside Audiomix. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewsScreen() {
     val context = LocalContext.current
@@ -133,13 +136,15 @@ internal fun NewsScreen() {
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
                     var updated by remember { mutableStateOf(0L) }
                     var asked by remember { mutableIntStateOf(0) }
-                    var forced by remember { mutableStateOf(false) }
+                    // Fresh stories are asked for the moment News opens.
+                    var forced by remember { mutableStateOf(true) }
+                    var pulled by remember { mutableStateOf(false) }
                     val list = rememberLazyListState()
                     LaunchedEffect(topic, showRead) { list.scrollToItem(0) }
                     // Fetched when opened, and again every half hour while it stays open.
                     LaunchedEffect(topic, asked) {
                         // What is already on the phone shows at once; newer stories follow.
-                        if (!forced) News.saved(context, topic).takeIf { it.isNotEmpty() }?.let {
+                        if (!pulled) News.saved(context, topic).takeIf { it.isNotEmpty() }?.let {
                             stories = NewsLook.order(it)
                             updated = News.fetchedAt(context, topic)
                         }
@@ -147,6 +152,7 @@ internal fun NewsScreen() {
                             val got = NewsLook.order(News.stories(context, topic, forced))
                             forced = false
                             stories = got
+                            pulled = false
                             updated = News.fetchedAt(context, topic)
                             News.saveAhead(context, got.filterNot { NewsLook.isRead(it.link) }.take(40))
                             delay(if (got.isEmpty()) News.FRESH else (updated + News.FRESH - System.currentTimeMillis()).coerceAtLeast(60_000))
@@ -154,6 +160,17 @@ internal fun NewsScreen() {
                     }
                     val all = stories
                     val shown = if (showRead) NewsLook.read.toList() else all?.filterNot { NewsLook.isRead(it.link) }
+                    PullToRefreshBox(
+                        isRefreshing = pulled,
+                        onRefresh = {
+                            // What was on top moves down, so a refresh always shows something else.
+                            if (!showRead) {
+                                NewsLook.pass(shown.orEmpty().take(6))
+                                pulled = true; forced = true; asked++
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -176,11 +193,6 @@ internal fun NewsScreen() {
                                         Text("Read", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, maxLines = 1)
                                     }
                                     Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
-                                    Round(Icons.Rounded.Refresh, "Refresh") {
-                                        // What was on top moves down, so a refresh always shows something else.
-                                        NewsLook.pass(shown.orEmpty().take(6))
-                                        forced = true; stories = null; asked++
-                                    }
                                 }
                             }
                         }
@@ -195,8 +207,8 @@ internal fun NewsScreen() {
                             shown.isEmpty() -> item {
                                 Message(when {
                                     showRead -> "Stories you have read will be here."
-                                    all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and tap refresh."
-                                    else -> "You've read them all. Tap refresh for more."
+                                    all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and pull down."
+                                    else -> "You've read them all. Pull down for more."
                                 })
                             }
                             else -> items(shown, key = { it.link }) { one ->
@@ -204,6 +216,7 @@ internal fun NewsScreen() {
                                 if (NewsLook.layout == 0) Card(one, open) else Line(one, open)
                             }
                         }
+                    }
                     }
                     story?.let { Reader(it, { marks = true }, { sheet = 2 }) { story = null } }
                     if (marks) Highlights(onOpen = { story = it; marks = false }) { marks = false }

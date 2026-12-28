@@ -71,10 +71,10 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
         super.onCreate()
         // Audiomix: covers fetched ahead go two at a time, so those on the screen are never
         // kept waiting; when too many are asked for, the oldest are let go.
-        val ahead = kotlinx.coroutines.channels.Channel<String>(120, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
+        val ahead = kotlinx.coroutines.channels.Channel<String>(600, kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST)
         com.music.bitchord.ui.components.CoverWarm.load = { url -> ahead.trySend(url) }
         val warming = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
-        repeat(2) {
+        repeat(3) {
             warming.launch {
                 for (url in ahead) runCatching {
                     SingletonImageLoader.get(this@BitChordApplication).execute(
@@ -354,7 +354,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(300L * 1024 * 1024)
+                    .maxSizeBytes(600L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as

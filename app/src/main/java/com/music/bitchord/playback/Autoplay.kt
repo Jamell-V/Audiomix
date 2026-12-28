@@ -131,8 +131,8 @@ suspend fun loadAutoplayTracks(
             val idx = com.music.bitchord.data.stats.NewToYou.index()
             val queued = existing.map { it.videoId }.toHashSet()
             var fresh = com.music.bitchord.data.stats.NewToYou.rank(related, idx).filter { it.videoId !in queued }
-            if (fresh.size < limit) {
-                val hops = (fresh.take(2).ifEmpty { related.take(2) }).map { it.videoId }
+            if (fresh.size < limit || fresh.distinctBy(::leadArtist).size < limit) {
+                val hops = (fresh.distinctBy(::leadArtist).take(3).ifEmpty { related.take(3) }).map { it.videoId }
                 val more = kotlinx.coroutines.coroutineScope {
                     hops.map { id -> async { YtMusicRepository.radio(id, preferVideo = videos).getOrNull().orEmpty() } }.awaitAll()
                 }.flatten()
@@ -140,8 +140,12 @@ suspend fun loadAutoplayTracks(
                     .filter { it.videoId !in queued && it.videoId != seed }
                     .distinctBy { it.videoId }
             }
-            if (fresh.isNotEmpty()) related = fresh
+            val shaped = spread(existing, fresh, related.filter { com.music.bitchord.data.stats.NewToYou.isHeard(it, idx) }, idx, limit)
+            if (shaped.isNotEmpty()) related = shaped
         }.onFailure { if (it is CancellationException) throw it }
+    }
+    if (com.music.bitchord.ui.Customize.newOnlyRadio.value != 0) {
+        related = spread(existing, related, emptyList(), null, limit).ifEmpty { related }
     }
     var extra = QueueBuilder.extend(existing, related, limit, preferVideos = videos)
     if (extra.isEmpty()) {
@@ -162,6 +166,53 @@ suspend fun loadAutoplayTracks(
             playbackSourceId = seedSong.playbackSourceId,
         ).asQueueEntry(QueueTier.AUTOPLAY)
     })
+}
+
+private fun leadArtist(s: Song): String =
+    s.artist.lowercase().split(",", "&", " feat", " ft.", " x ", " and ", "\u2022").first().trim()
+
+/**
+ * Audiomix: the shape of a queue. One song an artist (a second only when there is nothing
+ * else), artists never played taking most places, and now and then one known song.
+ */
+private fun spread(
+    existing: List<Song>,
+    ranked: List<Song>,
+    known: List<Song>,
+    idx: com.music.bitchord.data.stats.NewToYou.Index?,
+    limit: Int,
+): List<Song> {
+    val count = HashMap<String, Int>()
+    existing.takeLast(25).forEach { count.merge(leadArtist(it), 1, Int::plus) }
+    val taken = existing.mapTo(HashSet()) { it.videoId }
+    val (mine, new) = ranked.filter { it.videoId !in taken }.partition {
+        idx != null && com.music.bitchord.data.stats.TasteMemory.artistKey(it) in idx.artists
+    }
+    // Two new artists to every familiar one.
+    val order = ArrayList<Song>()
+    var n = 0
+    var m = 0
+    while (n < new.size || m < mine.size) {
+        repeat(2) { if (n < new.size) order += new[n++] }
+        if (m < mine.size) order += mine[m++]
+    }
+    val out = ArrayList<Song>()
+    fun add(song: Song, cap: Int): Boolean {
+        val who = leadArtist(song)
+        if ((count[who] ?: 0) >= cap || out.any { it.videoId == song.videoId }) return false
+        count[who] = (count[who] ?: 0) + 1
+        out += song
+        return true
+    }
+    for (song in order) if (out.size < limit) add(song, 1)
+    for (song in order) if (out.size < minOf(limit, 8)) add(song, 2)
+    if (out.size > 4 && kotlin.random.Random.nextBoolean()) {
+        known.shuffled().firstOrNull { it.videoId !in taken && add(it, 1) }?.let {
+            out.remove(it)
+            out.add(4, it)
+        }
+    }
+    return out.take(limit)
 }
 
 /** Null for ordinary music; otherwise what follows a podcast episode, book chapter or long talk. */
@@ -229,7 +280,7 @@ suspend fun loadRadioStation(seedSong: Song, limit: Int): Result<List<Song>> {
         .map { it to kotlin.random.Random.nextDouble() + 0.6 * (idx?.let { i -> com.music.bitchord.data.stats.NewToYou.affinity(it, i) } ?: 0.0) }
         .sortedByDescending { it.second }
         .map { it.first }
-    val picked = QueueBuilder.extend(listOf(seedSong), mixed(unheard) + mixed(heard), limit)
+    val picked = QueueBuilder.extend(listOf(seedSong), spread(listOf(seedSong), mixed(unheard) + mixed(heard), emptyList(), idx, limit), limit)
     if (picked.isEmpty()) return loadAutoplayTracks(listOf(seedSong), seedSong, limit)
     // Once most of the pool has been dealt, it starts over.
     val now = picked.map { it.videoId }

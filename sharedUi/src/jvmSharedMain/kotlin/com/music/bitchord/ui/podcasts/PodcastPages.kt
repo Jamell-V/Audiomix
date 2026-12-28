@@ -229,7 +229,7 @@ private val Famous = listOf(
 internal suspend fun showsOf(category: PodcastCategory): List<PodcastShow> {
     val chart = if (category.term == null) Podcasts.top(category.genre) else emptyList()
     return chart.ifEmpty { Podcasts.search(category.term ?: category.title) }
-        .also { shows -> com.music.bitchord.ui.components.CoverWarm.warm(shows.take(8).map { it.art }) }
+        .also { shows -> com.music.bitchord.ui.components.CoverWarm.warm(shows.take(24).map { it.art }) }
 }
 
 /** The famous shows, filled in one by one. */

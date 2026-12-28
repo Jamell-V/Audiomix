@@ -187,6 +187,12 @@ internal object ExploreCovers {
     }
 }
 
+/** Tiles to a row, and whether the Discover card is on top; a wide screen changes both. */
+object BrowseLayout {
+    var columns = 2
+    var discover = true
+}
+
 /** Adds Discover and the Browse sections to Explore's list. */
 internal fun LazyListScope.appleExplore(
     categories: List<MoodGenre>,
@@ -194,12 +200,12 @@ internal fun LazyListScope.appleExplore(
     onCategoryClick: (MoodGenre) -> Unit,
     onSearch: ((String) -> Unit)?,
 ) {
-    item(key = "discover") { ExploreDiscover(refreshTick) }
+    if (BrowseLayout.discover) item(key = "discover") { ExploreDiscover(refreshTick) }
     // Audiomix: Podcasts, Audiobooks and the rest of Browse; no genre or year tiles.
     val open: (ExploreTile) -> Unit = { openTile(it) }
     BrowseSections.forEach { (heading, tiles) ->
         item(key = "explore-title-$heading") { SectionTitle(heading) }
-        items(tiles.chunked(2), key = { "ex-" + it.first().title }) { row -> TileRow(row, 2, refreshTick, open) }
+        items(tiles.chunked(BrowseLayout.columns), key = { "ex-" + it.first().title }) { row -> TileRow(row, BrowseLayout.columns, refreshTick, open) }
     }
     item(key = "end") { Spacer(Modifier.height(24.dp)) }
 }
@@ -234,7 +240,7 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
     var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
     LaunchedEffect(t.query) { if (cover == null && t.query != "news") cover = ExploreCovers.pick(t) }
     val color = Color(t.color)
-    val small = columns >= 3
+    val small = columns == 3 || columns == 4
     Box(
         modifier
             .aspectRatio(if (small) 0.82f else 1.25f)

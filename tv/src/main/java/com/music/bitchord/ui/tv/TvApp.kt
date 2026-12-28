@@ -60,6 +60,8 @@ import androidx.media3.session.MediaController
 import com.music.bitchord.R
 import com.music.bitchord.data.model.BrowseType
 import com.music.bitchord.data.settings.TvSettings
+import com.music.bitchord.playback.playSongs
+import kotlinx.coroutines.launch
 import com.music.bitchord.playback.PlayerState
 import com.music.bitchord.ui.MainViewModel
 import com.music.bitchord.ui.tv.components.LocalTvChrome
@@ -211,13 +213,18 @@ fun TvApp(
                         viewModel = viewModel,
                         mediaController = mediaController,
                         playerState = playerState,
-                        covered = isNowPlayingOpen,
+                        covered = isNowPlayingOpen || com.music.bitchord.ui.podcasts.PodcastNav.stack.isNotEmpty(),
                         onOpenNowPlaying = { isNowPlayingOpen = true },
                         onOpenAccount = {
                             sessionAuthenticated = false
                             showAccountDialog = true
                         },
                         onRunSetupAgain = { isRunningSetup = true },
+                    )
+                    TvPhonePages(
+                        mediaController = mediaController,
+                        behind = isNowPlayingOpen,
+                        onOpenNowPlaying = { isNowPlayingOpen = true },
                     )
                     AnimatedVisibility(
                         visible = isNowPlayingOpen,
@@ -254,6 +261,45 @@ fun TvApp(
             TvUpdateDialog(update = pendingUpdate, onDismiss = { updateDismissed = true })
         }
     }
+}
+
+/** Podcasts, audiobooks and News: the phone's own pages, worked with the remote. */
+@Composable
+private fun TvPhonePages(mediaController: MediaController?, behind: Boolean, onOpenNowPlaying: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val nav = com.music.bitchord.ui.podcasts.PodcastNav
+    androidx.compose.runtime.SideEffect {
+        nav.play = { songs, index ->
+            scope.launch { mediaController?.playSongs(songs, index) }
+            onOpenNowPlaying()
+        }
+    }
+    val focus = remember { FocusRequester() }
+    val pages = nav.stack.size
+    LaunchedEffect(pages, behind) {
+        if (pages > 0 && !behind) {
+            // The page fades in and may still be loading; try again until something takes focus.
+            repeat(8) {
+                delay(250)
+                if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
+            }
+        }
+    }
+    CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing) {
+        if (pages > 0) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = if (behind) 0f else 1f }
+                    .focusRequester(focus)
+                    .focusProperties { onEnter = { if (behind) cancelFocusChange() } }
+                    .focusGroup(),
+            ) {
+                com.music.bitchord.ui.podcasts.PodcastOverlay()
+            }
+        }
+    }
+    com.music.bitchord.beta.NewsNav.Host()
 }
 
 /**

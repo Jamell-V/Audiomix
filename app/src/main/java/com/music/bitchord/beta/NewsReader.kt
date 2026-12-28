@@ -63,6 +63,15 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.music.bitchord.ui.appear
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import kotlinx.coroutines.launch
 
 /** What a long press has picked: a place in one paragraph, and where on the screen it was. */
 private data class Picked(val block: Block, val at: Int, val x: Int, val y: Int)
@@ -96,7 +105,25 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
     val size = 17 * NewsLook.scale
     LaunchedEffect(story.link) { article = News.article(context, story) }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        // On TV the remote's up and down move through the article itself.
+        val tv = remember { isTelevision(context) }
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        val keys = remember { androidx.compose.ui.focus.FocusRequester() }
+        if (tv) LaunchedEffect(story.link) { kotlinx.coroutines.delay(120); runCatching { keys.requestFocus() } }
+        val remote = if (!tv) Modifier else Modifier
+            .onPreviewKeyEvent { e ->
+                val step = when (e.key) {
+                    Key.DirectionDown -> if (list.canScrollForward) 320f else 0f
+                    Key.DirectionUp -> if (list.canScrollBackward) -320f else 0f
+                    else -> 0f
+                }
+                if (step != 0f && e.type == KeyEventType.KeyDown) scope.launch { list.animateScrollBy(step) }
+                step != 0f
+            }
+            .focusRequester(keys)
+            .focusable()
+        LazyColumn(Modifier.fillMaxSize().then(remote), state = list, contentPadding = PaddingValues(start = if (tv) 160.dp else 20.dp, end = if (tv) 160.dp else 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)

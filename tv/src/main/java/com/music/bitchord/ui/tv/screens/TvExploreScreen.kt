@@ -62,13 +62,34 @@ fun TvExploreScreen(
     val selected by viewModel.selectedMoodGenre.collectAsState()
     val mood = selected
     if (mood == null) {
+        // The phone's own Explore: Podcasts, Audiobooks, News and every Browse tile.
         val explore by viewModel.explore.collectAsState()
-        TvMoodGrid(
-            state = explore,
-            onCategory = viewModel::openMoodGenre,
-            onRetry = { viewModel.loadExplore() },
-            modifier = modifier,
-        )
+        val list = androidx.compose.foundation.lazy.rememberLazyListState()
+        TvChromeScrollEffect(list)
+        com.music.bitchord.ui.screens.BrowseLayout.columns = 5
+        com.music.bitchord.ui.screens.BrowseLayout.discover = false
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing,
+        ) {
+            @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+            com.music.bitchord.ui.screens.ExploreScreen(
+                state = explore,
+                listState = list,
+                onCategoryClick = viewModel::openMoodGenre,
+                onRetry = { viewModel.loadExplore() },
+                refreshing = false,
+                onRefresh = { viewModel.loadExplore() },
+                pullState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState(),
+                contentPadding = PaddingValues(
+                    start = TvDimensions.SafeMarginHorizontal,
+                    end = TvDimensions.SafeMarginHorizontal,
+                    top = TvDimensions.ContentTop,
+                    bottom = 38.dp,
+                ),
+                modifier = modifier,
+                showTitle = false,
+            )
+        }
     } else {
         BackHandler { viewModel.closeMoodGenre() }
         TvMoodPage(

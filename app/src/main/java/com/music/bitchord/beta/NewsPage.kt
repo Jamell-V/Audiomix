@@ -125,6 +125,8 @@ internal fun NewsScreen() {
     ) {
         Paper {
             val cs = MaterialTheme.colorScheme
+            val indication = if (isTelevision(context)) TvRing else androidx.compose.foundation.LocalIndication.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides indication) {
             Surface(Modifier.fillMaxSize(), color = cs.background) {
                 // Black is left plain so it stays truly black.
                 val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
@@ -215,6 +217,7 @@ internal fun NewsScreen() {
                     }
                     Sheet(sheet == 2, "Reading", { sheet = 0 }) { ReadingLook() }
                 }
+            }
             }
         }
     }

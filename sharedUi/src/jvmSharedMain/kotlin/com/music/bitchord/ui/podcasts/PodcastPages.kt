@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.podcasts
 
+import androidx.compose.ui.focus.focusProperties
+
 import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.softTop
 import com.music.bitchord.ui.glassOver
@@ -648,6 +650,7 @@ fun PodcastOverlay() {
     Box(
         Modifier.fillMaxSize().prismPage(MaterialTheme.colorScheme.background)
             // Taps stop here rather than reaching the page underneath.
+            .focusProperties { canFocus = false }
             .clickable(remember { MutableInteractionSource() }, null) {},
     ) {
         places.SaveableStateProvider(PodcastNav.stack.size) {

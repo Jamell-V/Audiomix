@@ -3832,7 +3832,26 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return true
     }
 
+    /** Audiomix: every account at once, the one in use last. */
+    fun signOutAll() {
+        authStore.sessions.map { it.accountId }.filter { it != _activeAccountId.value }.forEach(::removeAccount)
+        signOut()
+    }
+
     fun removeAccount(accountId: String) {
+        // Leaving an account that is not in use must not move off the one that is.
+        val using = _activeAccountId.value
+        if (using != null && accountId != using) {
+            val kept = authStore.sessions.firstOrNull { it.accountId == using }
+            if (kept != null) {
+                authStore.removeAccount(accountId)
+                authStore.select(using, _activeProfileId.value)
+                authStore.cookie = kept.cookie
+                forgetListenerCache(accountId)
+                _googleAccounts.value = authStore.sessions
+                return
+            }
+        }
         val fallback = authStore.removeAccount(accountId)
         forgetListenerCache(accountId)
         _googleAccounts.value = authStore.sessions

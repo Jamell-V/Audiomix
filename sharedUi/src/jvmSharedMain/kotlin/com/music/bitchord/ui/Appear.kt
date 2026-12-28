@@ -25,7 +25,7 @@ import androidx.compose.ui.layout.positionInRoot
 import kotlinx.coroutines.delay
 import androidx.compose.ui.unit.dp
 
-/** Audiomix: things fade, rise and settle into place when they reach the screen, not before. */
+/** Audiomix: things rise and settle into place when they reach the screen, not before. */
 @Composable
 fun Modifier.appear(rise: Boolean = true): Modifier {
     val p = remember { Animatable(0f) }
@@ -42,8 +42,8 @@ fun Modifier.appear(rise: Boolean = true): Modifier {
         if (!seen && it.positionInRoot().y < it.findRootCoordinates().size.height - 8) seen = true
     }.graphicsLayer {
         val v = p.value
-        alpha = v
-        if (rise) translationY = (1f - v) * 18.dp.toPx()
+        // Never see-through: a fast scroll shows everything at once, only still rising.
+        if (rise) translationY = (1f - v) * 22.dp.toPx()
     }
 }
 

@@ -18,21 +18,20 @@ import java.io.File
 /** How News looks, and what has been read or passed over. All of it is remembered. */
 internal object NewsLook {
     val layouts = listOf("Big pictures", "Small pictures")
-    val sizes = listOf("Small" to 0.9f, "Normal" to 1f, "Large" to 1.15f, "Very large" to 1.3f)
+    const val SMALLEST = 0.85f
+    const val LARGEST = 1.6f
     val fonts = listOf("App" to 0, "Manrope" to R.font.prism_manrope, "Serif" to R.font.prism_fraunces,
         "Easy read" to R.font.prism_atkinson_hyperlegible_next, "Rounded" to R.font.prism_nunito, "Outfit" to R.font.prism_outfit)
     val papers = listOf("Same as app", "Light", "Dim", "Black")
 
     var layout by mutableStateOf(0)
         private set
-    var size by mutableStateOf(1)
+    var scale by mutableStateOf(1f)
         private set
     var font by mutableStateOf(0)
         private set
     var paper by mutableStateOf(0)
         private set
-
-    val scale: Float get() = sizes[size].second
 
     /** Read stories, the latest first. */
     val read = mutableStateListOf<Story>()
@@ -49,7 +48,8 @@ internal object NewsLook {
         loaded = true
         val p = prefs(context)
         layout = p.getInt("layout", 0).coerceIn(layouts.indices)
-        size = p.getInt("size", 1).coerceIn(sizes.indices)
+        // Sizes chosen before the slider carry over.
+        scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
         font = p.getInt("font", 0).coerceIn(fonts.indices)
         paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
@@ -62,7 +62,10 @@ internal object NewsLook {
     }
 
     fun setLayout(context: Context, i: Int) { layout = i; prefs(context).edit().putInt("layout", i).apply() }
-    fun setSize(context: Context, i: Int) { size = i; prefs(context).edit().putInt("size", i).apply() }
+    fun setScale(context: Context, to: Float) {
+        scale = to.coerceIn(SMALLEST, LARGEST)
+        prefs(context).edit().putFloat("scale", scale).apply()
+    }
     fun setFont(context: Context, i: Int) { font = i; prefs(context).edit().putInt("font", i).apply() }
     fun setPaper(context: Context, i: Int) { paper = i; prefs(context).edit().putInt("paper", i).apply() }
 

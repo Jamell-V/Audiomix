@@ -172,6 +172,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        if (packageName.endsWith(".dev")) com.music.bitchord.beta.News.warm(this)
         // Audiomix: these hold what the screens watch, and are also read in the background.
         // They are made here, on the main thread, before either happens: state first made
         // on another thread while a screen is drawing closes the app.

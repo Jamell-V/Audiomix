@@ -97,6 +97,50 @@ object News {
         }.awaitAll().flatten().distinctBy { it.link }.sortedByDescending { it.at }.take(100)
     }
 
+    /** The stories already on the phone, with no connection asked for. */
+    suspend fun saved(context: Context, topic: NewsTopic): List<Story> = withContext(Dispatchers.IO) {
+        topic.sources.flatMap { any ->
+            val feed = any as Feed
+            val kept = file(context, feed.url)
+            if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
+        }.distinctBy { it.link }.sortedByDescending { it.at }.take(100)
+    }
+
+    private var warming: Job? = null
+
+    /** On Wi-Fi, every region's latest stories and pictures are saved before News is even opened. */
+    fun warm(context: Context) {
+        val app = context.applicationContext
+        if (warming?.isActive == true) return
+        warming = background.launch {
+            kotlinx.coroutines.delay(6_000)
+            val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            if (net.activeNetwork == null || net.isActiveNetworkMetered) return@launch
+            val gate = Semaphore(3)
+            val lists = regions.map { topic -> runCatching { stories(app, topic, false) }.getOrDefault(emptyList()) }
+            // The top of every region first, then further down each.
+            val order = lists.flatMap { it.take(6) } + lists.flatMap { it.drop(6).take(12) }
+            order.distinctBy { it.link }.map { story -> launch { gate.withPermit { keep(app, story) } } }
+        }
+    }
+
+    private val ready = java.util.concurrent.ConcurrentHashMap<String, Article>()
+
+    /** The article as it can be shown this instant: the saved one, else what the feed carried. */
+    fun ready(story: Story): Article = ready[story.link] ?: Article(
+        story.image,
+        story.body.split("\n\n").filter { it.isNotBlank() }.ifEmpty { listOf(story.about) }.map { Block(it, null) },
+    )
+
+    private suspend fun keep(app: Context, story: Story) {
+        runCatching {
+            story.image?.let { keepPicture(app, it) }
+            val article = article(app, story)
+            article.lead?.let { keepPicture(app, it); if (story.image == null) leads[story.link] = it }
+            article.blocks.forEach { block -> block.picture?.let { keepPicture(app, it) } }
+        }
+    }
+
     private val picture = Regex("<img[^>]+src=[\"']([^\"']+)[\"']")
 
     private fun parse(xml: String, source: String): List<Story> {
@@ -184,7 +228,7 @@ object News {
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story): Article = withContext(Dispatchers.IO) {
-        kept(context, story) ?: run {
+        (kept(context, story)?.also { ready[story.link] = it }) ?: run {
             val page = fetch(story.link)
             val lead = story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") }
             val inside = page?.let { Regex("(?is)<article[\\s>].*</article>").find(it)?.value }
@@ -195,6 +239,7 @@ object News {
             val article = Article(lead, blocks.ifEmpty { listOf(Block(story.about, null)) })
             // Only a page that arrived is worth keeping; otherwise it is asked for again.
             if (page != null) {
+                ready[story.link] = article
                 val rows = JSONArray()
                 article.blocks.forEach { rows.put(JSONObject().put("text", it.text).put("picture", it.picture.orEmpty())) }
                 File(folder(context, "articles"), name(story.link)).writeText(JSONObject().put("lead", lead.orEmpty()).put("blocks", rows).toString())
@@ -248,16 +293,7 @@ object News {
         saving?.cancel()
         saving = background.launch {
             val gate = Semaphore(4)
-            stories.map { story ->
-                launch {
-                    gate.withPermit {
-                        story.image?.let { keepPicture(app, it) }
-                        val article = article(app, story)
-                        article.lead?.let { keepPicture(app, it); if (story.image == null) leads[story.link] = it }
-                        article.blocks.forEach { block -> block.picture?.let { keepPicture(app, it) } }
-                    }
-                }
-            }
+            stories.map { story -> launch { gate.withPermit { keep(app, story) } } }
         }
     }
 

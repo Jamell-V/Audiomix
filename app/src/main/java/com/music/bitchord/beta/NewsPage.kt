@@ -1,6 +1,33 @@
 package com.music.bitchord.beta
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.snapping.SnapPosition
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.material.icons.rounded.BusinessCenter
+import androidx.compose.material.icons.rounded.Devices
+import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.MonitorHeart
+import androidx.compose.material.icons.rounded.Movie
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Science
+import androidx.compose.material.icons.rounded.SportsSoccer
+import androidx.compose.material3.Slider
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.unit.IntOffset
+import com.music.bitchord.ui.appear
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -65,9 +92,10 @@ internal fun NewsScreen() {
     val context = LocalContext.current
     remember { NewsLook.load(context); News.tidy(context); true }
     var story by remember { mutableStateOf<Story?>(null) }
-    var options by remember { mutableStateOf(false) }
+    // 0 nothing, 1 subjects, 2 the reading look.
+    var sheet by remember { mutableIntStateOf(0) }
     Dialog(
-        onDismissRequest = { if (options) options = false else if (story != null) story = null else BetaNav.news = false },
+        onDismissRequest = { if (sheet != 0) sheet = 0 else if (story != null) story = null else BetaNav.news = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Paper {
@@ -86,6 +114,11 @@ internal fun NewsScreen() {
                     LaunchedEffect(topic, showRead) { list.scrollToItem(0) }
                     // Fetched when opened, and again every half hour while it stays open.
                     LaunchedEffect(topic, asked) {
+                        // What is already on the phone shows at once; newer stories follow.
+                        if (!forced) News.saved(context, topic).takeIf { it.isNotEmpty() }?.let {
+                            stories = NewsLook.order(it)
+                            updated = News.fetchedAt(context, topic)
+                        }
                         while (true) {
                             val got = NewsLook.order(News.stories(context, topic, forced))
                             forced = false
@@ -107,7 +140,7 @@ internal fun NewsScreen() {
                                     if (under.isNotEmpty()) Text(under.joinToString(" · "), fontSize = 12.sp, color = cs.onSurfaceVariant)
                                 }
                                 Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Round(Icons.Rounded.Tune, "Subjects and look") { options = true }
+                                    Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
                                     Round(Icons.Rounded.Refresh, "Refresh") {
                                         // What was on top moves down, so a refresh always shows something else.
                                         NewsLook.pass(shown.orEmpty().take(6))
@@ -141,11 +174,14 @@ internal fun NewsScreen() {
                             }
                         }
                     }
-                    story?.let { Reader(it, { options = true }) { story = null } }
-                    if (options) Options(topic, onSubject = { chosen ->
-                        if (chosen !== topic) { stories = null; topic = chosen }
-                        showRead = false; options = false
-                    }) { options = false }
+                    story?.let { Reader(it, { sheet = 2 }) { story = null } }
+                    Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
+                        Subjects(topic) { chosen ->
+                            if (chosen !== topic) { stories = null; topic = chosen }
+                            showRead = false; sheet = 0
+                        }
+                    }
+                    Sheet(sheet == 2, "Reading", { sheet = 0 }) { ReadingLook() }
                 }
             }
         }
@@ -190,21 +226,30 @@ private fun Round(icon: ImageVector, label: String, onClick: () -> Unit) {
     ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface) }
 }
 
-/** Chips that wrap onto the next line, so none is cut off; the chosen one lights as on Home. */
-@OptIn(ExperimentalLayoutApi::class)
+/**
+ * The regions in one row that swipes. Four pills fill the width exactly and the row comes to
+ * rest on a whole pill, so no word is left cut at the edge.
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Unit) {
-    FlowRow(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        names.forEach { name ->
-            val on = name == chosen
-            Text(
-                name, color = if (on) Color.White else MaterialTheme.colorScheme.onBackground, fontWeight = FontWeight.SemiBold, fontSize = 14.sp,
-                modifier = Modifier.prismChip(on).clickable { onChoose(name) }.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+    val row = rememberLazyListState()
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+        val gap = 6.dp
+        val width = (maxWidth - gap * 3) / 4
+        LazyRow(
+            Modifier.fillMaxWidth(), state = row, horizontalArrangement = Arrangement.spacedBy(gap),
+            flingBehavior = rememberSnapFlingBehavior(row, SnapPosition.Start),
+        ) {
+            items(names) { name ->
+                val on = name == chosen
+                Box(Modifier.width(width).height(32.dp).prismChip(on).clickable { onChoose(name) }, contentAlignment = Alignment.Center) {
+                    Text(
+                        name, color = if (on) Color.White else MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false,
+                    )
+                }
+            }
         }
     }
 }
@@ -212,27 +257,139 @@ private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Un
 @Composable
 private fun Message(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
 
-/** Subjects, and how News looks. */
+/** A panel that slides up from the bottom, leaving the page in view behind it. */
 @Composable
-private fun Options(topic: NewsTopic, onSubject: (NewsTopic) -> Unit, onBack: () -> Unit) {
+private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    AnimatedVisibility(open, enter = fadeIn(), exit = fadeOut()) {
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable(interactionSource = null, indication = null, onClick = onClose))
+    }
+    AnimatedVisibility(
+        open, Modifier.align(Alignment.BottomCenter),
+        enter = slideInVertically(tween(320, easing = FastOutSlowInEasing)) { it },
+        exit = slideOutVertically(tween(220)) { it },
+    ) {
+        var pulled by remember { mutableFloatStateOf(0f) }
+        val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        Column(
+            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface)
+                // Taps on the panel stay on the panel.
+                .clickable(interactionSource = null, indication = null) {},
+        ) {
+            // The handle and title can be dragged down to put the panel away.
+            Column(
+                Modifier.fillMaxWidth().draggable(
+                    rememberDraggableState { pulled = (pulled + it).coerceAtLeast(0f) }, Orientation.Vertical,
+                    onDragStopped = { if (pulled > 120f) onClose(); pulled = 0f },
+                ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(Modifier.padding(top = 10.dp).size(width = 40.dp, height = 4.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.18f)))
+                Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = cs.onSurface, modifier = Modifier.padding(top = 12.dp, bottom = 14.dp))
+            }
+            Column(
+                Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 22.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp), content = content,
+            )
+        }
+    }
+}
+
+private val subjectIcons = mapOf(
+    "Football" to Icons.Rounded.SportsSoccer, "Sports" to Icons.Rounded.EmojiEvents, "Music" to Icons.Rounded.MusicNote,
+    "Film" to Icons.Rounded.Movie, "Business" to Icons.Rounded.BusinessCenter, "Technology" to Icons.Rounded.Devices,
+    "Health" to Icons.Rounded.MonitorHeart, "Science" to Icons.Rounded.Science,
+)
+
+/** A small heading inside a panel. */
+@Composable
+private fun Heading(text: String) =
+    Text(text, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+/** A choice in a panel: filled when chosen. */
+@Composable
+private fun Choice(chosen: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    Box(
+        modifier.clip(shape).background(if (chosen) cs.primary.copy(alpha = 0.14f) else cs.onSurface.copy(alpha = 0.05f))
+            .border(1.5.dp, if (chosen) cs.primary else Color.Transparent, shape).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center, content = content,
+    )
+}
+
+/** Subjects as tiles, two to a row, and how the stories are laid out. */
+@Composable
+private fun Subjects(topic: NewsTopic, onSubject: (NewsTopic) -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxSize(), color = cs.background) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
-            Row(Modifier.padding(16.dp)) { Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
-            @Composable
-            fun Part(title: String, names: List<String>, chosen: String?, onChoose: (String) -> Unit) {
-                Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, color = cs.onBackground,
-                    textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 10.dp))
-                Chips(names, chosen, onChoose)
+    News.subjects.chunked(2).forEachIndexed { at, pair ->
+        Row(Modifier.fillMaxWidth().appear(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            pair.forEach { subject ->
+                val on = subject === topic
+                Choice(on, Modifier.weight(1f).height(54.dp), { onSubject(subject) }) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        subjectIcons[subject.name]?.let { Icon(it, null, tint = if (on) cs.primary else cs.onSurfaceVariant, modifier = Modifier.size(22.dp)) }
+                        Text(subject.name, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, maxLines = 1, modifier = Modifier.padding(start = 10.dp))
+                    }
+                }
             }
-            Part("Subjects", News.subjects.map { it.name }, topic.name) { name -> onSubject(News.subjects.first { it.name == name }) }
-            Part("Layout", NewsLook.layouts, NewsLook.layouts[NewsLook.layout]) { NewsLook.setLayout(context, NewsLook.layouts.indexOf(it)) }
-            val sizes = NewsLook.sizes.map { it.first }
-            Part("Text size", sizes, sizes[NewsLook.size]) { NewsLook.setSize(context, sizes.indexOf(it)) }
-            val fonts = NewsLook.fonts.map { it.first }
-            Part("Font", fonts, fonts[NewsLook.font]) { NewsLook.setFont(context, fonts.indexOf(it)) }
-            Part("Background", NewsLook.papers, NewsLook.papers[NewsLook.paper]) { NewsLook.setPaper(context, NewsLook.papers.indexOf(it)) }
+        }
+    }
+    Heading("Layout")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        NewsLook.layouts.forEachIndexed { i, name ->
+            Choice(NewsLook.layout == i, Modifier.weight(1f).height(46.dp), { NewsLook.setLayout(context, i) }) {
+                Text(name, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Text size, font and background, changing the page behind as they are touched. */
+@Composable
+private fun ReadingLook() {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    Heading("Text size")
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Choice(false, Modifier.size(42.dp), { NewsLook.setScale(context, NewsLook.scale - 0.05f) }) {
+            Text("A", color = cs.onSurface, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+        Slider(
+            value = NewsLook.scale, onValueChange = { NewsLook.setScale(context, it) },
+            valueRange = NewsLook.SMALLEST..NewsLook.LARGEST, modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+        )
+        Choice(false, Modifier.size(42.dp), { NewsLook.setScale(context, NewsLook.scale + 0.05f) }) {
+            Text("A", color = cs.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Heading("Font")
+    NewsLook.fonts.indices.chunked(3).forEach { row ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            row.forEach { i ->
+                val family = remember(i) { NewsLook.family(i) }
+                Choice(NewsLook.font == i, Modifier.weight(1f).height(62.dp), { NewsLook.setFont(context, i) }) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("Ag", color = cs.onSurface, fontSize = 20.sp, fontFamily = family, fontWeight = FontWeight.Bold)
+                        Text(NewsLook.fonts[i].first, color = cs.onSurfaceVariant, fontSize = 11.sp, maxLines = 1)
+                    }
+                }
+            }
+        }
+    }
+    Heading("Background")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black)
+        NewsLook.papers.forEachIndexed { i, name ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { NewsLook.setPaper(context, i) }.padding(4.dp)) {
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape)
+                        .then(swatches[i]?.let { Modifier.background(it) } ?: Modifier.background(Brush.linearGradient(listOf(Color(0xFFF7F7F8), Color(0xFF22242A)))))
+                        .border(if (NewsLook.paper == i) 3.dp else 1.dp, if (NewsLook.paper == i) cs.primary else cs.onSurface.copy(alpha = 0.2f), CircleShape),
+                )
+                Text(if (i == 0) "App" else name, color = cs.onSurface, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
         }
     }
 }
@@ -249,7 +406,7 @@ private fun Card(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
     val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).clickable(onClick = onClick)) {
+    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).clickable(onClick = onClick)) {
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.fillMaxWidth().aspectRatio(2.2f)) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
@@ -263,7 +420,7 @@ private fun Card(story: Story, onClick: () -> Unit) {
 private fun Line(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.appear().fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(story.title, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = (16 * k).sp, lineHeight = (21 * k).sp, fontWeight = FontWeight.SemiBold, color = cs.onBackground)
             Text("${story.source} · ${ago(story.at)}", color = cs.onSurfaceVariant, fontSize = 12.sp)
@@ -276,7 +433,7 @@ private fun Line(story: Story, onClick: () -> Unit) {
 private fun Reader(story: Story, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
-    var article by remember(story.link) { mutableStateOf<Article?>(null) }
+    var article by remember(story.link) { mutableStateOf(News.ready(story)) }
     val size = 17 * NewsLook.scale
     LaunchedEffect(story.link) { article = News.article(context, story) }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
@@ -292,12 +449,10 @@ private fun Reader(story: Story, onLook: () -> Unit, onBack: () -> Unit) {
             }
             item { Text(story.title, fontSize = (26 * NewsLook.scale).sp, lineHeight = (32 * NewsLook.scale).sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground) }
             item { Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-            (story.image ?: article?.lead)?.let { item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), ContentScale.FillWidth) } }
-            val blocks = article?.blocks
-            if (blocks == null) item { Text("Loading the story…", color = cs.onSurfaceVariant) }
-            else items(blocks) { block ->
-                if (block.picture != null) Picture(block.picture, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), ContentScale.FillWidth)
-                else Text(block.text, fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground)
+            (story.image ?: article.lead)?.let { item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), ContentScale.FillWidth) } }
+            items(article.blocks) { block ->
+                if (block.picture != null) Picture(block.picture, Modifier.appear().fillMaxWidth().clip(RoundedCornerShape(16.dp)), ContentScale.FillWidth)
+                else Text(block.text, fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground, modifier = Modifier.appear())
             }
             item {
                 Text(

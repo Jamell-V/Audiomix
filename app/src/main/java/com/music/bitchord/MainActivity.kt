@@ -1890,7 +1890,9 @@ private fun BitChordApp(
      */
     val startRadio: (Song) -> Unit = { song ->
         val originalController = controller
-        if (originalController != null && !refusedByHost()) {
+        if (originalController == null || refusedByHost()) {
+            com.music.bitchord.ui.components.RadioButton.loading = null
+        } else {
             val request = ++playRequestGeneration
             // Ignore AutoPlay's tail: it may legitimately grow while the
             // request is in flight and does not mean the listener chose a
@@ -1900,6 +1902,7 @@ private fun BitChordApp(
                 .filterNot { it.fromAutoplay }
                 .map { it.mediaId }
             scope.launch {
+              try {
                 val seed = song.copy(
                     radioName = song.title,
                     playbackSource = song.title,
@@ -1955,6 +1958,11 @@ private fun BitChordApp(
                 // Make this station — never the queue from before it — what a
                 // fresh process restores, even if it is killed immediately.
                 activeController.commitRadioQueue()
+                com.music.bitchord.ui.components.RadioButton.on = song.videoId
+                Toast.makeText(context, "New queue: songs like ${song.title}", Toast.LENGTH_SHORT).show()
+              } finally {
+                if (com.music.bitchord.ui.components.RadioButton.loading == song.videoId) com.music.bitchord.ui.components.RadioButton.loading = null
+              }
             }
         }
     }
@@ -7327,20 +7335,38 @@ private fun openArtistPage(
         }
         return
     }
-    if (artistLookup?.isActive == true) return
+    artistIds[clean.lowercase()]?.let {
+        open(it)
+        return
+    }
+    // One tap is enough: the page opens now and fills in when the artist is found.
+    onReady()
+    viewModel.openArtistPending(clean)
+    artistLookup?.cancel()
     artistLookup = scope.launch {
         val first = clean.substringBefore(",").substringBefore(" & ").substringBefore(" feat").trim()
-        val found = YtMusicRepository.findArtist(clean, videoId)
-            ?: first.takeIf { it != clean }?.let { YtMusicRepository.findArtist(it, videoId) }
+        val found = findArtistId(clean, videoId)
+        if (!viewModel.artistPending(clean)) return@launch
         if (found != null) {
-            open(found)
+            viewModel.resolveArtist(clean, found)
         } else {
             // No page of their own on YouTube: one is made from their songs.
             val songs = YtMusicRepository.songsBy(first)
-            onReady()
-            viewModel.openArtistByName(first, songs)
+            if (!viewModel.artistPending(clean)) return@launch
+            viewModel.openArtistByName(clean, songs)
         }
     }
+}
+
+/** Artists already looked up, so their page opens straight from the name. */
+private val artistIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+private suspend fun findArtistId(name: String, videoId: String?): String? {
+    val first = name.substringBefore(",").substringBefore(" & ").substringBefore(" feat").trim()
+    val found = YtMusicRepository.findArtist(name, videoId)
+        ?: first.takeIf { it != name }?.let { YtMusicRepository.findArtist(it, videoId) }
+    if (found != null) artistIds[name.lowercase()] = found
+    return found
 }
 
 /** Moves to a place along the song, read from the player so it matches the track playing now. */

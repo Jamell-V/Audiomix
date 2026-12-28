@@ -214,7 +214,7 @@ fun SongActionsMenu(
     var pickingSleepTimer by remember { mutableStateOf(false) }
     // The menu stays up after these; the button itself shows that it was done.
     var done by remember(song.videoId) { mutableStateOf(emptySet<String>()) }
-    val radio = { done = done + "radio"; onStartRadio() }
+    val radio = { RadioButton.loading = song.videoId; onStartRadio() }
     val next = { done = done + "next"; onPlayNext() }
     val queue = { done = done + "queue"; onAddToQueue() }
     // A menu has no pages to swap, so Song Info opens as a dialog.
@@ -356,7 +356,7 @@ fun SongActionsMenu(
             )
         }
         ActionRow(
-            icon = if ("radio" in done) SfIcons.Check else SfIcons.Radio,
+            icon = if (RadioButton.on == song.videoId) SfIcons.Check else SfIcons.Radio,
             label = stringResource(R.string.start_radio),
             accent = palette.accent,
             onClick = radio,
@@ -490,7 +490,16 @@ fun SongActionsMenu(
                     Toast.makeText(context, R.string.menu_report_copied, Toast.LENGTH_SHORT).show()
                 }
                 GroupedMenuQuickCircles {
-                    GroupedMenuQuickCircle(SfIcons.Radio, stringResource(R.string.menu_radio)) { radio() }
+                    GroupedMenuQuickCircle(
+                        icon = if (RadioButton.on == song.videoId) SfIcons.Check else SfIcons.Radio,
+                        label = when (song.videoId) {
+                            RadioButton.loading -> "Finding"
+                            RadioButton.on -> "Radio on"
+                            else -> stringResource(R.string.menu_radio)
+                        },
+                        ring = if (RadioButton.loading == song.videoId) 0f else null,
+                        on = RadioButton.on == song.videoId,
+                    ) { radio() }
                     DownloadCircle(song, isOffline, onDownload)
                     GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist), opens = true) { onAddToPlaylist() }
                     if (showSleepTimer) {
@@ -1198,3 +1207,9 @@ internal fun SheetHeading(text: String) {
 
 /** Audiomix keeps the song menu clean: cache removal, sleep timer, Automix overview and lyrics offset are not listed. */
 private const val SHOW_PLAYER_EXTRAS = false
+
+/** What the Radio button shows: which song's radio is being found, and which is playing. */
+object RadioButton {
+    var loading by androidx.compose.runtime.mutableStateOf<String?>(null)
+    var on by androidx.compose.runtime.mutableStateOf<String?>(null)
+}

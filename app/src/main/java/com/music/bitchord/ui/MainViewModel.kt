@@ -3007,7 +3007,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Audiomix: an artist page made from their songs, for one with no page to fetch. */
+    /** The artist page, up at once while their channel is still being looked for. */
+    fun openArtistPending(name: String) {
+        if (_detailStack.value.lastOrNull()?.browseId == "byname:$name") return
+        _detailStack.value += DetailPage(
+            browseId = "byname:$name",
+            title = name,
+            subtitle = "Artist",
+            thumbnailUrl = null,
+            songs = UiState.Loading,
+            type = BrowseType.ARTIST,
+        )
+    }
+
+    /** False once the listener has left the waiting page. */
+    fun artistPending(name: String): Boolean = _detailStack.value.lastOrNull()?.browseId == "byname:$name"
+
+    fun resolveArtist(name: String, found: String) {
+        _detailStack.value = _detailStack.value.filterNot { it.browseId == "byname:$name" }
+        openDetail(found, name, "Artist", null, BrowseType.ARTIST)
+    }
+
     fun openArtistByName(name: String, songs: List<Song>) {
+        _detailStack.value = _detailStack.value.filterNot { it.browseId == "byname:$name" }
         _detailStack.value += DetailPage(
             browseId = "byname:$name",
             title = name,
@@ -3188,7 +3210,31 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (thumbnailUrl == null) artwork = record?.thumbnailUrl ?: group?.thumbnailUrl
                 if (subtitle.isBlank()) credit = (record?.subtitle ?: group?.subtitle)?.ifBlank { null }
             }
-            val state = when {
+            /** An artist's top songs and shelves, put up while the full lists are still coming. */
+            var early: UiState<List<Song>>? = null
+            if (resolved == BrowseType.ARTIST && local == null && seen == null) {
+                YtMusicRepository.artistLanding(browseId).getOrNull()?.takeIf { it.songs.isNotEmpty() }?.let { page ->
+                    val first: UiState<List<Song>> = UiState.Success(page.songs.withArtwork(thumbnailUrl ?: page.thumbnailUrl))
+                    early = first
+                    _detailStack.value = _detailStack.value.map {
+                        if (it.browseId == browseId && it.songs is UiState.Loading) {
+                            it.copy(
+                                songs = first,
+                                sections = page.sections,
+                                thumbnailUrl = page.thumbnailUrl ?: it.thumbnailUrl,
+                                title = page.name ?: it.title,
+                                description = page.description,
+                                subscriberCountText = page.subscriberCountText,
+                                monthlyListenerCount = page.monthlyListenerCount,
+                                subscription = page.subscription,
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
+            var state = when {
                 local != null -> local
                 resolved == BrowseType.ARTIST -> {
                     YtMusicRepository.artistPage(browseId).fold(
@@ -3247,12 +3293,17 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+            // A page with a name on it should never be left without songs: their songs by name.
+            if (resolved == BrowseType.ARTIST && local == null && state is UiState.Error && early == null && title.isNotBlank()) {
+                val byName = runCatching { YtMusicRepository.songsBy(title) }.getOrNull().orEmpty()
+                if (byName.isNotEmpty()) state = UiState.Success(byName)
+            }
             // Update by id — the user may have pushed another page meanwhile.
             // A page showing its downloaded copy takes only a real listing: a
             // failed or empty fetch leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading ||
+                    (it.songs is UiState.Loading || (early != null && it.songs === early && state is UiState.Success) ||
                         ((onDevice.isNotEmpty() || (seen != null && it.songs === seen.songs)) && state is UiState.Success))
                 ) {
                     it.copy(

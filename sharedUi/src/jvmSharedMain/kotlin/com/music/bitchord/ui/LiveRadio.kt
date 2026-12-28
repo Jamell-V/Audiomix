@@ -21,6 +21,9 @@ object LiveRadio {
     /** Set by the app: goes to a place in what is kept, 1 being live. */
     var rewind: ((Float) -> Unit)? = null
 
+    /** Set by the app: told of each new song, so its page is ready before it is asked for. */
+    var onHeard: ((String) -> Unit)? = null
+
     /** Set by the app: opens the page of the song heard. */
     var openSong: ((String) -> Unit)? = null
 
@@ -32,7 +35,9 @@ object LiveRadio {
     fun heard(station: String, raw: String) {
         val title = raw.trim().trim('-').trim()
         val junk = title.length < 3 || title.none { it.isLetter() } || title.contains("advert", true) || title.startsWith("http")
-        air = station to if (junk) "" else title
+        val next = station to if (junk) "" else title
+        if (next != air && !junk) onHeard?.invoke(title)
+        air = next
     }
 
     fun songOn(station: String): String = air.second.takeIf { air.first == station }.orEmpty()

@@ -219,6 +219,8 @@ private fun spread(
 private suspend fun longFormNext(existing: List<Song>, seedSong: Song, limit: Int): Result<List<Song>>? {
     val id = seedSong.videoId
     // Episodes and chapters from the podcast directory are played by their own address.
+    // Radio brings its own queue of stations.
+    if (com.music.bitchord.beta.Radio.isRadio(id)) return Result.success(emptyList())
     if (id.startsWith("http")) {
         return runCatching { PodcastNav.after(seedSong, existing, limit) }
             .onFailure { if (it is CancellationException) throw it }

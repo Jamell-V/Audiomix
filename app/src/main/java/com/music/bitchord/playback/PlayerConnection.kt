@@ -900,6 +900,8 @@ fun Song.toMediaItem(): MediaItem {
     return MediaItem.Builder()
         .setMediaId(videoId)
         .setUri(resolvePlaybackUri(uriString, localPath))
+        // Audiomix: a live playlist stream, whose address may not say so.
+        .apply { if (videoId.endsWith("#radio-hls")) setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8) }
     .setMediaMetadata(
         MediaMetadata.Builder()
             .setTitle(title)

@@ -1,24 +1,16 @@
 package com.music.bitchord.beta
 
-import android.app.PendingIntent
-import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
-import android.net.Uri
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.CoroutineScope
+import com.music.bitchord.ui.podcasts.PodcastNav
+import com.music.bitchord.data.model.Song
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.media3.common.AudioAttributes
-import androidx.media3.common.C
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.common.MimeTypes
-import androidx.media3.common.PlaybackException
-import androidx.media3.common.Player
-import androidx.media3.exoplayer.ExoPlayer
-import androidx.media3.session.MediaSession
-import androidx.media3.session.MediaSessionService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
@@ -33,16 +25,17 @@ import java.util.concurrent.TimeUnit
 
 data class Station(
     val id: String, val name: String, val url: String, val logo: String?,
-    val country: String, val kind: String, val hls: Boolean,
+    val country: String, val kind: String, val hls: Boolean, val code: String = "",
 ) {
     fun json(): JSONObject = JSONObject().put("stationuuid", id).put("name", name).put("url_resolved", url)
-        .put("favicon", logo.orEmpty()).put("country", country).put("tags", kind).put("hls", if (hls) 1 else 0)
+        .put("favicon", logo.orEmpty()).put("country", country).put("tags", kind).put("hls", if (hls) 1 else 0).put("countrycode", code)
 
     companion object {
         fun of(o: JSONObject) = Station(
             o.optString("stationuuid"), o.optString("name").trim(), o.optString("url_resolved"),
             o.optString("favicon").takeIf { it.startsWith("https://") }, o.optString("country"),
             o.optString("tags").split(",").take(3).filter { it.isNotBlank() }.joinToString(", "), o.optInt("hls") == 1,
+            o.optString("countrycode").uppercase(),
         )
     }
 }
@@ -160,35 +153,88 @@ internal object Radio {
         prefs(context).edit().putString("favourites", rows.toString()).apply()
     }
 
-    private fun send(context: Context, action: String, station: Station? = null) {
-        val intent = Intent().setComponent(ComponentName(context, RadioService::class.java)).setAction(action)
-        station?.let { intent.putExtra("station", it.json().toString()) }
-        runCatching { context.startService(intent) }
+    /** Every station met this run, by its id in the queue. */
+    private val known = java.util.concurrent.ConcurrentHashMap<String, Station>()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private var queuing: Job? = null
+
+    /** A live stream's id in the player's queue: its address, marked so nothing saves or caches it. */
+    private val Station.queueId: String get() = url.substringBefore('#') + if (hls) "#radio-hls" else "#radio"
+
+    fun isRadio(id: String?): Boolean = id != null && id.substringAfter('#', "").startsWith("radio")
+
+    private fun song(station: Station): Song {
+        known[station.queueId] = station
+        return Song(station.queueId, station.name, listOf("Live radio", station.kind).filter { it.isNotBlank() }.joinToString(" · "), station.logo, null)
     }
 
+    /**
+     * Puts the station in the main player, then queues stations like it behind it, so next and
+     * previous move between them.
+     */
     fun play(context: Context, station: Station) {
         playing = station
         status = "Connecting…"
         on = true
-        BetaPlayback.pauseMusic()
-        send(context, RadioService.PLAY, station)
+        val first = song(station)
+        PodcastNav.start(listOf(first), 0)
+        queuing?.cancel()
+        queuing = scope.launch {
+            val like = similar(context.applicationContext, station)
+            BetaPlayback.queueAfter(first.videoId, like.map(::song))
+        }
+        CoroutineScope(Dispatchers.IO).launch { counted(station.id) }
     }
 
-    fun toggle(context: Context) {
-        val station = playing ?: return
-        if (on) send(context, RadioService.PAUSE) else play(context, station)
+    private val vague = setOf("radio", "fm", "am", "music", "online", "live", "internet radio", "web radio", "station", "zambia")
+
+    /** Mostly stations of the same kind, with one of another kind after every fifth. */
+    private suspend fun similar(context: Context, station: Station): List<Station> {
+        val kind = station.kind.split(",").map { it.trim().lowercase() }.firstOrNull { it.isNotEmpty() && it !in vague }
+        val nearby = station.code.takeIf { it.length == 2 }?.let { stations(context, Dial("Near", country = it), false) }.orEmpty()
+        val same = kind?.let { stations(context, Dial(it, tag = it), false) }.orEmpty()
+            // Its own country's come first.
+            .sortedByDescending { it.code == station.code }
+        val main = (if (same.isNotEmpty()) same else nearby).filter { it.url != station.url }.take(30)
+        val others = (nearby + stations(context, trending, false))
+            .filter { o -> o.url != station.url && (kind == null || !o.kind.contains(kind, true)) && main.none { it.url == o.url } }
+            .distinctBy { it.url }.shuffled().take(6)
+        val out = ArrayList<Station>()
+        var next = 0
+        main.forEachIndexed { i, one ->
+            out.add(one)
+            if (i % 5 == 4 && next < others.size) out.add(others[next++])
+        }
+        if (main.size < 5) out.addAll(others)
+        return out
     }
+
+    /** What the main player is on now, and whether it is sounding. */
+    fun follow(id: String?, title: String?, logo: String?, wants: Boolean, buffering: Boolean, failed: Boolean) {
+        if (!isRadio(id)) {
+            playing = null
+            on = false
+            status = ""
+            return
+        }
+        playing = known[id] ?: Station(id!!, title.orEmpty(), id.substringBefore('#'), logo, "", "", id.endsWith("hls"))
+        on = wants && !failed
+        status = when {
+            failed -> "This station isn't answering"
+            !wants -> "Paused"
+            buffering -> "Connecting…"
+            else -> "Live"
+        }
+    }
+
+    fun toggle(context: Context) = BetaPlayback.toggleRadio()
 
     fun stop(context: Context) {
-        send(context, RadioService.STOP)
+        queuing?.cancel()
+        BetaPlayback.stopRadio()
         playing = null
         on = false
         status = ""
-    }
-
-    /** Music started elsewhere; the radio gives way. */
-    fun quiet(context: Context) {
-        if (on) send(context, RadioService.PAUSE)
     }
 
     /** Lets the directory count this listen, which is how it ranks stations. */
@@ -197,84 +243,3 @@ internal object Radio {
     }
 }
 
-/**
- * The radio's own player, so a station carries on with the screen off and shows in the
- * notification. It is kept apart from the music player: a live stream is never cached,
- * downloaded ahead or added to the listening history.
- */
-class RadioService : MediaSessionService() {
-    private var session: MediaSession? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        val player = ExoPlayer.Builder(this)
-            .setAudioAttributes(AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), true)
-            .setHandleAudioBecomingNoisy(true)
-            .setWakeMode(C.WAKE_MODE_NETWORK)
-            .build()
-        player.addListener(object : Player.Listener {
-            override fun onEvents(p: Player, events: Player.Events) {
-                if (Radio.playing == null) return
-                Radio.on = p.playWhenReady && p.playbackState != Player.STATE_IDLE && p.playbackState != Player.STATE_ENDED
-                Radio.status = when {
-                    p.playerError != null -> "This station isn't answering"
-                    !p.playWhenReady -> "Paused"
-                    p.playbackState == Player.STATE_BUFFERING -> "Connecting…"
-                    else -> "Live"
-                }
-            }
-
-            override fun onPlayerError(error: PlaybackException) {
-                Radio.on = false
-                Radio.status = "This station isn't answering"
-            }
-        })
-        val made = MediaSession.Builder(this, player).setId("audiomix-radio")
-        packageManager.getLaunchIntentForPackage(packageName)?.let {
-            made.setSessionActivity(PendingIntent.getActivity(this, 41, it, PendingIntent.FLAG_IMMUTABLE))
-        }
-        session = made.build().also(::addSession)
-    }
-
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo) = session
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        super.onStartCommand(intent, flags, startId)
-        val player = session?.player ?: return START_NOT_STICKY
-        when (intent?.action) {
-            PLAY -> runCatching {
-                val station = Station.of(JSONObject(intent.getStringExtra("station")!!))
-                val item = MediaItem.Builder().setMediaId(station.id).setUri(station.url)
-                    .setMediaMetadata(
-                        MediaMetadata.Builder().setTitle(station.name).setArtist("Live radio")
-                            .setArtworkUri(station.logo?.let(Uri::parse)).build(),
-                    )
-                if (station.hls) item.setMimeType(MimeTypes.APPLICATION_M3U8)
-                player.setMediaItem(item.build())
-                player.prepare()
-                player.play()
-                Thread { Radio.counted(station.id) }.start()
-            }
-            PAUSE -> player.pause()
-            STOP -> {
-                player.stop()
-                player.clearMediaItems()
-                stopSelf()
-            }
-        }
-        return START_NOT_STICKY
-    }
-
-    override fun onDestroy() {
-        session?.let { it.player.release(); it.release() }
-        session = null
-        Radio.on = false
-        super.onDestroy()
-    }
-
-    companion object {
-        const val PLAY = "com.audiomix.radio.PLAY"
-        const val PAUSE = "com.audiomix.radio.PAUSE"
-        const val STOP = "com.audiomix.radio.STOP"
-    }
-}

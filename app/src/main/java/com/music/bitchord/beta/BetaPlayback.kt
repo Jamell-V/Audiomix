@@ -1,6 +1,7 @@
 package com.music.bitchord.beta
 
 import android.content.Context
+import com.music.bitchord.playback.toMediaItem
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -42,10 +43,14 @@ object BetaPlayback : SensorEventListener {
 
     fun attach(context: Context, of: Player) {
         player = of
-        val app = context.applicationContext
         of.addListener(object : Player.Listener {
-            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (playWhenReady) Radio.quiet(app)
+            override fun onEvents(player: Player, events: Player.Events) {
+                val item = player.currentMediaItem
+                Radio.follow(
+                    item?.mediaId, item?.mediaMetadata?.title?.toString(), item?.mediaMetadata?.artworkUri?.toString(),
+                    player.playWhenReady && player.playbackState != Player.STATE_IDLE,
+                    player.playbackState == Player.STATE_BUFFERING, player.playerError != null,
+                )
             }
         })
         manager = context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
@@ -53,9 +58,27 @@ object BetaPlayback : SensorEventListener {
         main.post(tick)
     }
 
-    /** The radio is starting; the music gives way. */
-    fun pauseMusic() {
-        main.post { player?.pause() }
+    /** Adds [songs] to the queue once [first] is the one playing. */
+    fun queueAfter(first: String, songs: List<Song>) {
+        var tries = 0
+        main.post(object : Runnable {
+            override fun run() {
+                val p = player ?: return
+                if (p.currentMediaItem?.mediaId == first) p.addMediaItems(songs.map { it.toMediaItem() })
+                else if (++tries < 40) main.postDelayed(this, 250)
+            }
+        })
+    }
+
+    fun toggleRadio() {
+        main.post {
+            val p = player ?: return@post
+            if (p.playWhenReady && p.playerError == null) p.pause() else { p.prepare(); p.play() }
+        }
+    }
+
+    fun stopRadio() {
+        main.post { player?.let { if (Radio.isRadio(it.currentMediaItem?.mediaId)) { it.stop(); it.clearMediaItems() } } }
     }
 
     fun detach() {

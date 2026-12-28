@@ -82,6 +82,7 @@ object ListeningRecorder {
         if (step <= 0L) return
         playedThisTrack += step
 
+        if (com.music.bitchord.beta.Radio.isRadio(song.videoId)) return
         val length = durationMs.takeIf { it > 0 } ?: song.durationMillis()
         val threshold = if (length > 0) {
             min(length / 2, PLAY_CEILING_MS).coerceAtLeast(PLAY_FLOOR_MS)

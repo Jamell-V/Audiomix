@@ -1,7 +1,8 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.softTop
@@ -1325,39 +1326,50 @@ private fun ListCard(card: Card, onClick: () -> Unit, onHold: () -> Unit) {
 private fun isLight() = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
 /**
- * The photo and the chips, pinned above the feed. Radio and News sit among the filters and
- * open their own pages. All of them share one row, sized to the screen so none is cut off.
+ * The photo and the chips, pinned above the feed. A swipe along the chips trades the filters for
+ * Radio and News, which open their own pages. They fade over, so none is ever cut at an edge.
  */
 @Composable
 private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onBackground
     val chip = if (isLight()) ink.copy(alpha = 0.08f) else Color(0xFF2A2A2A)
+    var more by rememberSaveable { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().prismPage(MaterialTheme.colorScheme.background).windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets())
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.size(32.dp).clip(CircleShape).background(chip).glassPane(CircleShape).clickable(onClick = onProfile), contentAlignment = Alignment.Center) {
             if (avatarUrl != null) AsyncImage(avatarUrl, "Profile", contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Person, "Profile", tint = ink, modifier = Modifier.size(20.dp))
         }
-        fun filter(name: String, i: Int) = Triple(name, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
-        fun page(name: String, open: (() -> Unit)?) = open?.let { Triple(name, false, it) }
-        val chips = listOfNotNull(
-            filter("All", 0), filter("Music", 1), page("Radio", RadioEntry.open),
-            filter("Podcasts", 2), page("News", NewsEntry.open), filter("Audiobooks", 3),
-        )
-        BoxWithConstraints(Modifier.weight(1f)) {
-            // Letters follow the room there is, whatever the phone's own text size.
-            val letters = with(LocalDensity.current) { minOf(13.dp, maxWidth / 27).toSp() }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                chips.forEach { (name, on, tap) ->
-                    Box(
-                        Modifier.weight(name.length + 2.5f).height(33.dp).prismChip(on).clickable { tap() },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(name, color = if (on) Color.White else ink, fontSize = letters, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
+        Box(
+            Modifier.weight(1f).pointerInput(Unit) {
+                var moved = 0f
+                detectHorizontalDragGestures(
+                    onDragStart = { moved = 0f },
+                    onDragEnd = { if (moved < -40f) more = true else if (moved > 40f) more = false },
+                ) { change, by -> change.consume(); moved += by }
+            },
+        ) {
+            androidx.compose.animation.Crossfade(more, label = "filters") { extra ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    @Composable
+                    fun RowScope.one(name: String, share: Float, on: Boolean, tap: () -> Unit) {
+                        Box(Modifier.weight(share + 3f).height(33.dp).prismChip(on).clickable(onClick = tap), contentAlignment = Alignment.Center) {
+                            Text(name, color = if (on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, softWrap = false)
+                        }
+                    }
+                    if (!extra) {
+                        listOf("All" to 3f, "Music" to 5f, "Podcasts" to 7f, "Audiobooks" to 9f).forEachIndexed { i, (name, share) ->
+                            one(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
+                        }
+                    } else {
+                        RadioEntry.open?.let { open -> one("Radio", 5f, false, open) }
+                        NewsEntry.open?.let { open -> one("News", 4f, false, open) }
+                        // The rest of the line stays empty, so these keep the others' size.
+                        Spacer(Modifier.weight(21f))
                     }
                 }
             }

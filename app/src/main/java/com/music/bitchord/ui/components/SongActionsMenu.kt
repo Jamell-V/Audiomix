@@ -209,6 +209,8 @@ fun SongActionsMenu(
     onListenTogether: (() -> Unit)? = null,
     onPlayerSettings: (() -> Unit)? = null,
     onPlayTagged: (List<Song>) -> Unit = {},
+    /** Rows a caller adds under the menu's own: the television's equalizer and timers. */
+    extraRows: List<Triple<androidx.compose.ui.graphics.vector.ImageVector, String, () -> Unit>> = emptyList(),
 ) {
     var showingSongInfo by remember(song.videoId) { mutableStateOf(false) }
     var pickingSleepTimer by remember { mutableStateOf(false) }
@@ -568,6 +570,7 @@ fun SongActionsMenu(
                 SheetTrackHeader(song, subtitleColor = palette.onBackgroundVariant)
                 PrismPanes {
                     rows()
+                    extraRows.forEach { (icon, label, action) -> ActionRow(icon = icon, label = label, accent = palette.accent, onClick = action) }
                 }
             }
         }

@@ -1,5 +1,11 @@
 package com.music.bitchord.ui.tv.dialogs
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.focusRequester
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -136,115 +142,53 @@ fun TvSongActionMenuDialog(
         SongSheet.Actions -> Unit
     }
 
-    TvDialog(title = song.title, message = song.artist.ifBlank { null }, onDismissRequest = onDismiss) {
-        TvArtwork(
-            url = song.thumbnailUrl,
-            px = 320,
-            shape = RoundedCornerShape(8.dp),
-            modifier = Modifier
-                .padding(bottom = 18.dp)
-                .size(77.dp),
-        )
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 288.dp),
-            verticalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            item {
-                TvListRow(
-                    title = "Play Next",
-                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.Queue,
-                    modifier = Modifier.tvInitialFocus(),
-                    onClick = {
-                        mediaController?.let { it.addMediaItem(it.currentMediaItemIndex + 1, song.toMediaItem()) }
-                        onDismiss()
-                    },
-                )
+    // The phone's own song menu, in a window of its own.
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val signedIn by viewModel.signedIn.collectAsState()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onDismiss) {
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            repeat(8) {
+                kotlinx.coroutines.delay(100)
+                if (runCatching { focus.requestFocus() }.getOrDefault(false)) return@LaunchedEffect
             }
-            item {
-                TvListRow(
-                    title = "Play Last",
-                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.QueuePlay,
-                    onClick = {
-                        mediaController?.addMediaItem(song.toMediaItem())
-                        onDismiss()
-                    },
-                )
-            }
-            item {
-                TvListRow(
-                    title = "Start Station",
-                    trailingIcon = com.music.bitchord.ui.icons.BitChordIcons.TabRadio,
-                    onClick = {
+        }
+        androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.LocalIndication provides com.music.bitchord.beta.TvRing) {
+            androidx.compose.foundation.layout.Box(
+                Modifier
+                    .width(420.dp)
+                    .heightIn(max = 480.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .focusRequester(focus)
+                    .focusGroup(),
+            ) {
+                com.music.bitchord.ui.components.SongActionsMenu(
+                    song = song,
+                    signedIn = signedIn,
+                    likeStatus = if (isLiked) LikeStatus.LIKE else viewModel.likeStatusOf(song.videoId),
+                    onPlayNext = { mediaController?.let { it.addMediaItem(it.currentMediaItemIndex + 1, song.toMediaItem()) } },
+                    onAddToQueue = { mediaController?.addMediaItem(song.toMediaItem()) },
+                    onStartRadio = {
                         val controller = mediaController
                         if (controller != null) scope.launch { controller.startStation(song) }
-                        onDismiss()
                     },
-                )
-            }
-            item {
-                TvListRow(
-                    title = if (isLiked) "Unlove" else "Love",
-                    trailingIcon = if (isLiked) com.music.bitchord.ui.icons.BitChordIcons.HeartFilled else com.music.bitchord.ui.icons.BitChordIcons.Heart,
-                    onClick = {
-                        onToggleLike()
-                        onDismiss()
-                    },
-                )
-            }
-            item {
-                TvListRow(
-                    title = "Add to Playlist…",
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.LibraryAdd,
-                    onClick = { sheet = SongSheet.Playlist },
-                )
-            }
-            if (onOpenAlbum != null) {
-                item {
-                    TvListRow(
-                        title = "Go to Album",
-                        trailingIcon = com.music.bitchord.ui.icons.Sym.MusicNote,
-                        onClick = {
-                            onDismiss()
-                            onOpenAlbum(song.albumId.orEmpty())
+                    onDownload = { com.music.bitchord.download.Downloads.enqueue(context, song) },
+                    onToggleLike = onToggleLike,
+                    onToggleDislike = { viewModel.toggleDislike(song.videoId) },
+                    onAddToPlaylist = { sheet = SongSheet.Playlist },
+                    onOpenAlbum = { id -> onDismiss(); onOpenAlbum?.invoke(id) },
+                    onOpenArtist = { id -> onDismiss(); onOpenArtist?.invoke(id) },
+                    extraRows = listOf(
+                        Triple(com.music.bitchord.ui.icons.Sym.Tune, "Equalizer") { sheet = SongSheet.Equalizer },
+                        Triple(
+                            com.music.bitchord.ui.icons.Sym.Timer,
+                            if (sleepDeadline != null || sleepAfterTrack) "Sleep timer (on)" else "Sleep timer",
+                        ) { sheet = SongSheet.Sleep },
+                        Triple(com.music.bitchord.ui.icons.Sym.Info, if (nerdStats) "Stats for Nerds (on)" else "Stats for Nerds") {
+                            AppSettings.setShowNerdStats(!nerdStats)
                         },
-                    )
-                }
-            }
-            if (onOpenArtist != null) {
-                item {
-                    TvListRow(
-                        title = "Go to Artist",
-                        trailingIcon = com.music.bitchord.ui.icons.Sym.Person,
-                        onClick = {
-                            onDismiss()
-                            onOpenArtist(song.artistId.orEmpty())
-                        },
-                    )
-                }
-            }
-            item {
-                TvListRow(
-                    title = "Equalizer",
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.Tune,
-                    onClick = { sheet = SongSheet.Equalizer },
-                )
-            }
-            item {
-                TvListRow(
-                    title = "Sleep Timer",
-                    value = if (sleepDeadline != null || sleepAfterTrack) "On" else "Off",
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.Timer,
-                    onClick = { sheet = SongSheet.Sleep },
-                )
-            }
-            item {
-                TvListRow(
-                    title = "Stats for Nerds",
-                    value = if (nerdStats) "On" else "Off",
-                    trailingIcon = com.music.bitchord.ui.icons.Sym.Info,
-                    onClick = { AppSettings.setShowNerdStats(!nerdStats) },
+                    ),
                 )
             }
         }
@@ -258,7 +202,7 @@ private enum class SongSheet { Actions, Playlist, Sleep, Equalizer }
  * it, with the song itself first. If it's already the one playing, it keeps
  * playing and only the rest of the queue is replaced.
  */
-private suspend fun MediaController.startStation(song: Song) {
+internal suspend fun MediaController.startStation(song: Song) {
     val related = YtMusicRepository.radio(song.videoId).getOrNull()
         ?.filterNot { it.videoId == song.videoId }
         ?: return

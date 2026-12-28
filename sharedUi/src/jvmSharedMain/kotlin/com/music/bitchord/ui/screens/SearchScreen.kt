@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.ui.components.prismChip
 import androidx.compose.foundation.layout.widthIn
 import com.music.bitchord.ui.appear
@@ -1120,30 +1121,42 @@ private fun BrowseRow(item: BrowseItem, onClick: () -> Unit, onLongPress: (() ->
 /** How far an addon row the quality setting won't play is dimmed; Material's disabled level. */
 private const val BLOCKED_ROW_ALPHA = 0.38f
 
-/** The kinds of result, as roomy pills that wrap to a second line, so no word is ever cut. */
-@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+/**
+ * The kinds of result, in one row that swipes. Five small pills fill the width exactly and the
+ * row always comes to rest on a whole pill, so no word is left cut at the edge.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun SearchFilterChips(filter: SearchFilter, onFilterChange: (SearchFilter) -> Unit) {
-    androidx.compose.foundation.layout.FlowRow(
-        Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 4.dp, bottom = 8.dp),
-        horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
+    val list = androidx.compose.foundation.lazy.rememberLazyListState()
+    androidx.compose.foundation.layout.BoxWithConstraints(
+        Modifier.fillMaxWidth().padding(start = PAGE_GUTTER, end = PAGE_GUTTER, top = 2.dp, bottom = 8.dp),
     ) {
-        SearchFilter.entries.forEach { option ->
-            val on = option == filter
-            androidx.compose.foundation.layout.Box(
-                Modifier.height(36.dp).prismChip(on).clickable { onFilterChange(option) }.padding(horizontal = 18.dp),
-                contentAlignment = androidx.compose.ui.Alignment.Center,
-            ) {
-                // "All" is a short word; it is given the width of a proper pill.
-                Text(
-                    option.label,
-                    modifier = Modifier.widthIn(min = 34.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (on) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onBackground,
-                    maxLines = 1,
-                )
+        val gap = 6.dp
+        val width = (maxWidth - gap * 4) / 5
+        androidx.compose.foundation.lazy.LazyRow(
+            Modifier.fillMaxWidth(),
+            state = list,
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(gap),
+            flingBehavior = androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior(
+                list, androidx.compose.foundation.gestures.snapping.SnapPosition.Start,
+            ),
+        ) {
+            items(SearchFilter.entries.size) { index ->
+                val option = SearchFilter.entries[index]
+                val on = option == filter
+                androidx.compose.foundation.layout.Box(
+                    Modifier.width(width).height(30.dp).prismChip(on).clickable { onFilterChange(option) },
+                    contentAlignment = androidx.compose.ui.Alignment.Center,
+                ) {
+                    Text(
+                        option.label,
+                        style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 0.sp),
+                        color = if (on) androidx.compose.ui.graphics.Color.White else MaterialTheme.colorScheme.onBackground,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
     }

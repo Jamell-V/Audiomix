@@ -20,6 +20,8 @@ object RadioNav {
             open = true
         }
         Radio.load(app)
+        RadioTape.init(app)
+        com.music.bitchord.ui.LiveRadio.openSong = { RadioSong.heard = it }
     }
 
     /** Draws the radio when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */
@@ -30,6 +32,9 @@ object RadioNav {
             hosts.add(me)
             onDispose { hosts.remove(me) }
         }
-        if (open && hosts.firstOrNull() === me) RadioScreen()
+        if (hosts.firstOrNull() === me) {
+            if (open) RadioScreen()
+            RadioSongPage()
+        }
     }
 }

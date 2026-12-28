@@ -567,7 +567,7 @@ private fun NowPlaying() {
             Text(time, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1)
             val chosen by Customize.yearProgress.collectAsState()
             val flow by Customize.barMain.collectAsState()
-            LiveBar(flow, Modifier.weight(1f).padding(horizontal = 8.dp), chosen)
+            LiveBar(flow, Modifier.weight(1f).padding(horizontal = 8.dp), chosen, seek = true)
             Text("LIVE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LiveRed, maxLines = 1)
         }
         com.music.bitchord.ui.components.OnAirLine(Radio.idOf(station), cs.onSurface)

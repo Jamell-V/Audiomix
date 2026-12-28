@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import com.music.bitchord.ui.glassOver
@@ -1329,8 +1330,6 @@ private fun isLight() = MaterialTheme.colorScheme.background.luminance() > 0.5f
 private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onBackground
     val chip = if (isLight()) ink.copy(alpha = 0.08f) else Color(0xFF2A2A2A)
-    var second by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
-    androidx.compose.runtime.LaunchedEffect(chosen) { if (chosen == 0) second = false }
     Row(
         Modifier.fillMaxWidth().prismPage(MaterialTheme.colorScheme.background).windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets())
             .padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
@@ -1342,29 +1341,27 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
             else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Person, "Profile", tint = ink, modifier = Modifier.size(20.dp))
         }
         fun filter(name: String, share: Float, i: Int) = HomeChip(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
-        // Four at a time; Audiobooks comes with a swipe.
+        // Four fill the screen; Audiobooks and News wait off the edge and scroll in.
         val chips = listOfNotNull(
             filter("All", 6f, 0), filter("Music", 8f, 1), RadioEntry.open?.let { HomeChip("Radio", 8f, false, it) }, filter("Podcasts", 10f, 2),
+            filter("Audiobooks", 13f, 3), NewsEntry.open?.let { HomeChip("News", 9f, false, it) },
         )
-        val later = filter("Audiobooks", 12f, 3)
-        Box(
-            Modifier.weight(1f).pointerInput(Unit) {
-                var dragged = 0f
-                detectHorizontalDragGestures(
-                    onDragStart = { dragged = 0f },
-                    onDragEnd = { if (dragged < -40f) second = true else if (dragged > 40f) second = false },
-                ) { change, amount -> change.consume(); dragged += amount }
-            },
-        ) {
-            androidx.compose.animation.Crossfade(second, label = "chips") { turned ->
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    (if (turned) listOf(later) else chips).forEach { c ->
-                        Box(
-                            (if (turned) Modifier.fillMaxWidth(0.34f) else Modifier.weight(c.share)).height(33.dp).prismChip(c.on).clickable { c.tap() },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(c.name, color = if (c.on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
-                        }
+        val scroll = androidx.compose.foundation.rememberScrollState()
+        // Let go halfway and it glides to the nearer end, so no chip rests cut at an edge.
+        androidx.compose.runtime.LaunchedEffect(scroll.isScrollInProgress) {
+            if (!scroll.isScrollInProgress && scroll.value > 0 && scroll.value < scroll.maxValue) {
+                scroll.animateScrollTo(if (scroll.value > scroll.maxValue / 2) scroll.maxValue else 0)
+            }
+        }
+        androidx.compose.foundation.layout.BoxWithConstraints(Modifier.weight(1f)) {
+            val unit = (maxWidth - 21.dp) / 32f
+            Row(Modifier.horizontalScroll(scroll), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                chips.forEach { c ->
+                    Box(
+                        Modifier.width(unit * c.share + if (c.name == "News") 7.dp else 0.dp).height(33.dp).prismChip(c.on).clickable { c.tap() },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(c.name, color = if (c.on) Color.White else ink, fontSize = 13.sp, fontWeight = FontWeight.Medium, softWrap = false, maxLines = 1)
                     }
                 }
             }

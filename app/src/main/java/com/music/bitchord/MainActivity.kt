@@ -1543,26 +1543,10 @@ private fun BitChordApp(
     }
 
     val scope = rememberCoroutineScope()
-    // Audiomix: the song heard on the radio is looked up and liked, only if it is plainly the same one.
+    // Audiomix: the radio's song page uses the same hearts as everywhere else.
     SideEffect {
-        com.music.bitchord.ui.LiveRadio.findAndLike = { heard ->
-            val air = com.music.bitchord.ui.LiveRadio
-            air.answer = heard to "Finding"
-            scope.launch {
-                val song = com.music.bitchord.data.YtMusicRepository.search(heard, com.music.bitchord.data.model.SearchFilter.SONGS)
-                    .getOrNull().orEmpty()
-                    .filterIsInstance<com.music.bitchord.data.model.SearchResult.Track>()
-                    .map { it.song }
-                    .take(6)
-                    .firstOrNull { air.matches(heard, it.title, it.artist) }
-                if (song == null) {
-                    air.answer = heard to "Couldn't find it"
-                } else {
-                    if (likeStatusOf(song) != LikeStatus.LIKE) toggleLikeOf(song)
-                    air.answer = heard to "Added to Liked Songs"
-                }
-            }
-        }
+        com.music.bitchord.beta.RadioSong.like = toggleLikeOf
+        com.music.bitchord.beta.RadioSong.liked = { likeStatusOf(it) == LikeStatus.LIKE }
     }
 
     // Copies tracks to the WebDAV server, leaving the local files alone.
@@ -5389,18 +5373,19 @@ private fun BitChordApp(
                 // Audiomix: Sing takes the lead vocal out and leaves the band.
                 onSing = if (fromPlayer && !fromQueue) {
                     {
-                        val on = com.music.bitchord.ui.Customize.karaoke.value == 1
-                        AppSettings.setCustom("karaoke", if (on) 0 else 1)
+                        // Each tap goes one level up, and after Max back to off.
+                        val level = (com.music.bitchord.ui.Customize.karaoke.value + 1) % 5
+                        AppSettings.setCustom("karaoke", level)
                         Toast.makeText(
                             context,
-                            if (on) R.string.menu_sing_off else R.string.menu_sing_on,
+                            listOf("Karaoke off", "Vocal removal: Low", "Vocal removal: Medium", "Vocal removal: High", "Vocal removal: Max")[level],
                             Toast.LENGTH_SHORT,
                         ).show()
                     }
                 } else {
                     null
                 },
-                singing = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value == 1,
+                singing = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value > 0,
                 onLyricsOffset = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null

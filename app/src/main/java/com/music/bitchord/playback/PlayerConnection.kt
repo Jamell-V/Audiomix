@@ -872,6 +872,8 @@ fun Song.toMediaItem(): MediaItem {
         ?: Downloads.verifiedSavedUri(videoId)
     val uriString = offlineUri ?: when {
         videoId.startsWith("content://") || videoId.startsWith("file://") -> videoId
+        // Audiomix: a radio station on a plain address.
+        videoId.startsWith("http://") && com.music.bitchord.ui.LiveRadio.isStation(videoId) -> videoId
         // Audiomix: a podcast episode is the show's own audio file.
         videoId.startsWith("https://") ->
             com.music.bitchord.download.OfflineAhead.uriOf(videoId)?.toString() ?: videoId

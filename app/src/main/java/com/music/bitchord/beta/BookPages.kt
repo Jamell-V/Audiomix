@@ -85,7 +85,10 @@ internal fun ColumnScope.GetPdfPage(show: PodcastShow) {
     }
     Title(show.title, "Add the book as a PDF and read it here while you listen.")
     Pill("Choose a PDF from this phone", modifier = Modifier.fillMaxWidth()) { if (busy == null) picker.launch(arrayOf("application/pdf")) }
-    Pill("Find a free copy", on = false, modifier = Modifier.fillMaxWidth()) {
+    Pill("Get the free classic (Project Gutenberg)", on = false, modifier = Modifier.fillMaxWidth()) {
+        if (busy == null) { busy = "Making your book. This can take a minute…"; scope.launch { open(BookPdf.fromGutenberg(context, show)) } }
+    }
+    Pill("Find a scanned copy (Internet Archive)", on = false, modifier = Modifier.fillMaxWidth()) {
         if (busy == null) {
             busy = "Searching…"
             scope.launch {

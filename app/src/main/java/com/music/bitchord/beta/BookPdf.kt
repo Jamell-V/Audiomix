@@ -1,9 +1,15 @@
 package com.music.bitchord.beta
 
 import android.content.Context
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.text.StaticLayout
+import android.text.TextPaint
 import com.music.bitchord.data.PodcastShow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -91,19 +97,51 @@ object BookPdf {
         }.getOrDefault(false)
     }
 
-    /** The words of chapter [chapter] (from 0) of this book, from Project Gutenberg, or null if it isn't there. */
+    /** This book's whole text from Project Gutenberg's free library, or null if it isn't there. */
+    private fun gutenberg(show: PodcastShow): String? = runCatching {
+        val search = "https://gutendex.com/books?search=" + URLEncoder.encode("${words(show.title)} ${words(show.author.substringAfterLast(' '))}", "UTF-8")
+        val formats = JSONObject(text(search)!!).getJSONArray("results").getJSONObject(0).getJSONObject("formats")
+        val link = formats.keys().asSequence().first { it.startsWith("text/plain") }
+        val book = text(formats.getString(link))!!.replace("\r", "")
+        // Lines are wrapped in these files; only blank lines end a paragraph.
+        book.substringAfter("*** START OF", book).substringAfter('\n').substringBefore("*** END OF")
+    }.getOrNull()
+
+    private fun unwrap(s: String) = s.replace(Regex("(?<!\n)\n(?!\n)"), " ")
+
+    /** The words of chapter [chapter] (from 0) of this book, or null if the book isn't there. */
     suspend fun chapterText(show: PodcastShow, chapter: Int): String? = withContext(Dispatchers.IO) {
+        val book = gutenberg(show) ?: return@withContext null
+        // A contents list also says "Chapter": only long stretches are real chapters.
+        val chapters = book.split(Regex("(?m)^\\s*(?=(CHAPTER|Chapter) )")).filter { it.length > 2_000 }
+        unwrap((chapters.getOrNull(chapter) ?: book.drop(2_000).take(12_000)).take(20_000))
+    }
+
+    /** Lays the free text out as pages, so it opens in the same reader as any PDF. */
+    suspend fun fromGutenberg(context: Context, show: PodcastShow): Boolean = withContext(Dispatchers.IO) {
+        val book = gutenberg(show)?.let { unwrap(it).replace(Regex("\n{3,}"), "\n\n").trim() } ?: return@withContext false
+        val part = File(context.cacheDir, "made.pdf")
         runCatching {
-            val search = "https://gutendex.com/books?search=" + URLEncoder.encode("${words(show.title)} ${words(show.author.substringAfterLast(' '))}", "UTF-8")
-            val formats = JSONObject(text(search)!!).getJSONArray("results").getJSONObject(0).getJSONObject("formats")
-            val link = formats.keys().asSequence().first { it.startsWith("text/plain") }
-            var book = text(formats.getString(link))!!.replace("\r", "")
-            book = book.substringAfter("*** START OF", book).substringBefore("*** END OF")
-            // A contents list also says "Chapter": only long stretches are real chapters.
-            val chapters = book.split(Regex("(?m)^\\s*(?=(CHAPTER|Chapter) )")).filter { it.length > 2_000 }
-            val part = chapters.getOrNull(chapter) ?: book.drop(2_000).take(12_000)
-            // Lines are wrapped in these files; only blank lines end a paragraph.
-            part.take(20_000).replace(Regex("(?<!\n)\n(?!\n)"), " ")
-        }.getOrNull()
+            val paint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { textSize = 14f; typeface = Typeface.SERIF; color = Color.BLACK }
+            val layout = StaticLayout.Builder.obtain(book, 0, book.length, paint, 360).setLineSpacing(3f, 1f).build()
+            val pdf = PdfDocument()
+            var line = 0
+            var number = 1
+            while (line < layout.lineCount) {
+                val top = layout.getLineTop(line)
+                var end = line
+                while (end < layout.lineCount && layout.getLineBottom(end) - top <= 560) end++
+                if (end == line) end++
+                val page = pdf.startPage(PdfDocument.PageInfo.Builder(420, 620, number++).create())
+                page.canvas.translate(30f, 30f - top)
+                page.canvas.clipRect(0, top, 360, layout.getLineBottom(end - 1))
+                layout.draw(page.canvas)
+                pdf.finishPage(page)
+                line = end
+            }
+            part.outputStream().use { pdf.writeTo(it) }
+            pdf.close()
+            keep(part, file(context, show))
+        }.getOrDefault(false)
     }
 }

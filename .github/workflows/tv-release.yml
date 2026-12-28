@@ -37,7 +37,7 @@ jobs:
             echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
           } > keystore.properties
         fi
-    - run: chmod +x gradlew && ./gradlew :tv:assembleProdRelease
+    - run: chmod +x gradlew && ./gradlew :tv:assembleProdRelease --parallel --build-cache
     - name: Put the TV app at its link
       env:
         GH_TOKEN: ${{ github.token }}

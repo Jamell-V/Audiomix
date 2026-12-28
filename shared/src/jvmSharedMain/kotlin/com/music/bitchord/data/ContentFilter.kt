@@ -30,7 +30,8 @@ object ContentFilter {
             "devi sri prasad|thaman|ilaiyaraaja|yuvan shankar raja|harris jayaraj|g\\.? ?v\\.? prakash|hesham abdul wahab|" +
             "shah rukh khan|salman khan|aamir khan|amitabh bachchan|deepika padukone|ranveer singh|" +
             "anirudh ravichander|sid sriram|lata mangeshkar|kishore kumar|sonu nigam|alka yagnik|udit narayan|kumar sanu|honey singh|" +
-            "guru randhawa|darshan raval|vishal mishra|sachet tandon|a\\.? ?r\\.? rahman)\\b",
+            "guru randhawa|darshan raval|vishal mishra|sachet tandon|a\\.? ?r\\.? rahman|" +
+            "singh|kaur|sharma|kumar|sartaaj|sartaj|satinder|titli|jugnu|punjab\\w*|sandhu|khaira|gurdas|harrdy|shubh|jaani|prabh gill|nimrat|sunanda|gurnam|bhullar|mankirt|aulakh|sukha|cheema kahlon|cheema y|imran khan|atif aslam|rahat fateh|nusrat)\\b",
         RegexOption.IGNORE_CASE,
     )
     // "AI" in capitals only, so names like Ai or Aiden stay.

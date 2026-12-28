@@ -3999,7 +3999,10 @@ private fun BitChordApp(
                         } else when ((destination as? AppDestination.Tab)?.index ?: selectedTab) {
                             TAB_HOME -> HomeScreen(
                                 header = homeHeader(
-                                    avatarUrl = account?.thumbnailUrl,
+                                    // Audiomix: the kept picture stands in while the account is still loading, so it never goes.
+                                    avatarUrl = account?.thumbnailUrl ?: googleAccounts.firstOrNull { it.accountId == activeAccountId }?.let { a ->
+                                        (a.profiles.firstOrNull { it.profileId == a.activeProfileId && it.avatar != null } ?: a.profiles.firstOrNull { it.avatar != null })?.avatar
+                                    },
                                     // Settings, full screen, with the account at the top.
                                     onProfile = { navigator.push(AppRoute.Settings) },
                                     onShowRecents = { navigator.push(AppRoute.History); viewModel.loadHistory() },

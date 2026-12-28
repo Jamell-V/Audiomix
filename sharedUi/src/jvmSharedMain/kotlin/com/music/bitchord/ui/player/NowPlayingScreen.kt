@@ -1680,12 +1680,15 @@ fun NowPlayingScreen(
             val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
             val line = artistLine[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: return@awaitEachGesture
             val root = playerRoot[0]?.takeIf { it.isAttached }?.positionInRoot() ?: return@awaitEachGesture
-            if (!canTapArtist() || !line.contains(down.position + root)) return@awaitEachGesture
+            // The line is thin, so a finger just above or below it counts too.
+            val reach = 10.dp.toPx()
+            val at = down.position + root
+            if (!canTapArtist() || at.x < line.left || at.x > line.right || at.y < line.top - reach || at.y > line.bottom + reach) return@awaitEachGesture
             while (true) {
                 val change = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     .changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
-                    change.uptimeMillis - down.uptimeMillis > 500
+                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop * 2 ||
+                    change.uptimeMillis - down.uptimeMillis > 800
                 ) return@awaitEachGesture
                 if (!change.pressed) {
                     change.consume()

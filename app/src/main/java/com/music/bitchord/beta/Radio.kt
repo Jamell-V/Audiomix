@@ -236,13 +236,37 @@ internal object Radio {
             val rows = JSONArray(prefs(context).getString("favourites", "[]"))
             for (i in 0 until rows.length()) favourites.add(Station.of(rows.getJSONObject(i)))
         }
+        tell()
     }
 
+    private fun tell() {
+        com.music.bitchord.ui.LiveRadio.likedCount = favourites.size
+        com.music.bitchord.ui.LiveRadio.likedArt = favourites.firstOrNull()?.logo
+    }
+
+    fun isFavourite(queueId: String): Boolean = favourites.any { it.queueId == queueId }
+
+    fun isFavourite(station: Station): Boolean = favourites.any { it.id == station.id || it.url == station.url }
+
+    /** The player's heart, which only knows the station as a song in the queue. */
+    fun favourite(context: Context, song: Song) {
+        load(context)
+        val id = song.videoId
+        val station = favourites.firstOrNull { it.queueId == id } ?: known[id]
+            ?: Station(id, song.title, id.substringBefore('#'), song.thumbnailUrl?.takeIf { it.startsWith("http") }, "", "", id.endsWith("hls"))
+        favourite(context, station)
+    }
+
+    /** Set by the Library to open the page on its liked stations. */
+    var openOnLiked = false
+
     fun favourite(context: Context, station: Station) {
-        if (!favourites.removeAll { it.id == station.id }) favourites.add(0, station)
+        load(context)
+        if (!favourites.removeAll { it.id == station.id || it.url == station.url }) favourites.add(0, station)
         val rows = JSONArray()
         favourites.forEach { rows.put(it.json()) }
         prefs(context).edit().putString("favourites", rows.toString()).apply()
+        tell()
     }
 
     /** Every station met this run, by its id in the queue. */
@@ -252,6 +276,8 @@ internal object Radio {
 
     /** A live stream's id in the player's queue: its address, marked so nothing saves or caches it. */
     private val Station.queueId: String get() = url.substringBefore('#') + if (hls) "#radio-hls" else "#radio"
+
+    fun idOf(station: Station): String = station.queueId
 
     fun isRadio(id: String?): Boolean = id != null && id.substringAfter('#', "").startsWith("radio")
 

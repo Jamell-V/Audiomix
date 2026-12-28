@@ -13,8 +13,13 @@ object RadioNav {
     var open by mutableStateOf(false)
     private val hosts = mutableStateListOf<Any>()
 
-    fun init() {
+    fun init(app: android.content.Context) {
         com.music.bitchord.ui.screens.RadioEntry.open = { open = true }
+        com.music.bitchord.ui.LiveRadio.openLiked = {
+            Radio.openOnLiked = true
+            open = true
+        }
+        Radio.load(app)
     }
 
     /** Draws the radio when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */

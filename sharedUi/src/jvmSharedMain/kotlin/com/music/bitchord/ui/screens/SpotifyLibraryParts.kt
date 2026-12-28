@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.Podcasts
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.music.bitchord.ui.home.Loved
 import com.music.bitchord.ui.podcasts.PodcastNav
@@ -123,6 +124,11 @@ internal fun LazyListScope.spotifyLibrary(
         0, "Playlist \u2022 " + counted(books.size + bookShows.size, "audiobook"),
         com.music.bitchord.ui.icons.PrismGlyphs.Headphones,
     ) { PodcastNav.open(PodcastPage.LikedBooks) }
+    val radios = LibraryEntry(
+        ShelfItem(title = "Liked Radio Stations", subtitle = "", thumbnailUrl = com.music.bitchord.ui.LiveRadio.likedArt, videoId = null, browseId = "audiomix:radio"),
+        0, "Radio \u2022 " + counted(com.music.bitchord.ui.LiveRadio.likedCount, "station"),
+        Icons.Rounded.Radio,
+    ) { com.music.bitchord.ui.LiveRadio.openLiked?.invoke() }
     val saved = shelves.flatMap { s ->
         val k = kindOf(s)
         s.items.filterNot { isLikedMusicId(it.browseId) }.map { item ->
@@ -145,7 +151,7 @@ internal fun LazyListScope.spotifyLibrary(
         .filter { it.item.browseId == "local:all" || it.item.browseId == "local:downloads" }
         .sortedBy { when (it.item.browseId) { "local:all" -> 0; "local:downloads" -> 1; else -> 2 } }
         .map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }
-    val mine = listOf(liked, podcasts, audiobooks)
+    val mine = listOf(liked, podcasts, radios, audiobooks)
     val own = deviceItems.map { LibraryEntry(it, 0, listOfNotNull("Playlist", it.subtitle.takeIf { s -> s.isNotBlank() }).joinToString(" \u2022 ")) }
     val topTen = oneEach.sortedBy { rank[it.item.title.lowercase()] ?: Int.MAX_VALUE }.take(TOP_ARTISTS)
     val more = marked.map { link -> LibraryEntry(link.item, FOLDER, link.item.subtitle.ifBlank { "Folder" }, link.icon) { onItemClick(link.item) } }

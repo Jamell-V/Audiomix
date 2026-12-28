@@ -4272,6 +4272,27 @@ class PlaybackService : MediaLibraryService() {
         // press before that steps to the previous one.
         .setMaxSeekToPreviousPositionMs(BACK_RESTARTS_AFTER_MS)
         .build()
+        .also { built -> built.addListener(onAirListener(built)) }
+
+    /** Notes the song a radio station says it is playing. */
+    private fun onAirListener(from: ExoPlayer) = object : Player.Listener {
+        override fun onMetadata(metadata: androidx.media3.common.Metadata) {
+            val id = from.currentMediaItem?.mediaId ?: return
+            if (!com.music.bitchord.ui.LiveRadio.isStation(id)) return
+            var title = ""
+            var artist = ""
+            for (i in 0 until metadata.length()) {
+                when (val entry = metadata.get(i)) {
+                    is androidx.media3.extractor.metadata.icy.IcyInfo -> title = entry.title.orEmpty()
+                    is androidx.media3.extractor.metadata.id3.TextInformationFrame -> {
+                        if (entry.id == "TIT2") title = entry.values.firstOrNull().orEmpty()
+                        if (entry.id == "TPE1") artist = entry.values.firstOrNull().orEmpty()
+                    }
+                }
+            }
+            com.music.bitchord.ui.LiveRadio.heard(id, listOf(artist, title).filter { it.isNotBlank() }.joinToString(" - "))
+        }
+    }
 
     /**
      * Moves the session onto the player the crossfade has just started the

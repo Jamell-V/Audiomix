@@ -10,6 +10,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,12 +33,21 @@ fun LiveBar(flow: Int, modifier: Modifier = Modifier, year: Int = -1) {
     )
     val styled = flow > 0 || (year in 0..11 && year != 4)
     Box(modifier.height(24.dp), contentAlignment = Alignment.Center) {
-        if (flow > 0) {
-            FlowBar(flow, { 1f }, LiveRed, Modifier.fillMaxWidth().height(24.dp))
-        } else if (styled) {
-            com.music.bitchord.ui.screens.YearProgressBar(
-                style = year, progress = { 1f }, color = LiveRed, track = LiveRed.copy(alpha = 0.25f), modifier = Modifier.fillMaxWidth(),
-            )
+        if (styled) {
+            // Drawn past the end and cut there, so the style's own head never shows: only the red one does.
+            Box(Modifier.matchParentSize().padding(end = 6.dp).clipToBounds(), contentAlignment = Alignment.CenterStart) {
+                val long = Modifier.layout { measurable, limits ->
+                    val drawn = measurable.measure(Constraints.fixedWidth(limits.maxWidth + 32.dp.roundToPx()))
+                    layout(limits.maxWidth, drawn.height) { drawn.place(0, 0) }
+                }
+                if (flow > 0) {
+                    FlowBar(flow, { 1f }, LiveRed, long.height(24.dp), tone = LiveRed)
+                } else {
+                    com.music.bitchord.ui.screens.YearProgressBar(
+                        style = year, progress = { 1f }, color = LiveRed, track = LiveRed.copy(alpha = 0.25f), modifier = long,
+                    )
+                }
+            }
         }
         Canvas(Modifier.matchParentSize()) {
             val r = 6.dp.toPx()

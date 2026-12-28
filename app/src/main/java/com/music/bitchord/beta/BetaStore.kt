@@ -41,7 +41,7 @@ object BetaStore {
         prefs = app.getSharedPreferences("audiomix_beta", Context.MODE_PRIVATE)
         com.music.bitchord.ui.podcasts.ShowExtras.row = { ShowRow(it) }
         com.music.bitchord.ui.podcasts.ShowExtras.pdf = { PdfButton(it) }
-        com.music.bitchord.ui.screens.NewsEntry.open = { BetaNav.news = true }
+        com.music.bitchord.ui.screens.NewsEntry.open = { NewsNav.open = true }
     }
 
     private fun read(key: String): String {

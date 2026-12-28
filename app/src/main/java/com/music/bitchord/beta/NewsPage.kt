@@ -87,6 +87,28 @@ internal fun ago(at: Long): String {
     }
 }
 
+/** Whether News is up, and what the app needs to do to have it. */
+object NewsNav {
+    var open by mutableStateOf(false)
+    private val hosts = androidx.compose.runtime.mutableStateListOf<Any>()
+
+    fun init(app: android.content.Context) {
+        com.music.bitchord.ui.screens.NewsEntry.open = { open = true }
+        News.warm(app)
+    }
+
+    /** Draws News when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */
+    @Composable
+    fun Host() {
+        val me = remember { Any() }
+        androidx.compose.runtime.DisposableEffect(Unit) {
+            hosts.add(me)
+            onDispose { hosts.remove(me) }
+        }
+        if (open && hosts.firstOrNull() === me) NewsScreen()
+    }
+}
+
 /** News over the whole app: the latest stories by region or subject, each read inside Audiomix. */
 @Composable
 internal fun NewsScreen() {
@@ -98,7 +120,7 @@ internal fun NewsScreen() {
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
     Dialog(
-        onDismissRequest = { if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) story = null else if (showRead) showRead = false else BetaNav.news = false },
+        onDismissRequest = { if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) story = null else if (showRead) showRead = false else NewsNav.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Paper {
@@ -135,7 +157,7 @@ internal fun NewsScreen() {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else BetaNav.news = false }
+                                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else NewsNav.open = false }
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(if (showRead) "Read" else "News", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, maxLines = 1)
                                     val under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(

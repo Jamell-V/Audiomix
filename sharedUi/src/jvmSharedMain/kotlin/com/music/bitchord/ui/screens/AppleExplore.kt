@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -412,21 +414,55 @@ internal fun LazyListScope.browseAll(onPick: (String) -> Unit) {
     item(key = "browse-all-end") { Spacer(Modifier.height(24.dp)) }
 }
 
-/** Three tall cards, a different three each day, each a tag to step into. */
+/** The podcast, audiobook and learning cards that sit among the genres. */
+private val DiscoverTalks = listOf(
+    browseTile("Comedy Podcasts", "pod:1303", 0xFFE91429),
+    browseTile("Educational Podcasts", "pod:1304", 0xFFE1118C),
+    browseTile("Educational", "educational", 0xFF477D95),
+    browseTile("History Podcasts", "pod:1487", 0xFF006450),
+    browseTile("Documentary", "documentary", 0xFF503750),
+    browseTile("Science Podcasts", "pod:1533", 0xFF1E3264),
+    browseTile("Biography", "biography audiobook", 0xFF006450),
+    browseTile("Health Podcasts", "pod:1512", 0xFF5F8100),
+    browseTile("Business Podcasts", "pod:1321", 0xFFBA6A3C),
+    browseTile("Fiction Books", "fiction audiobook", 0xFF477D95),
+    browseTile("News Podcasts", "pod:1489", 0xFF777777),
+    browseTile("Sports Podcasts", "pod:1545", 0xFF198754),
+    browseTile("True Crime", "pod:1488", 0xFF2A2A33),
+    browseTile("Business Books", "business audiobook", 0xFFE13300),
+    browseTile("Tech Podcasts", "pod:1318", 0xFF3D2C8D),
+)
+
+/** A row of tall cards to swipe through, dealt afresh each day: music, podcasts, books and learning. */
 @Composable
 private fun DiscoverSomethingNew() {
-    val three = remember { ExploreGenres.shuffled(kotlin.random.Random(java.time.LocalDate.now().toEpochDay())).take(3) }
+    val cards = remember {
+        val day = kotlin.random.Random(java.time.LocalDate.now().toEpochDay())
+        val music = ExploreGenres.shuffled(day)
+        val talks = DiscoverTalks.shuffled(day)
+        // One genre, then one of the others, so a swipe keeps changing kind.
+        buildList {
+            for (i in 0 until maxOf(music.size, talks.size)) {
+                music.getOrNull(i)?.let { add(it to true) }
+                talks.getOrNull(i)?.let { add(it to false) }
+            }
+        }
+    }
     Column {
         SectionTitle("Discover something new")
-        Row(Modifier.padding(horizontal = PAGE_GUTTER), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            three.forEach { t ->
+        LazyRow(contentPadding = PaddingValues(horizontal = PAGE_GUTTER), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(cards, key = { it.first.title + it.first.query }) { (t, isGenre) ->
                 var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
                 LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
                 Box(
-                    Modifier.weight(1f).appear().aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
-                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10)).clickable { PodcastNav.open(PodcastPage.Chart(t.title, "tag:${t.query}")) },
+                    Modifier.width(112.dp).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
+                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10))
+                        .clickable { if (isGenre) PodcastNav.open(PodcastPage.Chart(t.title, "tag:${t.query}")) else openTile(t) },
                 ) {
-                    if (cover != null) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    // Show and book covers carry their names, so they are shown whole.
+                    if (cover != null) {
+                        AsyncImage(cover, null, contentScale = if (isGenre) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.fillMaxSize())
+                    }
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
                     Text(
                         "#" + t.title.lowercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp,

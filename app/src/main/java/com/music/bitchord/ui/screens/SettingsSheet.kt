@@ -351,7 +351,6 @@ fun SettingsScreen(
     val wifiOnlyDownloads by AppSettings.wifiOnlyDownloads.collectAsStateWithLifecycle()
     val exportDownloads by AppSettings.exportDownloads.collectAsStateWithLifecycle()
     val syncDownloadedPlaylists by AppSettings.syncDownloadedPlaylists.collectAsStateWithLifecycle()
-    val downloadLikedSongs by AppSettings.downloadLikedSongs.collectAsStateWithLifecycle()
     val stopOnTaskRemoved by AppSettings.stopOnTaskRemoved.collectAsStateWithLifecycle()
     val hideVolumeBar by AppSettings.hideVolumeBar.collectAsStateWithLifecycle()
     val hideStatusBarInPlayer by AppSettings.hideStatusBarInPlayer.collectAsStateWithLifecycle()
@@ -756,26 +755,6 @@ fun SettingsScreen(
                     checked = syncDownloadedPlaylists,
                     onCheckedChange = AppSettings::setSyncDownloadedPlaylists,
                     subtitle = stringResource(R.string.sync_downloaded_playlists_subtitle),
-                )
-            }
-            row("Saved for offline", "offline", "cache", "download", "advance") {
-                val saving by com.music.bitchord.download.OfflineAhead.status.collectAsStateWithLifecycle()
-                val context = androidx.compose.ui.platform.LocalContext.current
-                LaunchedEffect(Unit) { com.music.bitchord.download.OfflineAhead.syncNow(context) }
-                SettingsRow(
-                    icon = SfIcons.Download,
-                    title = "Saved for offline",
-                    subtitle = saving,
-                    onClick = { com.music.bitchord.download.OfflineAhead.syncNow(context) },
-                )
-            }
-            val downloadLikedTitle = stringResource(R.string.download_liked_songs)
-            row(downloadLikedTitle, "liked", "favorites", "offline", "automatic") {
-                SettingsSubRow(
-                    title = downloadLikedTitle,
-                    checked = downloadLikedSongs,
-                    onCheckedChange = AppSettings::setDownloadLikedSongs,
-                    subtitle = stringResource(R.string.download_liked_songs_subtitle),
                 )
             }
         }
@@ -2387,7 +2366,7 @@ fun SettingsScreen(
                     },
                     valueRange = (AppSettings.DEFAULT_CACHE_LIMIT_BYTES / (1024 * 1024)).toFloat()..
                         CACHE_UNLIMITED_STOP_MB.toFloat(),
-                    steps = 19,
+                    steps = 40,
                 )
             }
             val clearSongCacheTitle = stringResource(R.string.clear_song_cache)

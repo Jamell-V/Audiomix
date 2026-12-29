@@ -295,7 +295,7 @@ object News {
         saving?.cancel()
         saving = background.launch {
             val gate = Semaphore(6)
-            stories.mapIndexed { i, story -> launch { gate.withPermit { keep(app, story, pictures = i < 30) } } }
+            stories.mapIndexed { i, story -> launch { gate.withPermit { keep(app, story, pictures = i < 15) } } }
         }
     }
 
@@ -303,7 +303,7 @@ object News {
     fun tidy(context: Context) {
         val app = context.applicationContext
         background.launch {
-            val old = System.currentTimeMillis() - 3 * 86_400_000L
+            val old = System.currentTimeMillis() - 86_400_000L
             listOf("articles", "articles2", "articles3", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }

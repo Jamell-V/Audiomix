@@ -41,11 +41,8 @@ object OfflineAhead {
         started = true
         runCatching { WorkManager.getInstance(app).cancelUniqueWork("offline_ahead") }
         scope.launch {
-            var ticks = 0
             while (true) {
                 OfflineShelf.offline = AudioCache.isOffline()
-                if (ticks % 10 == 0) OfflineShelf.songs = saved()
-                ticks++
                 delay(5_000)
             }
         }

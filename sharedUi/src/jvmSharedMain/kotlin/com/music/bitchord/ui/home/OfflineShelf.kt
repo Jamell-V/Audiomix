@@ -3,10 +3,8 @@ package com.music.bitchord.ui.home
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.music.bitchord.data.model.Song
 
-/** Audiomix: what is saved on the phone and can be played with no connection, shown on Home then. */
+/** Audiomix: whether there is no connection, as Home needs to know. */
 object OfflineShelf {
     var offline by mutableStateOf(false)
-    var songs by mutableStateOf<List<Song>>(emptyList())
 }

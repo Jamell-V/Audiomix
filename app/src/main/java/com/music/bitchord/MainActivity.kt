@@ -1161,6 +1161,11 @@ private fun BitChordApp(
             val like = likeStatusOf(song) != LikeStatus.LIKE
             if (song.videoId.startsWith("http")) com.music.bitchord.ui.home.Loved.toggleEpisode(song)
             com.music.bitchord.data.Hearts.setOnDevice(song, like)
+            // Audiomix: a liked song downloads by itself, at the smallest size; un-liking leaves the file.
+            if (like && song.localUri == null && com.music.bitchord.data.Hearts.isOnYouTube(song)) {
+                com.music.bitchord.download.SmallAudio.mark(song.videoId)
+                com.music.bitchord.download.Downloads.enqueue(context, song)
+            }
             // A download liked while signed out stays on the device without a sign-in prompt.
             if (com.music.bitchord.data.Hearts.isOnYouTube(song) && (song.localUri == null || viewModel.signedIn.value)) {
                 viewModel.setLike(song.videoId, if (like) LikeStatus.LIKE else LikeStatus.INDIFFERENT)
@@ -5587,6 +5592,10 @@ private fun BitChordApp(
             controller = controller,
             isLiked = { viewModel.likeStatusOf(it) == com.music.bitchord.data.model.LikeStatus.LIKE },
             onLike = {
+                if (viewModel.likeStatusOf(it.videoId) != com.music.bitchord.data.model.LikeStatus.LIKE) {
+                    com.music.bitchord.download.SmallAudio.mark(it.videoId)
+                    com.music.bitchord.download.Downloads.enqueue(context, it)
+                }
                 viewModel.toggleLike(it.videoId)
             },
             onQueue = addToQueue,

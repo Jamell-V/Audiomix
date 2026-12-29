@@ -1534,6 +1534,25 @@ object Downloads {
         // Keep Opus for app-private downloads, but pin exported downloads to
         // AAC-in-MP4 for both the initial resolve and any mid-transfer retry.
         val requireM4a = AppSettings.exportDownloads.value
+        // Audiomix: a liked song is shrunk further on the phone once it arrives.
+        if (SmallAudio.wanted(track)) {
+            val aac = try {
+                StreamResolver.resolveForDownload(track.videoId, LikedSaves.SMALLEST_KBPS, true)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            if (aac != null) {
+                val app = context.applicationContext
+                return Route(
+                    extension = aac.downloadExtension,
+                    mimeType = aac.downloadMimeType,
+                    describe = "small copy of ${aac.kbps}kbps ${aac.mimeType}",
+                    write = { sink, onProgress -> SmallAudio.write(app, track.videoId, aac, sink, onProgress) },
+                )
+            }
+        }
         // Audiomix: downloads are kept at the smallest sound there is.
         val stream = StreamResolver.resolveForDownload(track.videoId, LikedSaves.SMALLEST_KBPS, requireM4a)
         return Route(

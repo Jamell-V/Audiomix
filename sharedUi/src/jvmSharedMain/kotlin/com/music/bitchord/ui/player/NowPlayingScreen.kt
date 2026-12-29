@@ -3889,73 +3889,24 @@ fun NowPlayingScreen(
                                 // up into that edge as it collapses.
                                 .artworkBottomFade(::sleeveShown, ::stillFadeFraction),
                         ) {
-                            // Empty state lives on this tile, not the AsyncImage: a
-                            // background *and* a painter both trying to fill the same
-                            // clipped shape is what read as two overlapping squares
-                            // whenever there was nothing to paint. One layer, one square.
-                            //
-                            // Kept at the card's place and size however much of the
-                            // banner the sleeve is standing in for: a placeholder is a
-                            // card or it is nothing, and blown out to the banner it
-                            // would only tint the top third of the screen. Under the
-                            // cover, which hides it the moment there is one.
-                            Box(
-                                modifier = Modifier
-                                    // As wide as the sleeve, for the same reason the
-                                    // sleeve is as wide as its box: right to left.
-                                    .layout { measurable, constraints ->
-                                        val card = towardsDock(cardRect(), dockFrame.miniInBox)
-                                        val sleeve = dockFrame.sleeve
-                                        val placeable = measurable.measure(
-                                            Constraints.fixed(card.width.roundToInt(), card.height.roundToInt()),
-                                        )
-                                        layout(constraints.maxWidth, 0) {
-                                            placeable.place(
-                                                (card.left - sleeve.left).roundToInt(),
-                                                (card.top - sleeve.top).roundToInt(),
-                                            )
-                                        }
-                                    }
-                                    .graphicsLayer {
-                                        // The card's own shrink and nudge, where the
-                                        // sleeve around it is not taking them.
-                                        val share = bannerShare()
-                                        val idle = cardScale()
-                                        val t = dockT()
-                                        val scale = if (t >= 1f) {
-                                            idle / (idle + (1f - idle) * share)
-                                        } else {
-                                            (1f + (idle - 1f) * t) / (1f + (idle + (1f - idle) * share - 1f) * t)
-                                        }
-                                        scaleX = scale
-                                        scaleY = scale
-                                        translationX = swipeSettle.value * (1f - p()) * share * t
-                                        // Its own corners only once it is smaller than
-                                        // the sleeve; as the whole card it takes the
-                                        // sleeve's clip, as it always did.
-                                        shape = TileShape
-                                        clip = share > 0f
-                                    }
-                                    .drawWithContent {
-                                        // A live hero is behind this sleeve. AutoMix makes the
-                                        // sleeve visible again for the incoming still, not its
-                                        // square empty-state tile over the outgoing video.
-                                        if (!heroMode || pair?.liveOutgoing != true || stillTakesOver() || gesturePair != null) {
-                                            drawContent()
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                if (!coverLoaded() && (!canvasRendered || gesturePair != null)) {
-                                    // Audiomix: no grey tile or note; the small cover
-                                    // the lists already hold stands in at once.
-                                    coil3.compose.AsyncImage(
-                                        model = song.thumbnailUrl,
-                                        contentDescription = null,
-                                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                                        modifier = Modifier.fillMaxSize(),
-                                    )
-                                }
+                            // Audiomix: while the sharp cover loads, the copy the lists
+                            // already hold stands in at the sleeve's full size. It was
+                            // once drawn card-sized, which showed as a small square that
+                            // stayed for as long as the big picture took.
+                            if (!coverLoaded() && (!canvasRendered || gesturePair != null)) {
+                                coil3.compose.AsyncImage(
+                                    model = song.thumbnailUrl,
+                                    contentDescription = null,
+                                    contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .drawWithContent {
+                                            // Not over a live clip playing behind the sleeve.
+                                            if (!heroMode || pair?.liveOutgoing != true || stillTakesOver() || gesturePair != null) {
+                                                drawContent()
+                                            }
+                                        },
+                                )
                             }
                             if (gesturePair != null) {
                                 AutoMixGestureCover(art, autoMixFrames, gesturePair) {

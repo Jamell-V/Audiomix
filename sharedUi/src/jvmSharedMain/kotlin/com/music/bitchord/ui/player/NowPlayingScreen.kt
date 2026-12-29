@@ -1647,6 +1647,14 @@ fun NowPlayingScreen(
             (fullBleedArt && playerFillsWindow(windowWidth))
         )
 
+    // Audiomix: the sleeve's size is worked out at layout, which can keep running
+    // with the values it was first built with. Read through state so a song that
+    // opened in the card's place (a video swapping to its audio) fills at once
+    // instead of staying small.
+    val heroModeNow = rememberUpdatedState(heroMode)
+    val videoModeNow = rememberUpdatedState(videoMode)
+    val squareVideoNow = rememberUpdatedState(squareVideo)
+
     // Whether there's a still image to blow out — a placeholder tile is a card
     // or it is nothing, and going full-bleed with one would just tint the top
     // third of the screen.
@@ -3638,16 +3646,14 @@ fun NowPlayingScreen(
                         // How far the expanded sleeve is the banner rather than the
                         // card. Zero until there is a banner to be, which is to say
                         // until [heroHeight] and the player's width have been measured.
-                        fun bannerShare(): Float = if (heroMode) {
-                            autoMixStaticSleeveShare(fullBleedArt, heroT.value, heroIncomingStill != null)
-                        } else 0f
+                        fun bannerShare(): Float = if (heroModeNow.value) 1f else 0f
                         // How much of the banner is on screen: its share, given up as
                         // the sleeve collapses — the same movement as the collapse
                         // rather than a fade chained after it.
                         fun bannerShown(): Float = bannerShare() * (1f - p())
                         // The card's paused shrink, let go of as it collapses.
                         // None for a music video: a video doesn't breathe.
-                        fun cardScale(): Float = if (videoMode) 1f else artScale + (1f - artScale) * p()
+                        fun cardScale(): Float = if (videoModeNow.value) 1f else artScale + (1f - artScale) * p()
                         fun cardRect(): Rect = with(density) {
                             val side = artSize().roundToPx().toFloat()
                             val square = Rect(
@@ -3657,7 +3663,7 @@ fun NowPlayingScreen(
                                 ),
                                 size = Size(side, side),
                             )
-                            if (!videoMode || squareVideo) return@with square
+                            if (!videoModeNow.value || squareVideoNow.value) return@with square
                             // A music video's card is its picture box: the
                             // player's full width at the video's shape, centred
                             // on the square's slot — the frame the sleeve flies
@@ -3679,7 +3685,8 @@ fun NowPlayingScreen(
                             if (share == 0f) return card
                             // Before the first measure the width of the box itself
                             // stands in, so the cover is full from its first frame.
-                            val wide = if (playerBounds.width > 0) playerBounds.width.toFloat() else boxWidthPx.toFloat()
+                            val wide = if (playerBounds.width > 0) playerBounds.width.toFloat()
+                                else boxWidthPx + with(density) { (PLAYER_GUTTER * 2).toPx() }
                             val banner = with(density) {
                                 Rect(
                                     offset = Offset(-(wide - boxWidthPx) / 2f, bannerTopPx.toFloat()),
@@ -3847,7 +3854,7 @@ fun NowPlayingScreen(
                                         // picture box stands in, still frame first.
                                         // The sleeve is only the collapsed header's
                                         // thumbnail, and what flies to the mini player.
-                                        (if (!videoMode || docking()) 1f else (p() * 2f - 1f).coerceIn(0f, 1f)) *
+                                        (if (!videoModeNow.value || docking()) 1f else (p() * 2f - 1f).coerceIn(0f, 1f)) *
                                         (if (docking()) 1f else (coverDropT() + (1f - dockT())).coerceAtMost(1f))
                                 }
                                 .graphicsLayer {

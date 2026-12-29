@@ -493,7 +493,8 @@ object AppSettings {
      * through. Absent rather than true for anyone updating from a build that
      * had no onboarding, so they get it once too — they have no party name yet.
      */
-    val onboardingComplete = MutableStateFlow(false)
+    // Audiomix: no welcome or artist picking; a first opening goes straight to Home.
+    val onboardingComplete = MutableStateFlow(true)
 
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(false)
@@ -1172,7 +1173,7 @@ object AppSettings {
         // Audiomix: Listen Together and Discord were taken out of the app.
         showListenTogetherButton.value = false
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
-        onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        onboardingComplete.value = true
         // Audiomix: once, the screen's fastest speed, for smooth scrolling.
         if (!prefs.getBoolean("smooth_v1", false)) {
             prefs.edit().putBoolean(KEY_HIGH_PERFORMANCE_MODE, true).putBoolean("smooth_v1", true).apply()

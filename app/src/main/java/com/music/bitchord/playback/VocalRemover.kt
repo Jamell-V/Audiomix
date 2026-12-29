@@ -25,6 +25,9 @@ class VocalRemover : FloatAudioProcessor {
     /** How much is taken out right now; glides to the setting so nothing clicks. */
     private var amount = 0f
 
+    /** Whether the frame is being filled; it is cleared only when starting from off. */
+    private var running = false
+
     private val inLeft = FloatArray(SIZE)
     private val inRight = FloatArray(SIZE)
     private val outLeft = FloatArray(SIZE)
@@ -64,9 +67,15 @@ class VocalRemover : FloatAudioProcessor {
         val target = STRENGTHS[Customize.karaoke.value.coerceIn(0, STRENGTHS.lastIndex)]
         if (target == 0f && amount <= 0.0005f) {
             amount = 0f
+            running = false
             return
         }
-        if (amount == 0f) clear()
+        // Once only: audio arrives in chunks shorter than a frame, so clearing on every
+        // chunk until the fade began would mean it never began.
+        if (!running) {
+            clear()
+            running = true
+        }
         val samples = block.samples
         var index = 0
         repeat(block.frameCount) {
@@ -109,8 +118,15 @@ class VocalRemover : FloatAudioProcessor {
             val ri = (re[j] - re[k]) * 0.5f
             val power = lr * lr + li * li + rr * rr + ri * ri
             val alike = if (power > 1e-12f) (2f * (lr * rr + li * ri) / power).coerceIn(0f, 1f) else 0f
+            // The higher levels also take what is only nearly in the middle, such as a
+            // voice with a little echo on it.
             val sharp = alike * alike
-            mask[k] = sharp * sharp * reach[k]
+            val middle = when {
+                strength >= 0.99f -> sharp
+                strength >= 0.8f -> sharp * alike
+                else -> sharp * sharp
+            }
+            mask[k] = middle * reach[k]
             val loud = sqrt(power)
             if (reach[k] > 0f) {
                 if (loud > before[k]) rise += loud - before[k]
@@ -205,6 +221,7 @@ class VocalRemover : FloatAudioProcessor {
     }
 
     override fun flush() {
+        running = false
         amount = 0f
         clear()
     }
@@ -216,7 +233,7 @@ class VocalRemover : FloatAudioProcessor {
 
     private companion object {
         /** Off, Low, Medium, High, Max. */
-        val STRENGTHS = floatArrayOf(0f, 0.45f, 0.7f, 0.87f, 1f)
+        val STRENGTHS = floatArrayOf(0f, 0.5f, 0.72f, 0.9f, 1f)
 
         /** Per-frame step towards the setting: about 20 ms to settle. */
         const val GLIDE = 0.004f

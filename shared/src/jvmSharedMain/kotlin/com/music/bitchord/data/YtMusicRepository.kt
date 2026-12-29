@@ -1479,8 +1479,8 @@ object YtMusicRepository {
      * full release shelves (Albums, Singles & EPs) are fetched to populate
      * their complete discography.
      */
-    suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+    suspend fun artistPage(browseId: String, landing: ArtistPage? = null): Result<ArtistPage> = call("artist:$browseId") {
+        val page = landing ?: InnertubeParser.parseArtistPage(Innertube.browse(browseId))
         coroutineScope {
             val fullSongsDeferred = async {
                 page.moreSongsBrowseId?.let { playlistId ->

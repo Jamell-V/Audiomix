@@ -339,6 +339,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                 add(com.music.bitchord.data.OfficialCoverInterceptor())
                 // A larger YouTube cover than the video has 404s; this
                 // falls back to the size every video has. See the class.
+                add(com.music.bitchord.data.SmallCoversOnMobile())
                 add(YouTubeThumbnailFallback())
                 // Covers filed on the SMB share; anything else falls
                 // through to Coil's own fetchers. See SmbCoverFetcher.

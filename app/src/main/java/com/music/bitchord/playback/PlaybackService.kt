@@ -7286,11 +7286,6 @@ class PlaybackService : MediaLibraryService() {
      * tracks is more than it does anything with, but it decides that, not this.
      */
     private fun prefetchAround(player: ExoPlayer) {
-        com.music.bitchord.download.OfflineAhead.comingUp(
-            this,
-            (player.currentMediaItemIndex.coerceAtLeast(0) until player.mediaItemCount).take(10)
-                .map { player.getMediaItemAt(it).toSong() },
-        )
         // Direct Source Stream reads ahead from its own window instead — see
         // [driveDirectWindow]. Anything the ordinary read-ahead had running
         // for the old queue is dropped with it.

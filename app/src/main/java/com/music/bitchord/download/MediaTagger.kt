@@ -40,7 +40,7 @@ object MediaTagger {
     private const val TAG = "BitChord"
 
     /** Long side of the embedded cover — plenty for a lock screen or a car head unit, without ballooning the file. */
-    private const val COVER_MAX_SIDE = 1000
+    private const val COVER_MAX_SIDE = 500
 
     /**
      * How much of a FLAC has to be read to be sure the whole metadata chain is
@@ -455,7 +455,7 @@ object MediaTagger {
                 val bitmap = BitmapFactory.decodeByteArray(raw, 0, raw.size) ?: return@runCatching null
                 val scaled = downscale(bitmap, COVER_MAX_SIDE)
                 val out = ByteArrayOutputStream()
-                scaled.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                scaled.compress(Bitmap.CompressFormat.JPEG, 80, out)
                 Artwork(out.toByteArray(), "image/jpeg")
             }
         }.onFailure { Log.d(TAG, "no cover saved for $logId: ${it.message}") }.getOrNull()

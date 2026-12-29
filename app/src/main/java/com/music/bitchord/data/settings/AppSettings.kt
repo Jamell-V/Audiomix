@@ -2939,7 +2939,7 @@ object AppSettings {
         KEY_ONBOARDING_COMPLETE,
     )
 
-    const val DEFAULT_CACHE_LIMIT_BYTES = 256L * 1024 * 1024
+    const val DEFAULT_CACHE_LIMIT_BYTES = 128L * 1024 * 1024
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
 
     /** The cache limit with no ceiling: only free storage bounds it. */

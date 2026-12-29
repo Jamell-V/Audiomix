@@ -1570,7 +1570,8 @@ class PlaybackService : MediaLibraryService() {
                 AppSettings.audioQualityCellular,
                 AppSettings.meteredConnection,
                 AppSettings.streamCeilingOverride,
-            ) { _, _, _, _ -> AppSettings.effectiveAudioQuality }
+                AppSettings.mobileDataSaver,
+            ) { _, _, _, _, _ -> AppSettings.effectiveAudioQuality }
                 .distinctUntilChanged()
                 .collect { ceiling ->
                     val lost = SourceKind.entries.filter { previous.permits(it) && !ceiling.permits(it) }

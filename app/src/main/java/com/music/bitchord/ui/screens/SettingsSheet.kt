@@ -625,13 +625,24 @@ fun SettingsScreen(
                         onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_WIFI) },
                     )
                 }
+                val mobileDataSaver by AppSettings.mobileDataSaver.collectAsStateWithLifecycle()
+                val dataSaverTitle = "Lowest quality on mobile data"
+                row(dataSaverTitle, "cellular", "data saver", "streaming quality") {
+                    SettingsRow(
+                        icon = androidx.compose.material.icons.Icons.Filled.FilledSignalCellularAlt,
+                        title = dataSaverTitle,
+                        subtitle = "Uses less data and starts songs sooner",
+                        trailing = { IosSwitch(checked = mobileDataSaver, onCheckedChange = AppSettings::setMobileDataSaver) },
+                        onClick = { AppSettings.setMobileDataSaver(!mobileDataSaver) },
+                    )
+                }
                 val onMobileDataTitle = stringResource(R.string.on_mobile_data)
                 row(onMobileDataTitle, "cellular", "streaming quality") {
                     SettingsRow(
                         icon = androidx.compose.material.icons.Icons.Filled.FilledSignalCellularAlt,
                         title = onMobileDataTitle,
                         badge = stringResource(R.string.in_use).takeIf { metered == true },
-                        value = cellularQuality.localizedLabel(),
+                        value = if (mobileDataSaver) AudioQuality.LOW.localizedLabel() else cellularQuality.localizedLabel(),
                         onClick = { onOpenChoice(SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) },
                     )
                 }

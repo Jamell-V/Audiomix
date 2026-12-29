@@ -1105,7 +1105,8 @@ object AppSettings {
         wifiOnlyDownloads.value = prefs.getBoolean(KEY_WIFI_ONLY_DOWNLOADS, true)
         exportDownloads.value = prefs.getBoolean(KEY_EXPORT_DOWNLOADS, false)
         syncDownloadedPlaylists.value = prefs.getBoolean(KEY_SYNC_DOWNLOADED_PLAYLISTS, false)
-        downloadLikedSongs.value = prefs.getBoolean(KEY_DOWNLOAD_LIKED_SONGS, false)
+        // Audiomix: liked songs are not downloaded.
+        downloadLikedSongs.value = false
         crossfadeSeconds.value = prefs.getInt(KEY_CROSSFADE, 0)
         uiScale.value = prefs.getFloat(KEY_UI_SCALE, 1f).coerceIn(UI_SCALE_MIN, UI_SCALE_MAX)
         glassBarScale.value = prefs.getFloat(KEY_GLASS_BAR_SCALE, 1f).coerceIn(UI_SCALE_MIN, UI_SCALE_MAX)
@@ -2938,7 +2939,7 @@ object AppSettings {
         KEY_ONBOARDING_COMPLETE,
     )
 
-    const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
+    const val DEFAULT_CACHE_LIMIT_BYTES = 256L * 1024 * 1024
     const val MAX_CACHE_LIMIT_BYTES = 10L * 1024 * 1024 * 1024
 
     /** The cache limit with no ceiling: only free storage bounds it. */

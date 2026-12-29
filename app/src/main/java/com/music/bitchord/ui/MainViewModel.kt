@@ -1632,7 +1632,6 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         com.music.bitchord.download.LikedSaves.install(app)
         // Audiomix: and so is what you are likely to play next, for when there is no connection.
         com.music.bitchord.download.OfflineAhead.start(app)
-        viewModelScope.launch { likeStatuses.collect { com.music.bitchord.download.LikedSaves.sync(it) } }
         // Audiomix: the lyrics card on Home shows the lines of what is playing.
         viewModelScope.launch {
             lyrics.collect { lines -> com.music.bitchord.ui.HomeLive.lyrics.value = lines?.filter { !it.isGap }?.map { it.timeMs to it.text }.orEmpty() }

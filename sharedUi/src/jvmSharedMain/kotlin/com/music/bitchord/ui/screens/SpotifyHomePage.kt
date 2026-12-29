@@ -1346,30 +1346,15 @@ internal fun SpotifyHomePage(
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().softTop(listState), contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding)) {
             item(key = "extra") { headerExtra() }
             if (signIn != null) item(key = "sign-in") { signIn() }
-            // Audiomix: with no connection, what is saved on the phone comes first.
+            // Audiomix: saved songs live under Downloaded, so Home does not list them again.
             val offline = com.music.bitchord.ui.home.OfflineShelf.offline
-            val kept = com.music.bitchord.ui.home.OfflineShelf.songs
-            if (offline && kept.isNotEmpty()) {
-                item(key = "offline-head") { Heading("Ready to play offline") }
-                items(kept.size.coerceAtMost(100), key = { "offline-" + kept[it].videoId }) { i ->
-                    val song = kept[i]
-                    Row(
-                        Modifier.fillMaxWidth().clickable { onPlaySongs(kept, i) }.padding(horizontal = 16.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        AsyncImage(
-                            model = song.thumbnailUrl?.artworkAt(544), contentDescription = null,
-                            contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                            modifier = Modifier.size(52.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)),
-                        )
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text(song.title, color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp)
-                            Text(song.artist, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                        }
-                    }
-                }
+            if (offline && page.isEmpty()) item(key = "offline-note") {
+                Text(
+                    "You're offline. Your saved songs are under Downloaded in your Library.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 15.sp, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(32.dp),
+                )
             }
-            if (offline && page.isEmpty()) Unit
             else if (page.isEmpty() && !show && chosen != 2) items(3, key = { "loading-$it" }) { Waiting() }
             else if (chosen > 0 && chosen != 2 && groups.isEmpty()) {
                 val gaveUp = filterKeys.isNotEmpty() && filterKeys.all { it in failed }

@@ -70,7 +70,8 @@ if [ "$LIST" = ".github/videotests.txt" ]; then
   mkdir -p /tmp/media
   ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 180 -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 2500k -movflags +faststart /tmp/media/test.mp4
   ffmpeg -loglevel error -y -f lavfi -i sine=frequency=330:sample_rate=44100 -t 180 -c:a aac /tmp/media/amxtest.m4a
-  python3 .github/scripts/rangeserver.py /tmp/media & 
+  python3 .github/scripts/rangeserver.py /tmp/media >/dev/null 2>&1 &
+  trap "kill $! 2>/dev/null" EXIT
   adb push /tmp/media/amxtest.m4a /data/local/tmp/amxtest.m4a
   adb shell "run-as $PKG mkdir -p files && run-as $PKG cp /data/local/tmp/amxtest.m4a files/amxtest.m4a && run-as $PKG ls -l files/amxtest.m4a"
 fi

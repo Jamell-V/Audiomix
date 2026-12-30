@@ -1046,6 +1046,7 @@ private fun BitChordApp(
         }
         when (com.music.bitchord.data.ShotMode.request) {
             "snippets" -> com.music.bitchord.ui.discover.DiscoverEntry.open.value = true
+            "snippetspop" -> com.music.bitchord.ui.discover.DiscoverEntry.openOn("pop", "mix:pop music")
             "snippetsnews" -> com.music.bitchord.ui.screens.NewsEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
             "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
             "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)

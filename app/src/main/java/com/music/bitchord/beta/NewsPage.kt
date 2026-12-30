@@ -61,7 +61,6 @@ import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.MaterialTheme
@@ -263,12 +262,18 @@ internal fun NewsScreen() {
                                 },
                                 right = {
                                     if (!aside) {
-                                        Round(Icons.Outlined.FavoriteBorder, "Favourites") { showKept = true }
                                         Round(Icons.Outlined.History, "Stories you have read") { showRead = true }
                                         Round(Icons.Outlined.GridView, "Subjects") { sheet = 1 }
                                     }
                                 },
                             )
+                        }
+                        // The clock button holds what you have read and your favourites.
+                        if (aside) item {
+                            Chips(listOf("Read", "Favourites"), if (showKept) "Favourites" else "Read") { name ->
+                                showKept = name == "Favourites"
+                                showRead = !showKept
+                            }
                         }
                         if (!aside) item {
                             Chips(News.regions.map { it.name }, topic.name) { name ->

@@ -224,7 +224,7 @@ internal fun SnippetMenu(
                         val address = song.videoId.removePrefix("news:")
                         remember { NewsSaved.load(context); true }
                         favourite(NewsSaved.has(address), "Add to favourites", "Remove from favourites") {
-                            onSaid(if (NewsSaved.toggle(context, address)) "Added to News favourites." else "Removed from favourites.")
+                            onSaid(if (NewsSaved.toggle(context, address)) "Saved. Find it in News under the clock button." else "Removed from favourites.")
                         }
                         row(PrismGlyphs.OpenInNew, "Read the story", act = onPlayFull)
                         row(PrismGlyphs.Share, "Share") { send(context, song.title, "${song.title}\n$address") }

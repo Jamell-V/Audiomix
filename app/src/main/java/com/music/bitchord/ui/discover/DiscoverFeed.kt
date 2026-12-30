@@ -294,7 +294,7 @@ private fun DiscoverFeed(
     LaunchedEffect(active?.videoId) {
         val song = active ?: return@LaunchedEffect
         val f = feed ?: return@LaunchedEffect
-        last?.takeIf { it.videoId != song.videoId && it.videoId !in DiscoverEntry.extras }?.let { prev ->
+        last?.takeIf { it.videoId != song.videoId && !DiscoverEntry.extras.containsKey(it.videoId) }?.let { prev ->
             val heard = System.currentTimeMillis() - since
             if (heard < 5_000) TasteMemory.skipped(prev) else if (heard >= 25_000) TasteMemory.finished(prev)
         }

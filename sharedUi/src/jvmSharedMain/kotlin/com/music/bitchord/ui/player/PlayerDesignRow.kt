@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.components.onHold
 import androidx.compose.runtime.setValue
@@ -138,7 +139,13 @@ internal fun DesignActionRow(
 @Composable
 private fun Modifier.tap(haptic: Haptic, onClick: () -> Unit): Modifier {
     val haptics = rememberHaptics()
-    return clickable(remember { MutableInteractionSource() }, null) { haptics.play(haptic); onClick() }
+    val glow = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return tapGlow(glow).clickable(remember { MutableInteractionSource() }, null) {
+        haptics.play(haptic)
+        scope.launch { glow.flash() }
+        onClick()
+    }
 }
 
 @Composable

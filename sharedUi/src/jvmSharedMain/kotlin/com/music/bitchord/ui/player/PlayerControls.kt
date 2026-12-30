@@ -130,6 +130,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.components.LINE_FADE
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.Haptic
@@ -1807,11 +1808,14 @@ private fun BottomGlyph(
     // costs no recomposition. Starts a full window in the past so the first tap
     // is never the one that gets swallowed.
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
+    val glow = remember { androidx.compose.animation.core.Animatable(0f) }
+    val glowScope = androidx.compose.runtime.rememberCoroutineScope()
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
             // Audiomix: lit, as a soft see-through rounded tile behind the glyph.
             .softActive(highlighted)
+            .tapGlow(glow)
             .clickable(
                 enabled = !faded,
                 interactionSource = remember { MutableInteractionSource() },
@@ -1821,6 +1825,8 @@ private fun BottomGlyph(
                 if (now - lastTap.longValue >= tapWindowMs) {
                     lastTap.longValue = now
                     haptics.play(haptic)
+                    // The camera glows on every tap, so it is seen to have been pressed.
+                    if (icon == BitChordIcons.VideoCamera) glowScope.launch { glow.flash() }
                     onClick()
                 }
             }
@@ -2489,6 +2495,27 @@ private fun Modifier.softActive(on: Boolean): Modifier = if (!on) this else draw
     val w = 48.dp.toPx()
     drawRoundRect(
         color = PlayerInk.color.copy(alpha = 0.155f),
+        topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
+        size = Size(w, h),
+        cornerRadius = CornerRadius(h / 2f, h / 2f),
+    )
+}
+
+/** Audiomix: lights a tap glow and lets it fade. */
+internal suspend fun androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>.flash() {
+    snapTo(1f)
+    animateTo(0f, androidx.compose.animation.core.tween(650, delayMillis = 120))
+}
+
+/** Audiomix: the soft white pill that shows a button was tapped. */
+internal fun Modifier.tapGlow(
+    glow: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+): Modifier = drawBehind {
+    if (glow.value <= 0f) return@drawBehind
+    val h = minOf(size.height, 46.dp.toPx())
+    val w = minOf(size.width + 6.dp.toPx(), 56.dp.toPx())
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.32f * glow.value),
         topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
         size = Size(w, h),
         cornerRadius = CornerRadius(h / 2f, h / 2f),

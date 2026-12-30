@@ -347,11 +347,14 @@ object MusicVideoEngine {
     private var stalls = 0
 
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
-        // Well ahead of the song, so a slow patch is ridden out without stopping.
+        // Ahead of the song, so a slow patch is ridden out without stopping, but held to a
+        // size: HD kept for minutes ran the app out of memory.
         .setLoadControl(
             androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                .setBufferDurationsMs(40_000, 120_000, 500, 1_500)
-                .setBackBuffer(20_000, true)
+                .setBufferDurationsMs(15_000, 40_000, 500, 1_500)
+                .setTargetBufferBytes(BUFFER_BYTES)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setBackBuffer(5_000, true)
                 .build(),
         )
         .build()
@@ -805,6 +808,7 @@ object MusicVideoEngine {
     private const val HD_HEIGHT = 720
     /** A connection that keeps stopping gets this, so the video plays through. */
     private const val SLOW_HEIGHT = 480
+    private const val BUFFER_BYTES = 20 * 1024 * 1024
     private const val KEY_QUALITY = "quality"
 
     /** The same as the audio's: googlevideo's ways of refusing a URL. */

@@ -121,8 +121,28 @@ object NewsNav {
             val world = News.regions.first()
             News.saved(app, world).ifEmpty { News.stories(app, world, false) }.firstNotNullOfOrNull { it.image }
         }
+        // Story cards for "Discover something new": a tap opens a feed of headlines.
+        com.music.bitchord.ui.screens.NewsEntry.snips = {
+            val world = News.regions.first()
+            val stories = News.saved(app, world).ifEmpty { News.stories(app, world, false) }.filter { it.image != null }
+            stories.shuffled().take(5).map { first ->
+                com.music.bitchord.ui.screens.Snip(first.title, first.image) {
+                    com.music.bitchord.ui.discover.DiscoverEntry.openList("news") { add ->
+                        add((listOf(first) + stories.filter { it.link != first.link }.take(19)).map { story ->
+                            val id = "news:" + story.link
+                            com.music.bitchord.ui.discover.DiscoverEntry.extras[id] =
+                                com.music.bitchord.ui.discover.DiscoverEntry.Extra("Read the story") { pending = story; open = true }
+                            com.music.bitchord.data.model.Song(id, story.title, story.source, story.image, null)
+                        })
+                    }
+                }
+            }
+        }
         News.warm(app)
     }
+
+    /** A story asked for from outside News, opened as soon as News is up. */
+    var pending by mutableStateOf<Story?>(null)
 
     /** For the picture runs: straight to News's settings. */
     var toSettings = false
@@ -161,6 +181,10 @@ internal fun NewsScreen() {
     // Leaving News fetches what the next visit will show.
     DisposableEffect(Unit) { onDispose { News.refreshAhead(context) } }
     val places = remember { HashMap<String, LazyListState>() }
+    // A story picked on a "Discover something new" card.
+    androidx.compose.runtime.LaunchedEffect(NewsNav.pending) {
+        NewsNav.pending?.let { pages.add(it); NewsNav.pending = null }
+    }
     val chosen = remember { HashMap<String, String>() }
     val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
     androidx.activity.compose.BackHandler(onBack = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false })

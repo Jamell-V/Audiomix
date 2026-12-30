@@ -21,6 +21,23 @@ object RadioNav {
                 RadioArt.cover(app, station).takeIf { "-logo" in it.name }?.let { android.net.Uri.fromFile(it).toString() }
             }
         }
+        // Station cards for "Discover something new": a tap opens snippets of live stations.
+        com.music.bitchord.ui.screens.RadioEntry.snips = {
+            val all = Radio.stations(app, Radio.trending, false).shuffled()
+            all.filter { it.logo != null }.take(5).map { first ->
+                val art = android.net.Uri.fromFile(RadioArt.cover(app, first)).toString()
+                com.music.bitchord.ui.screens.Snip(first.name, art) {
+                    com.music.bitchord.ui.discover.DiscoverEntry.openList("live radio") { add ->
+                        (listOf(first) + all.filter { it.url != first.url }.take(15)).forEach { station ->
+                            val song = Radio.dressed(app, station)
+                            com.music.bitchord.ui.discover.DiscoverEntry.extras[song.videoId] =
+                                com.music.bitchord.ui.discover.DiscoverEntry.Extra("Listen live") { Radio.play(app, station) }
+                            add(listOf(song))
+                        }
+                    }
+                }
+            }
+        }
         com.music.bitchord.ui.LiveRadio.openLiked = {
             Radio.openOnLiked = true
             open = true

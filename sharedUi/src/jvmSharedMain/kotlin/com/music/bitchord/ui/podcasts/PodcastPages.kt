@@ -257,7 +257,7 @@ private fun clock(seconds: Int) = if (seconds <= 0) null else
     else "%d:%02d".format(seconds / 60, seconds % 60)
 
 /** An episode wears its show's published cover. */
-private fun PodcastEpisode.song(show: PodcastShow): Song {
+internal fun PodcastEpisode.song(show: PodcastShow): Song {
     PodcastNav.owners[audio] = show
     return Song(audio, title, show.title, show.art, clock(seconds))
 }
@@ -503,10 +503,10 @@ private fun ShowPage(show: PodcastShow) {
             val rung = Bells.has(show)
             Row(Modifier.padding(horizontal = 16.dp).padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 val episodes = feed.second?.episodes.orEmpty()
-                // The small cover: the newest episode, a tap away.
+                // The small cover: snippets, this one first, then others of its kind.
                 Box(
                     Modifier.size(width = 34.dp, height = 44.dp).clip(RoundedCornerShape(8.dp)).border(1.5.dp, ink().copy(alpha = 0.45f), RoundedCornerShape(8.dp)).glassPane(RoundedCornerShape(8.dp))
-                        .clickable { episodes.firstOrNull()?.let { PodcastNav.start(episodes.map { e -> e.song(show) }, 0) } },
+                        .clickable { if (episodes.isNotEmpty()) openShowSnippets(show, episodes) },
                 ) { Cover(episodes.firstOrNull()?.art ?: show.art, null, Modifier.fillMaxSize(), 226) }
                 Spacer(Modifier.width(16.dp))
                 Text(

@@ -262,7 +262,7 @@ object MusicVideoEngine {
             }
             if (playbackState == Player.STATE_READY && seekStartedAt > 0L) {
                 val took = System.currentTimeMillis() - seekStartedAt
-                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 5_000L)
+                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 1_500L)
                 seekStartedAt = 0L
             }
             if (playbackState == Player.STATE_READY && needsAlign) align()
@@ -679,7 +679,8 @@ object MusicVideoEngine {
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
             lastSeekAt = System.currentTimeMillis()
-            seekStartedAt = lastSeekAt
+            // Loading a new picture takes far longer than a jump, so it is not timed as one.
+            seekStartedAt = 0L
             needsAlign = true
             startSync()
             watch(videoId)
@@ -750,7 +751,7 @@ object MusicVideoEngine {
         val speed = audio.playbackParameters.speed
         val audioPos = audio.currentPosition
         val now = System.currentTimeMillis()
-        if (now - lastReport > 2_000L) {
+        if (now - lastReport > 500L) {
             lastReport = now
             android.util.Log.i("AMXVIDEO", "drift=${exo.currentPosition - audioPos}ms picture=${exo.videoSize.width}x${exo.videoSize.height} " +
                 "frame=${_shownVideoId.value != null} playing=${audio.isPlaying} state=${exo.playbackState} at=$audioPos " +

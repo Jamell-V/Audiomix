@@ -143,6 +143,7 @@ object MusicVideoEngine {
 
     /** The loaded picture has not yet been lined up with the sound. */
     private var needsAlign = false
+    private var lastReport = 0L
 
     /** Links being found now, so two askers share one search. */
     private val searching = HashMap<String, kotlinx.coroutines.Deferred<InnerTubeXResolver.VideoStream?>>()
@@ -601,6 +602,7 @@ object MusicVideoEngine {
         _embedOnly.value = _embedOnly.value + videoId
         android.util.Log.w(TAG, "own player failed for $videoId: $why")
         lastError[videoId] = why
+        android.util.Log.i("AMXVIDEO", "FAILED $videoId: $why")
         _fellBack.tryEmit(why)
     }
 
@@ -740,6 +742,12 @@ object MusicVideoEngine {
         val speed = audio.playbackParameters.speed
         val audioPos = audio.currentPosition
         val now = System.currentTimeMillis()
+        if (now - lastReport > 2_000L) {
+            lastReport = now
+            android.util.Log.i("AMXVIDEO", "drift=${exo.currentPosition - audioPos}ms picture=${exo.videoSize.width}x${exo.videoSize.height} " +
+                "frame=${_shownVideoId.value != null} playing=${audio.isPlaying} state=${exo.playbackState} at=$audioPos " +
+                "video=$loadedId sound=${audio.currentMediaItem?.mediaId} via=$loadedProfile")
+        }
         if (!audio.isPlaying) {
             exo.playWhenReady = false
             setSpeed(exo, speed)

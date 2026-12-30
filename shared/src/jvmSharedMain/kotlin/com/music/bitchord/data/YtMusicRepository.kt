@@ -771,8 +771,10 @@ object YtMusicRepository {
             }
             official.await()?.takeUnless { MusicVideoMatch.unofficialPicture(it) }
                 ?.also { searches.forEach { it.cancel() } }
-                // Official videos only: the artist's channel or their label, never lyrics.
-                ?: MusicVideoMatch.pick(wanted, searches.flatMap { it.await() })
+                // The official video first; failing that, the same song by the same artist. Never lyrics.
+                ?: searches.flatMap { it.await() }.let { videos ->
+                    MusicVideoMatch.pick(wanted, videos) ?: MusicVideoMatch.fallback(wanted, videos)
+                }
         }
         // Only an answer is remembered, so a bad connection looks again.
         if (found != null) videoVersionCache[song.videoId] = found

@@ -1175,7 +1175,7 @@ fun SettingsScreen(
             if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Light and colour") {
                 val themeTitle = stringResource(R.string.theme)
                 row(themeTitle, "dark mode", "light mode", "black", "amoled") {
-                    SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle, subtitle = "Light, dark, or pure black")
+                    SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle, subtitle = "White page, light, dark, or pure black")
                     SegmentedControl(
                         options = ThemeMode.entries.map { it.localizedLabel() },
                         selectedIndex = ThemeMode.entries.indexOf(theme),
@@ -3114,6 +3114,7 @@ private fun DownloadQuality.localizedLabel(): String = stringResource(
 @Composable
 private fun ThemeMode.localizedLabel(): String = stringResource(
     when (this) {
+        ThemeMode.SYSTEM -> R.string.system
         ThemeMode.LIGHT -> R.string.light
         ThemeMode.DARK -> R.string.dark
         ThemeMode.BLACK -> R.string.theme_black

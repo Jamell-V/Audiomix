@@ -28,6 +28,26 @@ object MusicVideoMatch {
     }
 
     /**
+     * When there is no official video: the same song by the same artist, from anyone, so that it
+     * still has a picture. Never lyrics, karaoke, covers or remixes.
+     */
+    fun fallback(song: Song, videos: List<Song>): Song? {
+        val artists = names(song).map(::norm).filter { it.isNotBlank() }
+        if (norm(song.title).isBlank() || artists.isEmpty()) return null
+        val songWords = song.title.lowercase()
+        val length = seconds(song)
+        val never = NEVER.filterNot { it.pattern.contains("visualizer") }
+        return videos.firstOrNull { v ->
+            val byArtist = ownChannel(v, artists) || artists.any { norm(v.title).contains(it) || norm(v.artist).contains(it) }
+            byArtist && sameTitle(song, v) &&
+                !has(never, v.title.lowercase(), songWords) &&
+                !has(never, channels(v), songWords) &&
+                !has(OTHER_TAKE, v.title.lowercase(), songWords) &&
+                (length == 0 || seconds(v) == 0 || abs(seconds(v) - length) <= LOOSE_S)
+        }
+    }
+
+    /**
      * Whether a video being played as a song is a lyric video or a fan's copy,
      * whose picture is not to be shown.
      */

@@ -33,7 +33,7 @@ fun Modifier.prismPage(fallback: Color): Modifier = composed {
         val wide = if (screen.width > 0) screen.width.toFloat() else size.width
         val tall = if (screen.height > 0) screen.height.toFloat() else size.height
         inset(-at.x, -at.y, size.width + at.x - wide, size.height + at.y - tall) {
-            if (!GlassLook.black) PrismPage.picture?.let { drawImage(it) }
+            if (!GlassLook.plain) PrismPage.picture?.let { drawImage(it) }
             glassGlows()
         }
     }

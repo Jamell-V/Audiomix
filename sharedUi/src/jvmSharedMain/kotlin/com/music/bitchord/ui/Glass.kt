@@ -29,6 +29,9 @@ object GlassLook {
     var level by mutableStateOf(0)
     /** The Black theme: pages are plain black, with no glows or pictures on them. */
     var black by mutableStateOf(false)
+    /** The System theme: the same, plain white. */
+    var white by mutableStateOf(false)
+    val plain: Boolean get() = black || white
 }
 
 /** How solid a card's own colour stays on glass. */
@@ -127,7 +130,7 @@ fun Modifier.softRaise(shape: Shape): Modifier = drawBehind {
 /** Soft pools of the Material colour on the page, so there is something for the glass to show. */
 fun DrawScope.glassGlows() {
     val level = GlassLook.level
-    if (level == 0 || GlassLook.black) return
+    if (level == 0 || GlassLook.plain) return
     val strength = if (level == 2) 0.20f else 0.28f
     fun pool(x: Float, y: Float, r: Float, a: Float) {
         val at = Offset(size.width * x, size.height * y)

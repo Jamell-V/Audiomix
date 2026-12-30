@@ -446,6 +446,7 @@ class MainActivity : AppCompatActivity() {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
                 if (it.startsWith("black")) AppSettings.setThemeMode(ThemeMode.BLACK)
+                if (it.startsWith("white")) AppSettings.setThemeMode(ThemeMode.SYSTEM)
                 AppSettings.setOnboardingComplete()
                 if (it.startsWith("news")) {
                     com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
@@ -471,7 +472,7 @@ class MainActivity : AppCompatActivity() {
             val backdropPick by com.music.bitchord.ui.Customize.backdrop.collectAsStateWithLifecycle()
             val backdropDark = com.music.bitchord.ui.Backdrops.all.getOrNull(backdropPick - 1)?.dark
             val darkTheme = backdropDark ?: designDark ?: when (theme) {
-                ThemeMode.LIGHT -> false
+                ThemeMode.SYSTEM, ThemeMode.LIGHT -> false
                 ThemeMode.DARK, ThemeMode.BLACK -> true
             }
             BitChordTheme(darkTheme = darkTheme, font = appFont) {
@@ -1059,7 +1060,7 @@ private fun BitChordApp(
             navigator.push(AppRoute.Replay)
             return@LaunchedEffect
         }
-        if (com.music.bitchord.data.ShotMode.request == "appearance" || com.music.bitchord.data.ShotMode.request == "black") {
+        if (com.music.bitchord.data.ShotMode.request == "appearance" || com.music.bitchord.data.ShotMode.request == "black" || com.music.bitchord.data.ShotMode.request == "white") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect
         }
@@ -1595,7 +1596,7 @@ private fun BitChordApp(
      * preference is the version the listener asked to hear. Manual requests
      * preserve the old behaviour and let the video keep playing meanwhile.
      */
-    suspend fun switchToMusicOnly(song: Song, pauseWhileResolving: Boolean) {
+    suspend fun switchToMusicOnly(song: Song, pauseWhileResolving: Boolean, quiet: Boolean = false) {
         val c = controller ?: return
         val index = c.currentMediaItemIndex
         if (index !in 0 until c.mediaItemCount ||
@@ -1621,7 +1622,7 @@ private fun BitChordApp(
                 TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
                 // The switch is always offered now, so say when there was nothing to switch to.
                 if (song.videoId !in missingVersions) missingVersions += song.videoId
-                if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_audio_version))
+                if (stillCurrent && !quiet) showQueueNotice(versionContext.getString(R.string.no_audio_version))
                 if (stillCurrent && resumeAfterResolution) c.play()
                 return
             }
@@ -3267,34 +3268,40 @@ private fun BitChordApp(
                     com.music.bitchord.ui.player.VideoBusy.on = false
                     return@video
                 }
-                if (switchingAudioVersion) return@video
                 val c = controller ?: return@video
                 val s = displayedSong
                 val backToAudio = convertedFromAudio
                 val backToVideo = convertedFromVideo
+                val videoId = convertedVideoId
+                // The video is up, or on its way: this tap always goes back to the sound.
+                val toAudio = backToAudio != null && videoId != null &&
+                    (videoId == s.videoId || videoId == optimisticVersionSong?.videoId ||
+                        videoId == c.currentMediaItem?.mediaId || backToAudio.videoId == s.videoId)
+                val showing = s.isVideo && com.music.bitchord.playback.MusicOnlyPlayback.showsPicture(s.videoId) &&
+                    YtMusicRepository.pictureAllowed(s)
+                if (!toAudio && !showing && switchingAudioVersion) return@video
+                if (toAudio || showing) {
+                    videoJob?.cancel()
+                    switchingAudioVersion = false
+                }
                 when {
-                    backToAudio != null && (convertedVideoId == s.videoId || convertedVideoId == optimisticVersionSong?.videoId) -> {
-                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
+                    toAudio && backToAudio != null && videoId != null -> {
+                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(videoId)
                         convertedFromAudio = null
                         convertedVideoId = null
                         optimisticVersionSong = backToAudio
                         c.swapToVersion(backToAudio)
-                        scope.launch {
-                            switchingAudioVersion = true
-                            try {
-                                for (i in 0 until 30) {
-                                    kotlinx.coroutines.delay(100)
-                                    if (c.currentMediaItem?.mediaId == backToAudio.videoId &&
-                                        c.playbackState == androidx.media3.common.Player.STATE_READY
-                                    ) break
-                                }
-                            } finally {
-                                switchingAudioVersion = false
-                            }
+                    }
+                    // Its own video on screen: put away at once, then the audio release if there is one.
+                    showing -> {
+                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
+                        if (YtMusicRepository.cachedAudioVersion(s.videoId)?.videoId != s.videoId) {
+                            scope.launch { switchToMusicOnly(s, pauseWhileResolving = false, quiet = true) }
                         }
                     }
                     backToVideo != null && (convertedAudioId == s.videoId || convertedAudioId == optimisticVersionSong?.videoId) -> {
                         keepVideoId = backToVideo.videoId
+                        com.music.bitchord.playback.MusicOnlyPlayback.keep(backToVideo.videoId)
                         convertedFromVideo = null
                         convertedAudioId = null
                         optimisticVersionSong = backToVideo
@@ -3307,10 +3314,6 @@ private fun BitChordApp(
                         MusicVideoEngine.retry(s.videoId)
                         com.music.bitchord.playback.MusicOnlyPlayback.keep(s.videoId)
                     }
-                    // No song version of it: the button just puts the picture away again.
-                    s.isVideo && YtMusicRepository.cachedAudioVersion(s.videoId)?.videoId == s.videoId ->
-                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
-                    s.isVideo -> scope.launch { switchToMusicOnly(s, pauseWhileResolving = false) }
                     else -> videoJob = scope.launch { switchToVideo(s, pauseWhileResolving = false) }
                 }
             },

@@ -37,7 +37,7 @@ internal fun Modifier.barFloor(fade: Dp): Modifier {
         .drawWithContent {
             clipRect {
                 drawRect(page)
-                PrismPage.picture?.takeUnless { com.music.bitchord.ui.GlassLook.black }?.let { picture -> translate(-at.x, -at.y) { drawImage(picture) } }
+                PrismPage.picture?.takeUnless { com.music.bitchord.ui.GlassLook.plain }?.let { picture -> translate(-at.x, -at.y) { drawImage(picture) } }
             }
             if (fade > 0.dp) {
                 val to = fade.toPx()

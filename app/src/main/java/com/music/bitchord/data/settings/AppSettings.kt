@@ -129,7 +129,7 @@ enum class DownloadQuality(
 }
 
 enum class ThemeMode(val label: String) {
-    LIGHT("Light"), DARK("Dark"), BLACK("Black")
+    SYSTEM("System"), LIGHT("Light"), DARK("Dark"), BLACK("Black")
 }
 
 /**

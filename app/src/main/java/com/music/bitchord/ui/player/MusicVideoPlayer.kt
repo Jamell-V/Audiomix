@@ -100,8 +100,8 @@ object MusicVideoEngine {
     private const val FIRST_FRAME_TIMEOUT_MS = 12_000L
 
     /** Past this the picture jumps to the audio; under it, its rate is nudged. */
-    private const val SEEK_DRIFT_MS = 700L
-    private const val IGNORE_DRIFT_MS = 25L
+    private const val SEEK_DRIFT_MS = 1_200L
+    private const val IGNORE_DRIFT_MS = 90L
     private const val SYNC_EVERY_MS = 250L
 
     /** No second seek inside this, while the first is still landing. */
@@ -755,9 +755,8 @@ object MusicVideoEngine {
             return
         }
         // Catch up (or wait) over about a second, rather than jumping.
-        // The picture is silent, so it can run a good deal faster or slower to catch up unnoticed;
-        // a jump empties the buffer and is what made it stop and start.
-        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 1000f).coerceIn(-0.3f, 0.3f) else 0f
+        // Only gently: a big change of speed is seen, and reads as a glitch.
+        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 2000f).coerceIn(-0.08f, 0.08f) else 0f
         setSpeed(exo, speed * (1f + nudge))
     }
 

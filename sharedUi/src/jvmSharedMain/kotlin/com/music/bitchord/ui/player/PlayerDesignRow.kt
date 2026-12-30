@@ -191,7 +191,7 @@ private fun Half(icon: ImageVector, label: String, ink: Color, onClick: () -> Un
 @Composable
 private fun Word(label: String, ink: Color, underline: Color?, onClick: () -> Unit, haptic: Haptic = Haptic.Tap) {
     Column(Modifier.tap(haptic, onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (label == "Video" && VideoBusy.on) "Finding…" else label, color = ink, fontSize = 15.sp, fontWeight = if (underline != null) FontWeight.SemiBold else FontWeight.Medium)
+        Text(if (label == "Video" && VideoBusy.spinning) "Loading…" else label, color = ink, fontSize = 15.sp, fontWeight = if (underline != null) FontWeight.SemiBold else FontWeight.Medium)
         Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(underline ?: Color.Transparent, CircleShape))
     }
 }

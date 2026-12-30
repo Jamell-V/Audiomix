@@ -50,6 +50,9 @@ object MusicOnlyPlayback {
     /** Videos the listener switched to by hand from the player, which stay videos. */
     private val kept = MutableStateFlow<Set<String>>(emptySet())
 
+    /** Videos whose picture the listener put away by hand. */
+    private val hidden = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
+
     /** Videos playing as themselves for now, because no audio version was found. */
     private val settled = MutableStateFlow<Set<String>>(emptySet())
 
@@ -60,7 +63,7 @@ object MusicOnlyPlayback {
     /** Whether [videoId], a music video, shows its picture rather than its artwork. */
     fun showsPicture(videoId: String): Boolean {
         redraw.intValue // read, so what is drawn follows a switch made by hand
-        return !isActive() || videoId in kept.value
+        return videoId !in hidden && (!isActive() || videoId in kept.value)
     }
 
     private val redraw = androidx.compose.runtime.mutableIntStateOf(0)
@@ -86,12 +89,14 @@ object MusicOnlyPlayback {
 
     /** The listener switched to [videoId] by hand. */
     fun keep(videoId: String) {
+        hidden.remove(videoId)
         kept.update { it + videoId }
         redraw.intValue++
     }
 
     /** The listener switched away from [videoId] by hand. */
     fun letGo(videoId: String) {
+        hidden.add(videoId)
         kept.update { it - videoId }
         redraw.intValue++
     }
@@ -100,6 +105,7 @@ object MusicOnlyPlayback {
     fun reset() {
         kept.value = emptySet()
         settled.value = emptySet()
+        hidden.clear()
     }
 
     private suspend fun awaitAnswer(videoId: String) {

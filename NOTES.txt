@@ -1,2 +1,2 @@
-New Settings page: theme, colour, glass, grain background, reading look, saving and updates.
-Glass and Material look across the app.
+New look: Flashpoint centred in a serif face, raised glass buttons and cards.
+Settings on the left; dark and black themes fixed.

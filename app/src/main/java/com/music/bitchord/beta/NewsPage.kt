@@ -602,6 +602,14 @@ private fun ReadingLook() {
             Text("A", color = cs.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
         }
     }
+    Heading("Article text")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(false to "Normal", true to "Bold").forEach { (on, name) ->
+            Choice(NewsLook.bold == on, Modifier.weight(1f).height(44.dp), { NewsLook.setBold(context, on) }) {
+                Text(name, color = cs.onSurface, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+            }
+        }
+    }
     Heading("Font")
     NewsLook.fonts.indices.chunked(3).forEach { row ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

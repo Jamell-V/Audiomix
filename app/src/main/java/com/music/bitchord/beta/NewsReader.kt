@@ -152,11 +152,11 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                 }
             }
             article.writer.takeIf { name -> name.isNotBlank() && article.blocks.none { ArticlePage.signature.matches(it.text) && name in it.text } }?.let {
-                item { Text("By $it", color = cs.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic) }
+                item { Text("By $it", color = cs.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = slant) }
             }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
-                if (article.caption.isNotBlank()) item { Text(article.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontStyle = FontStyle.Italic) }
+                if (article.caption.isNotBlank()) item { Text(article.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant) }
                 if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
             }
             items(article.blocks) { block ->
@@ -164,7 +164,7 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                     if (block.picture != null) {
                         Column {
                             Picture(block.picture, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), androidx.compose.ui.layout.ContentScale.FillWidth)
-                            if (block.caption.isNotBlank()) Text(block.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 6.dp))
+                            if (block.caption.isNotBlank()) Text(block.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant, modifier = Modifier.padding(top = 6.dp))
                         }
                     } else {
                         val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, kind) }
@@ -206,6 +206,9 @@ private fun Choose(label: String, icon: ImageVector, on: Boolean, onClick: () ->
     }
 }
 
+/** A gentle lean, softer than a true italic. */
+private val slant = TextStyle(textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(skewX = -0.12f))
+
 /** A paragraph drawn the way its publisher wrote it, with the reader's highlights over it. */
 @Composable
 private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, Int>?, onLink: (String) -> Unit, onHold: (Int, Int, Int) -> Unit) {
@@ -217,13 +220,13 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
         append(block.text)
         block.spans.forEach {
             val look = when (it.style) {
-                'a' -> SpanStyle(color = red, fontWeight = FontWeight.SemiBold)
-                'b' -> SpanStyle(fontWeight = FontWeight.Bold)
+                'a' -> SpanStyle(color = red)
+                'b' -> SpanStyle(fontWeight = if (it.end - it.start > 90 && block.kind != "h") FontWeight.Normal else FontWeight.Bold)
                 else -> SpanStyle(fontStyle = FontStyle.Italic)
             }
             addStyle(look, it.start, it.end)
         }
-        if (ArticlePage.signature.matches(block.text)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic), 0, length)
+        if (ArticlePage.signature.matches(block.text)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, textGeometricTransform = slant.textGeometricTransform), 0, length)
         picking?.let { addStyle(SpanStyle(background = cs.primary.copy(alpha = 0.28f)), it.first, it.second) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -242,7 +245,7 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
             onHold(at, screen.x.toInt(), screen.y.toInt())
         })
     }
-    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.6f).sp, lineBreak = LineBreak.Paragraph, textAlign = TextAlign.Start, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Normal)
+    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.6f).sp, lineBreak = LineBreak.Paragraph, textAlign = TextAlign.Start, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = if (NewsLook.bold) FontWeight.Bold else FontWeight.Normal)
     @Composable
     fun body(style: TextStyle, modifier: Modifier = Modifier) {
         val strength = if (cs.background.luminance() > 0.5f) 0.55f else 0.34f

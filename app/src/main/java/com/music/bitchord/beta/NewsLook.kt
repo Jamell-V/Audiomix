@@ -5,11 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.music.bitchord.R
 import org.json.JSONArray
@@ -39,6 +37,9 @@ internal object NewsLook {
         private set
     var paper by mutableStateOf(0)
         private set
+    /** Article text in bold, only when the reader asks for it. */
+    var bold by mutableStateOf(false)
+        private set
 
     /** Read stories, the latest first. */
     val read = mutableStateListOf<Story>()
@@ -57,6 +58,7 @@ internal object NewsLook {
         layout = p.getInt("layout", 0).coerceIn(layouts.indices)
         // Sizes chosen before the slider carry over.
         scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
+        bold = p.getBoolean("bold", false)
         font = p.getInt("font", TIMES).coerceIn(fonts.indices)
         paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
@@ -80,6 +82,7 @@ internal object NewsLook {
         prefs(context).edit().putFloat("scale", scale).apply()
     }
     fun setFont(context: Context, i: Int) { font = i; prefs(context).edit().putInt("font", i).apply() }
+    fun setBold(context: Context, on: Boolean) { bold = on; prefs(context).edit().putBoolean("bold", on).apply() }
     fun setPaper(context: Context, i: Int) { paper = i; prefs(context).edit().putInt("paper", i).apply() }
 
     fun isRead(link: String) = read.any { it.link == link }
@@ -140,12 +143,26 @@ internal object NewsLook {
 
     fun pass(stories: List<Story>) = stories.forEach { passed[it.link] = (passed[it.link] ?: 0) + 1 }
 
-    @OptIn(ExperimentalTextApi::class)
+    /** Each weight from a file of its own: cuts taken from one variable file all drew alike, and heavy. */
+    private val cuts = mapOf(
+        R.font.news_gelasio to (R.font.news_gelasio_r to R.font.news_gelasio_b),
+        R.font.news_gelasio_italic to (R.font.news_gelasio_italic_r to R.font.news_gelasio_italic_b),
+        R.font.news_source_sans to (R.font.news_source_sans_r to R.font.news_source_sans_b),
+        R.font.news_source_sans_italic to (R.font.news_source_sans_italic_r to R.font.news_source_sans_italic_b),
+        R.font.news_bitter to (R.font.news_bitter_r to R.font.news_bitter_b),
+        R.font.news_bitter_italic to (R.font.news_bitter_italic_r to R.font.news_bitter_italic_b),
+        R.font.prism_manrope to (R.font.prism_manrope_r to R.font.prism_manrope_b),
+        R.font.prism_fraunces to (R.font.prism_fraunces_r to R.font.prism_fraunces_b),
+        R.font.prism_atkinson_hyperlegible_next to (R.font.prism_atkinson_hyperlegible_next_r to R.font.prism_atkinson_hyperlegible_next_b),
+        R.font.prism_nunito to (R.font.prism_nunito_r to R.font.prism_nunito_b),
+        R.font.prism_outfit to (R.font.prism_outfit_r to R.font.prism_outfit_b),
+    )
+
     fun family(i: Int): FontFamily? = fonts[i].second.takeIf { it != 0 }?.let { res ->
-        fun cuts(from: Int, style: FontStyle) = listOf(400, 500, 600, 700, 800).map {
-            Font(from, FontWeight(it), style, variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+        fun pair(from: Int, style: FontStyle) = cuts.getValue(from).let { (plain, heavy) ->
+            listOf(Font(plain, FontWeight.Normal, style), Font(heavy, FontWeight.Bold, style))
         }
-        FontFamily(cuts(res, FontStyle.Normal) + slanted[res]?.let { cuts(it, FontStyle.Italic) }.orEmpty())
+        FontFamily(pair(res, FontStyle.Normal) + slanted[res]?.let { pair(it, FontStyle.Italic) }.orEmpty())
     }
 
     /** Headlines: the Times look sets them in a newspaper face of their own. */

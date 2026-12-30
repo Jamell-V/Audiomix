@@ -1044,13 +1044,11 @@ private fun BitChordApp(
             selectedTab = TAB_SEARCH
             return@LaunchedEffect
         }
-        LaunchedEffect(Unit) {
-            when (com.music.bitchord.data.ShotMode.request) {
-                "snippets" -> com.music.bitchord.ui.discover.DiscoverEntry.open.value = true
-                "snippetsnews" -> com.music.bitchord.ui.screens.NewsEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
-                "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
-                "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)
-            }
+        when (com.music.bitchord.data.ShotMode.request) {
+            "snippets" -> com.music.bitchord.ui.discover.DiscoverEntry.open.value = true
+            "snippetsnews" -> com.music.bitchord.ui.screens.NewsEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
+            "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
+            "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)
         }
         if (com.music.bitchord.data.ShotMode.request == "settings") {
             navigator.push(AppRoute.Settings)

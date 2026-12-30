@@ -201,7 +201,7 @@ object News {
 
     /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
     suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
-        val folder = folder(context, "articles3")
+        val folder = folder(context, "articles4")
         stories.forEach {
             val size = File(folder, name(it.link)).length()
             if (size > 0 && checked[it.link] == null) checked[it.link] = true
@@ -350,16 +350,16 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        ArticlePage.restore(File(folder(context, "articles3"), name(story.link)).readText())
+        ArticlePage.restore(File(folder(context, "articles4"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
-    suspend fun article(context: Context, story: Story): Article = withContext(Dispatchers.IO) {
+    suspend fun article(context: Context, story: Story, given: String? = null): Article = withContext(Dispatchers.IO) {
         kept(context, story)?.takeIf { isWhole(it.blocks) }?.also {
             ready[story.link] = it; checked[story.link] = true
-            if (File(folder(context, "articles3"), name(story.link)).length() > LONG) longer[story.link] = true
+            if (File(folder(context, "articles4"), name(story.link)).length() > LONG) longer[story.link] = true
         } ?: run {
-            val page = fetch(story.link)
+            val page = given ?: fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
             val top = lead?.let(ArticlePage::key)
@@ -371,7 +371,7 @@ object News {
             val article = Article(lead, blocks)
             if (isWhole(blocks)) {
                 ready[story.link] = article
-                val saved = File(folder(context, "articles3"), name(story.link))
+                val saved = File(folder(context, "articles4"), name(story.link))
                 saved.writeText(ArticlePage.save(article))
                 if (saved.length() > LONG) longer[story.link] = true
                 checked[story.link] = true
@@ -380,6 +380,19 @@ object News {
             }
             article
         }
+    }
+
+    /** The story behind a link inside an article, or null when that page has no whole story to show. */
+    suspend fun linked(context: Context, url: String, from: String): Story? = withContext(Dispatchers.IO) {
+        val page = fetch(url) ?: return@withContext null
+        val doc = org.jsoup.Jsoup.parse(page, url)
+        fun meta(name: String) = doc.selectFirst("meta[property=$name]")?.attr("content").orEmpty().trim()
+        val title = ArticlePage.clean(meta("og:title").ifEmpty { doc.title() }).trim()
+        if (title.isEmpty()) return@withContext null
+        val host = runCatching { java.net.URL(url).host.removePrefix("www.") }.getOrDefault(from)
+        val at = runCatching { java.time.OffsetDateTime.parse(meta("article:published_time")).toInstant().toEpochMilli() }.getOrDefault(0L)
+        val story = Story(title, url, meta("og:site_name").ifEmpty { host }, "", meta("og:image").ifEmpty { null }, at, "")
+        story.takeIf { isWhole(article(context, story, page).blocks) }
     }
 
     private val og = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"")
@@ -405,7 +418,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 86_400_000L
-            listOf("articles", "articles2", "articles3", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "articles3", "articles4", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }

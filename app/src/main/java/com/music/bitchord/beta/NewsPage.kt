@@ -61,6 +61,7 @@ import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.MaterialTheme
@@ -130,6 +131,7 @@ object NewsNav {
                     com.music.bitchord.ui.discover.DiscoverEntry.openList("news") { add ->
                         add((listOf(first) + stories.filter { it.link != first.link }.take(19)).map { story ->
                             val id = "news:" + story.link
+                            NewsSaved.cards[story.link] = story
                             com.music.bitchord.ui.discover.DiscoverEntry.extras[id] =
                                 com.music.bitchord.ui.discover.DiscoverEntry.Extra("Read the story") { pending = story; open = true }
                             com.music.bitchord.data.model.Song(id, story.title, story.source, story.image, null)
@@ -171,12 +173,13 @@ object NewsNav {
 @Composable
 internal fun NewsScreen() {
     val context = LocalContext.current
-    remember { NewsLook.load(context); Marks.load(context); News.tidy(context); News.turn++; true }
+    remember { NewsLook.load(context); Marks.load(context); NewsSaved.load(context); News.tidy(context); News.turn++; true }
     val pages = remember { mutableStateListOf<Any>() }
     // 0 nothing, 1 subjects, 2 the reading look.
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
+    var showKept by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(NewsNav.toSettings) }
     // Leaving News fetches what the next visit will show.
     DisposableEffect(Unit) { onDispose { News.refreshAhead(context) } }
@@ -187,7 +190,7 @@ internal fun NewsScreen() {
     }
     val chosen = remember { HashMap<String, String>() }
     val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
-    androidx.activity.compose.BackHandler(onBack = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false })
+    androidx.activity.compose.BackHandler(onBack = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else if (showKept) showKept = false else NewsNav.open = false })
     Box(Modifier.fillMaxSize()) {
         Paper {
             val cs = MaterialTheme.colorScheme
@@ -204,7 +207,7 @@ internal fun NewsScreen() {
                     var forced by remember { mutableStateOf(false) }
                     var pulled by remember { mutableStateOf(false) }
                     val list = rememberLazyListState()
-                    LaunchedEffect(topic, showRead) { list.scrollToItem(0) }
+                    LaunchedEffect(topic, showRead, showKept) { list.scrollToItem(0) }
                     // Fetched when opened, and again every half hour while it stays open.
                     LaunchedEffect(topic, asked) {
                         // What is already on the phone shows at once; newer stories follow.
@@ -227,7 +230,8 @@ internal fun NewsScreen() {
                         }
                     }
                     val all = stories
-                    val shown = if (showRead) NewsLook.read.toList()
+                    val aside = showRead || showKept
+                    val shown = if (showKept) NewsSaved.all.toList() else if (showRead) NewsLook.read.toList()
                     else all?.filter { !NewsLook.isRead(it.link) && News.whole(it) && (!topic.long || News.isLong(it)) }
                         // Long reads come four at a time; a swipe down brings the next four.
                         ?.let { if (topic.long) it.take(4) else it }
@@ -239,7 +243,7 @@ internal fun NewsScreen() {
                         isRefreshing = pulled,
                         onRefresh = {
                             // What was on top moves down, so a refresh always shows something else.
-                            if (!showRead) {
+                            if (!aside) {
                                 NewsLook.pass(shown.orEmpty().take(6))
                                 pulled = true; forced = true; asked++
                             }
@@ -249,37 +253,39 @@ internal fun NewsScreen() {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Masthead(
-                                title = if (showRead) "Read" else "",
-                                under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
+                                title = if (showKept) "Favourites" else if (showRead) "Read" else "",
+                                under = if (showKept) "${NewsSaved.all.size} stories" else if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
                                     topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 }?.let { "Updated $it" },
                                 ).joinToString(" · "),
                                 left = {
-                                    Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else NewsNav.open = false }
-                                    if (!showRead) Round(Icons.Outlined.Settings, "News settings") { settings = true }
+                                    Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (aside) { showRead = false; showKept = false } else NewsNav.open = false }
+                                    if (!aside) Round(Icons.Outlined.Settings, "News settings") { settings = true }
                                 },
                                 right = {
-                                    if (!showRead) {
+                                    if (!aside) {
+                                        Round(Icons.Outlined.FavoriteBorder, "Favourites") { showKept = true }
                                         Round(Icons.Outlined.History, "Stories you have read") { showRead = true }
                                         Round(Icons.Outlined.GridView, "Subjects") { sheet = 1 }
                                     }
                                 },
                             )
                         }
-                        if (!showRead) item {
+                        if (!aside) item {
                             Chips(News.regions.map { it.name }, topic.name) { name ->
                                 val next = News.regions.first { it.name == name }
                                 if (next !== topic) { stories = null; topic = next }
                             }
                         }
-                        if (!showRead && !shown.isNullOrEmpty()) item(key = "pulling") {
+                        if (!aside && !shown.isNullOrEmpty()) item(key = "pulling") {
                             if (pulled || pull.distanceFraction > 0.1f) Loading()
                         }
                         when {
                             shown == null -> item { Loading() }
                             shown.isEmpty() -> item {
-                                if (!showRead && (pulled || pull.distanceFraction > 0.1f ||
+                                if (!aside && (pulled || pull.distanceFraction > 0.1f ||
                                         all.orEmpty().any { !NewsLook.isRead(it.link) })) Loading()
                                 else Message(when {
+                                    showKept -> "Stories you add to favourites will be here."
                                     showRead -> "Stories you have read will be here."
                                     all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and pull down."
                                     else -> "You've read them all. Pull down for more."

@@ -448,7 +448,7 @@ class MainActivity : AppCompatActivity() {
                 if (it.startsWith("black")) AppSettings.setThemeMode(ThemeMode.BLACK)
                 if (it.startsWith("white")) AppSettings.setThemeMode(ThemeMode.SYSTEM)
                 AppSettings.setOnboardingComplete()
-                if (it.startsWith("news")) {
+                if (it.startsWith("news") && !it.startsWith("snippets")) {
                     com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
                     com.music.bitchord.beta.NewsNav.shot(this, white = it == "newswhite")
                 }
@@ -1043,6 +1043,14 @@ private fun BitChordApp(
             delay(1_500)
             selectedTab = TAB_SEARCH
             return@LaunchedEffect
+        }
+        LaunchedEffect(Unit) {
+            when (com.music.bitchord.data.ShotMode.request) {
+                "snippets" -> com.music.bitchord.ui.discover.DiscoverEntry.open.value = true
+                "snippetsnews" -> com.music.bitchord.ui.screens.NewsEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
+                "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
+                "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)
+            }
         }
         if (com.music.bitchord.data.ShotMode.request == "settings") {
             navigator.push(AppRoute.Settings)
@@ -5615,6 +5623,19 @@ private fun BitChordApp(
             onQueue = addToQueue,
             onPlayFull = playAiQueue,
             onOpenArtist = { id, name -> openArtistPage(context, scope, viewModel, id, name) },
+            actions = com.music.bitchord.ui.discover.SnippetActions(
+                playNext = { queueNext(it, false) },
+                startRadio = startRadio,
+                addToPlaylist = {
+                    viewModel.loadPlaylists()
+                    playlistTarget = it
+                },
+                download = downloadSong,
+                openAlbum = { song, id ->
+                    dismissPlayer()
+                    viewModel.openDetail(id, song.albumName ?: song.title, song.artist, song.thumbnailUrl, BrowseType.ALBUM)
+                },
+            ),
         )
 
         // ---- Share the Replay ----

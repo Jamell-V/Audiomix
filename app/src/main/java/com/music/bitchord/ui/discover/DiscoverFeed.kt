@@ -4,7 +4,6 @@ import com.music.bitchord.ui.glassOver
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.layout.windowInsetsPadding
 import android.content.Context
-import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.OptIn
@@ -54,10 +53,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -139,7 +135,7 @@ import kotlin.math.sin
 /**
  * Audiomix Discover, laid out after Spotify's song feed: rounded colour cards that take
  * their colour from the cover, the cover in the middle with live sound bars either side,
- * the artist with Follow and Share, tags, and the song in a bar with its add button.
+ * the artist with Follow, tags with a menu, and the song in a bar with its add button.
  * Swipe up for the next song, sideways for another feed. Every song is one the listener
  * has never played, never seen in Discover and not liked; each plays its best 30 seconds
  * and then the feed moves on by itself.
@@ -154,6 +150,7 @@ fun DiscoverHost(
     onQueue: (Song) -> Unit,
     onPlayFull: (List<Song>, Int) -> Unit,
     onOpenArtist: (String?, String) -> Unit,
+    actions: SnippetActions,
 ) {
     val open by DiscoverEntry.open.collectAsState()
     val refresh by DiscoverEntry.refresh.collectAsState()
@@ -177,7 +174,7 @@ fun DiscoverHost(
     }
     BackHandler(onBack = close)
     LaunchedEffect(Unit) { controller?.pause() }
-    DiscoverFeed(close, isLiked, onLike, onQueue, { id, name -> close(); onOpenArtist(id, name) }) { list, i -> close(); onPlayFull(list, i) }
+    DiscoverFeed(close, isLiked, onLike, onQueue, { id, name -> close(); onOpenArtist(id, name) }, actions) { list, i -> close(); onPlayFull(list, i) }
 }
 
 /** One feed: a tag, and its songs as they are found. */
@@ -196,6 +193,7 @@ private fun DiscoverFeed(
     onLike: (Song) -> Unit,
     onQueue: (Song) -> Unit,
     onOpenArtist: (String?, String) -> Unit,
+    actions: SnippetActions,
     onPlayFull: (List<Song>, Int) -> Unit,
 ) {
     val context = LocalContext.current
@@ -326,17 +324,8 @@ private fun DiscoverFeed(
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(4_500); hint = false }
 
-    val share: (Song) -> Unit = { s ->
-        context.startActivity(
-            Intent.createChooser(
-                Intent(Intent.ACTION_SEND).apply {
-                    type = "text/plain"
-                    putExtra(Intent.EXTRA_TEXT, "${s.title} · ${s.artist}\nhttps://music.youtube.com/watch?v=${s.videoId}")
-                },
-                s.title,
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
-    }
+    // The card whose three dots were tapped, with its place in its feed.
+    var more by remember { mutableStateOf<Pair<Song, () -> Unit>?>(null) }
 
     Box(Modifier.fillMaxSize().background(Color(0xFF121212))) {
         HorizontalPager(
@@ -356,8 +345,7 @@ private fun DiscoverFeed(
                 onAdd = { s ->
                     if (!isLiked(s.videoId)) { onLike(s); toast = "Added to Liked Songs." } else { onLike(s); toast = "Removed from Liked Songs." }
                 },
-                onQueue = { s -> onQueue(s); toast = "Added to queue." },
-                onShare = share,
+                onMore = { s, full -> more = s to full },
                 onOpenArtist = onOpenArtist,
                 onPlayFull = { i ->
                     snippet.release()
@@ -404,6 +392,29 @@ private fun DiscoverFeed(
                 modifier = Modifier.fillMaxWidth().clip(com.music.bitchord.ui.appCorner(6)).background(Color.White).glassPane(com.music.bitchord.ui.appCorner(6)).padding(horizontal = 16.dp, vertical = 14.dp),
             )
         }
+
+        more?.let { (song, full) ->
+            SnippetMenu(
+                song = song,
+                liked = isLiked(song.videoId),
+                actions = actions,
+                onLike = { toast = if (isLiked(song.videoId)) "Removed from Liked Songs." else "Added to Liked Songs."; onLike(song) },
+                onQueue = { onQueue(song); toast = "Added to queue." },
+                onPlayFull = full,
+                onOpenArtist = onOpenArtist,
+                onLeave = onClose,
+                // Looked up here: the menu is gone by the time the show is found.
+                onShow = {
+                    scope.launch {
+                        val show = com.music.bitchord.ui.podcasts.PodcastNav.showFor(song)
+                        if (show == null) toast = "Couldn't open it just now."
+                        else { onClose(); com.music.bitchord.ui.podcasts.PodcastNav.open(com.music.bitchord.ui.podcasts.PodcastPage.Show(show)) }
+                    }
+                },
+                onSaid = { toast = it },
+                onDismiss = { more = null },
+            )
+        }
     }
 }
 
@@ -423,8 +434,7 @@ private fun FeedColumn(
     isLiked: (String) -> Boolean,
     onToggle: () -> Unit,
     onAdd: (Song) -> Unit,
-    onQueue: (Song) -> Unit,
-    onShare: (Song) -> Unit,
+    onMore: (Song, () -> Unit) -> Unit,
     onOpenArtist: (String?, String) -> Unit,
     onPlayFull: (Int) -> Unit,
 ) {
@@ -461,8 +471,7 @@ private fun FeedColumn(
             liked = isLiked(song.videoId),
             onToggle = onToggle,
             onAdd = { onAdd(song) },
-            onQueue = { onQueue(song) },
-            onShare = { onShare(song) },
+            onMore = { onMore(song) { onPlayFull(i) } },
             onOpenArtist = { id -> onOpenArtist(id, song.artist) },
             onPlayFull = { onPlayFull(i) },
         )
@@ -510,8 +519,7 @@ private fun SongCard(
     liked: Boolean,
     onToggle: () -> Unit,
     onAdd: () -> Unit,
-    onQueue: () -> Unit,
-    onShare: () -> Unit,
+    onMore: () -> Unit,
     onOpenArtist: (String?) -> Unit,
     onPlayFull: () -> Unit,
 ) {
@@ -525,7 +533,6 @@ private fun SongCard(
     val color by animateColorAsState(target, tween(450), label = "card")
     val scale by animateFloatAsState(if (here) 1f else 0.94f, spring(dampingRatio = 0.8f, stiffness = 300f), label = "cover")
     var added by remember(song.videoId, liked) { mutableStateOf(liked) }
-    var menu by remember { mutableStateOf(false) }
 
     val artistId = song.artistId ?: song.artists.firstOrNull()?.browseId
     var artist by remember(artistId) { mutableStateOf(artistId?.let { artistInfo[it] }) }
@@ -579,7 +586,7 @@ private fun SongCard(
             }
 
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 14.dp).padding(bottom = 14.dp)) {
-                // The artist: picture, name and followers, Follow, Share.
+                // The artist: picture, name and followers, Follow.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The picture and the name both open the artist's page.
                     val openArtist = { if (extra == null) onOpenArtist(artist?.channelId ?: song.artistId) }
@@ -607,7 +614,6 @@ private fun SongCard(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    if (extra == null) Icon(com.music.bitchord.ui.icons.PrismGlyphs.Share, "Share", tint = Color.White, modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onShare).padding(9.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 // Tags, and the menu.
@@ -617,14 +623,7 @@ private fun SongCard(
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         tags.forEach { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
                     }
-                    if (extra == null) Box {
-                        Icon(com.music.bitchord.ui.icons.PrismGlyphs.MoreVertical, "More", tint = Color.White, modifier = Modifier.size(36.dp).clip(CircleShape).clickable { menu = true }.padding(7.dp))
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                            DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(com.music.bitchord.ui.icons.PrismGlyphs.QueueMusic, null) }, onClick = { menu = false; onQueue() })
-                            DropdownMenuItem(text = { Text("Play full song") }, leadingIcon = { Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, null) }, onClick = { menu = false; onPlayFull() })
-                            DropdownMenuItem(text = { Text("Share") }, leadingIcon = { Icon(com.music.bitchord.ui.icons.PrismGlyphs.Share, null) }, onClick = { menu = false; onShare() })
-                        }
-                    }
+                    Icon(com.music.bitchord.ui.icons.PrismGlyphs.MoreVertical, "More", tint = Color.White, modifier = Modifier.size(36.dp).clip(CircleShape).clickable(onClick = onMore).padding(7.dp))
                 }
                 Spacer(Modifier.height(12.dp))
                 // The song, in its own bar: tap it for the whole song, ⊕ to save it.

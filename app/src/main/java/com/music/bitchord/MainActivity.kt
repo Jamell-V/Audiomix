@@ -447,6 +447,9 @@ class MainActivity : AppCompatActivity() {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
                 AppSettings.setOnboardingComplete()
+                if (it == "news" || it == "newswhite") {
+                    com.music.bitchord.beta.NewsNav.shot(this, white = it == "newswhite")
+                }
                 if (it == "homeglass") {
                     AppSettings.setLiquidGlass(true)
                     AppSettings.setCustom("glass_style", 1)
@@ -525,6 +528,9 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    // Over the whole app, in this window, so their colours reach under the status bar.
+                    com.music.bitchord.beta.NewsNav.Host()
+                    com.music.bitchord.beta.RadioNav.Host()
                     // Not for the picture runs, which go straight to the page asked for.
                     if (com.music.bitchord.data.ShotMode.request == null) {
                         com.music.bitchord.ui.components.CrashReportPrompt()

@@ -21,6 +21,7 @@ APK=$(ls app/build/outputs/apk/dev/debug/*x86_64*.apk | head -n1)
 mkdir -p shots
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION || true
 # The emulator's launcher often stalls on first boot and its "isn't responding" box covers the app.
 adb shell settings put global hide_error_dialogs 1 </dev/null || true
 adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher </dev/null >/dev/null 2>&1 || true

@@ -55,7 +55,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
@@ -124,6 +123,13 @@ object NewsNav {
         News.warm(app)
     }
 
+    /** For the picture runs: News straight away, on a white page when asked. */
+    fun shot(context: android.content.Context, white: Boolean) {
+        NewsLook.load(context)
+        NewsLook.setPaper(context, if (white) 4 else 0)
+        open = true
+    }
+
     /** Draws News when it is up. Placed at the app's root, which can be on screen twice; only the first draws. */
     @Composable
     fun Host() {
@@ -153,10 +159,8 @@ internal fun NewsScreen() {
     val places = remember { HashMap<String, LazyListState>() }
     val chosen = remember { HashMap<String, String>() }
     val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
-    Dialog(
-        onDismissRequest = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false },
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    androidx.activity.compose.BackHandler(onBack = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false })
+    Box(Modifier.fillMaxSize()) {
         Paper {
             val cs = MaterialTheme.colorScheme
             Surface(Modifier.fillMaxSize(), color = cs.background) {
@@ -382,40 +386,17 @@ private fun Paper(content: @Composable () -> Unit) {
     // The clock and battery at the top must stay readable on the chosen background.
     val light = colors.background.luminance() > 0.5f
     val view = LocalView.current
-    SideEffect {
-        (view.parent as? DialogWindowProvider)?.window?.let { window ->
-            // The page fills the whole screen, bars included, so no other colour shows there.
-            WindowCompat.setDecorFitsSystemWindows(window, false)
-            window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
-            window.setDimAmount(0f)
-            window.statusBarColor = android.graphics.Color.TRANSPARENT
-            window.navigationBarColor = android.graphics.Color.TRANSPARENT
-            if (android.os.Build.VERSION.SDK_INT >= 29) { window.isStatusBarContrastEnforced = false; window.isNavigationBarContrastEnforced = false }
-            if (android.os.Build.VERSION.SDK_INT >= 30) window.attributes = window.attributes.apply {
-                fitInsetsTypes = 0
-                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            }
-            var holder: android.content.Context? = view.context
-            while (holder is android.content.ContextWrapper && holder !is android.app.Activity) holder = holder.baseContext
-            (holder as? android.app.Activity)?.window?.let { app ->
-                window.attributes = android.view.WindowManager.LayoutParams().apply {
-                    copyFrom(app.attributes)
-                    type = window.attributes.type
-                    dimAmount = 0f
-                    if (android.os.Build.VERSION.SDK_INT >= 30) {
-                        fitInsetsTypes = 0
-                        layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                    }
-                }
-                (view.parent as? android.view.View)?.let { root ->
-                    val whole = app.decorView
-                    if (whole.height > 0 && root.layoutParams?.height != whole.height)
-                        root.layoutParams = android.widget.FrameLayout.LayoutParams(whole.width, whole.height)
-                }
-            }
-            WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
+    var holder: android.content.Context? = view.context
+    while (holder is android.content.ContextWrapper && holder !is android.app.Activity) holder = holder.baseContext
+    val bars = (holder as? android.app.Activity)?.window?.let { WindowCompat.getInsetsController(it, view) }
+    // What the app had is put back when News closes.
+    DisposableEffect(Unit) {
+        val was = bars?.let { it.isAppearanceLightStatusBars to it.isAppearanceLightNavigationBars }
+        onDispose {
+            was?.let { bars.isAppearanceLightStatusBars = it.first; bars.isAppearanceLightNavigationBars = it.second }
         }
     }
+    SideEffect { bars?.apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light } }
     val family = remember(NewsLook.font) { NewsLook.family(NewsLook.font) }
     val type = MaterialTheme.typography
     MaterialTheme(

@@ -1,0 +1,11 @@
+name: Snippet pictures
+on:
+  push:
+    branches: [shots-snip]
+permissions:
+  contents: write
+jobs:
+  shots:
+    uses: ./.github/workflows/shots.yml
+    with:
+      list: .github/snipshots.txt

@@ -1,3 +1,1 @@
-video1; wait 8; tap 30 87; wait 4; shot; log; taptext =Video; wait 4; shot; log; wait 12; shot; log; wait 30; shot; log; tap 70 65; wait 8; shot; log; taptext =Video; wait 6; shot
-video2; wait 8; tap 30 87; wait 4; shot; taptext =Video; wait 6; shot; log; wait 25; shot; log
-video3; wait 8; tap 30 87; wait 4; shot; taptext =Video; wait 6; shot; log; wait 25; shot; log
+video4; wait 8; tap 30 87; wait 4; shot; log; wait 10; shot; log; wait 20; shot; log; tap 70 65; wait 6; shot; log; tap 50 79; wait 5; shot; log; tap 50 79; wait 8; shot; log; wait 30; shot; log

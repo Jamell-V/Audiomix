@@ -143,6 +143,7 @@ object MusicVideoEngine {
 
     /** The loaded picture has not yet been lined up with the sound. */
     private var needsAlign = false
+    val testUrls = HashMap<String, String>()
     private var lastReport = 0L
 
     /** Links being found now, so two askers share one search. */
@@ -550,6 +551,13 @@ object MusicVideoEngine {
 
     /** [videoId]'s link: the one held, else the search already running, else a new one. */
     private suspend fun streamFor(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+        testUrls[videoId]?.let { url ->
+            plainLinks.add(url)
+            return InnerTubeXResolver.VideoStream(
+                videoId = videoId, url = url, width = 1920, height = 1080, mimeType = "video/mp4",
+                headers = emptyMap(), heights = listOf(1080), profileId = "test",
+            )
+        }
         cachedStream(videoId, cap)?.let { return it }
         val key = "$videoId@$cap"
         val search = searching[key] ?: scope.async {

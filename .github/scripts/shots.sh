@@ -64,6 +64,16 @@ for m in re.finditer(r'<node [^>]*>', xml):
             break
 PY
 }
+if [ "$LIST" = ".github/videotests.txt" ]; then
+  sleep 90
+  which ffmpeg >/dev/null || { sudo apt-get update -qq; sudo apt-get install -y -qq ffmpeg >/dev/null; }
+  mkdir -p /tmp/media
+  ffmpeg -loglevel error -y -f lavfi -i testsrc2=size=1920x1080:rate=30 -t 180 -c:v libx264 -preset veryfast -pix_fmt yuv420p -g 60 -b:v 2500k -movflags +faststart /tmp/media/test.mp4
+  ffmpeg -loglevel error -y -f lavfi -i sine=frequency=330:sample_rate=44100 -t 180 -c:a aac /tmp/media/amxtest.m4a
+  python3 .github/scripts/rangeserver.py /tmp/media & 
+  adb push /tmp/media/amxtest.m4a /data/local/tmp/amxtest.m4a
+  adb shell "run-as $PKG mkdir -p files && run-as $PKG cp /data/local/tmp/amxtest.m4a files/amxtest.m4a && run-as $PKG ls -l files/amxtest.m4a"
+fi
 while IFS= read -r -u 3 line; do
   case "$line" in ''|\#*) continue ;; esac
   shot="${line%%;*}"; shot="${shot%% *}"

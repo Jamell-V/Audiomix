@@ -1846,7 +1846,21 @@ private fun BitChordApp(
             // Start playback in the mini-player; the user opens the full view by tapping it.
         }
     }
-    // Test branch only: play a known song for the video check.
+    // Test branch only: a made-up music video, sound from a file and picture from the test machine.
+    val testContext = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        if (com.music.bitchord.data.ShotMode.request != "video4") return@LaunchedEffect
+        delay(3_000)
+        val id = "amxtest0001"
+        com.music.bitchord.playback.MusicOnlyPlayback.keep(id)
+        MusicVideoEngine.testUrls[id] = "http://10.0.2.2:8000/test.mp4"
+        val sound = android.net.Uri.fromFile(java.io.File(testContext.filesDir, "amxtest.m4a")).toString()
+        playFrom(
+            listOf(Song(videoId = id, title = "Sync test", artist = "Test", thumbnailUrl = null, isVideo = true, localUri = sound)),
+            0,
+            QueueSource("Test", PlaybackSourceType.BROWSE),
+        )
+    }
     LaunchedEffect(Unit) {
         val query = when (com.music.bitchord.data.ShotMode.request) {
             "video1" -> "Rema Calm Down"

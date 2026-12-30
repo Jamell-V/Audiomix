@@ -24,7 +24,9 @@ adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION || true
 # The emulator's launcher often stalls on first boot and its "isn't responding" box covers the app.
 adb shell settings put global hide_error_dialogs 1 </dev/null || true
-adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher </dev/null >/dev/null 2>&1 || true
+for i in $(seq 1 60); do [ "$(adb shell getprop dev.bootcomplete </dev/null | tr -d '\r')" = 1 ] && break; sleep 3; done
+sleep 45
+adb shell input keyevent KEYCODE_WAKEUP </dev/null || true
 dismiss() {
   xy=$(find_text "Wait")
   [ -n "$xy" ] && adb shell input tap $xy </dev/null

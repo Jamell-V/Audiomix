@@ -1,5 +1,5 @@
-snippets; wait 20; shot; tap 88 80; wait 3; shot
-snippetsnews; wait 12; shot; tap 88 80; wait 3
-snippetsradio; wait 12; shot; tap 88 80; wait 3
-snippetspod; wait 25; shot; tap 88 80; wait 3
+snippets; wait 20; shot; tap 92 80; wait 3; shot
+snippetsnews; wait 12; shot; tap 92 80; wait 3
+snippetsradio; wait 12; shot; tap 92 80; wait 3
+snippetspod; wait 25; shot; tap 92 80; wait 3
 news; wait 8

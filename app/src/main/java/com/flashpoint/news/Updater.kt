@@ -53,6 +53,9 @@ internal object Updater {
     var ready by mutableStateOf<File?>(null)
         private set
     private var closed by mutableStateOf(0L)
+    /** What the last check found, for Settings. */
+    var said by mutableStateOf<String?>(null)
+        private set
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun request(name: String) = Request.Builder().url(BASE + name).header("Cache-Control", "no-cache").build()
@@ -64,21 +67,24 @@ internal object Updater {
 
     fun check(context: Context) {
         val app = context.applicationContext
+        said = "Checking…"
         work.launch {
             runCatching {
                 News.client.newCall(request("version.txt")).execute().use { response ->
-                    if (!response.isSuccessful) return@use
+                    if (!response.isSuccessful) { said = "Couldn't check. Try again."; return@use }
                     val lines = response.body.string().lines()
                     val build = lines[0].trim().toLong()
                     if (build > installed(app)) {
                         if (update?.build != build) { ready = null; failed = false }
                         update = Update(build, lines[1].trim(), lines.drop(2).joinToString("\n").trim())
+                        said = "A new version is ready."
                     } else {
                         update = null
+                        said = "You have the latest version."
                         File(app.cacheDir, "updates").deleteRecursively()
                     }
                 }
-            }
+            }.onFailure { said = "Couldn't check. Try again." }
         }
     }
 
@@ -142,8 +148,8 @@ internal object Updater {
 
 /** A new version, told by a card at the top of the page rather than a pop-up. */
 @Composable
-internal fun UpdateCard() {
-    val next = Updater.shown ?: return
+internal fun UpdateCard(always: Boolean = false) {
+    val next = (if (always) Updater.update else Updater.shown) ?: return
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     val progress = Updater.progress
@@ -156,7 +162,7 @@ internal fun UpdateCard() {
     }
     val shape = RoundedCornerShape(22.dp)
     Column(
-        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).background(cs.surface)
+        Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape)
             .border(1.dp, cs.primary.copy(alpha = 0.55f), shape).clickable(enabled = progress == null) { Updater.tap(context) }
             .padding(start = 16.dp, end = 4.dp, top = 8.dp, bottom = 10.dp),
     ) {
@@ -167,7 +173,7 @@ internal fun UpdateCard() {
                 Text(detail, fontSize = 12.sp, color = cs.onSurfaceVariant)
                 if (next.notes.isNotBlank()) Text(next.notes, fontSize = 12.sp, color = cs.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
             }
-            if (progress == null) IconButton(onClick = { Updater.dismiss() }) { Icon(Icons.Rounded.Close, "Dismiss", tint = cs.onSurface) }
+            if (progress == null && !always) IconButton(onClick = { Updater.dismiss() }) { Icon(Icons.Rounded.Close, "Dismiss", tint = cs.onSurface) }
         }
         if (progress != null) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(end = 12.dp, top = 8.dp).height(3.dp))
     }

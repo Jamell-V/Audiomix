@@ -209,6 +209,7 @@ object News {
     private suspend fun prefetch(app: Context, force: Boolean) {
         val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (net.activeNetwork == null) return
+        if (Look.save == 2 || (Look.save == 1 && net.isActiveNetworkMetered)) return
         val metered = net.isActiveNetworkMetered
         // On mobile data the feeds are not asked again within half an hour of the last time.
         val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
@@ -442,6 +443,14 @@ object News {
     }
 
     /** Clears saved articles and pictures older than three days. */
+    fun clear(context: Context) {
+        warming?.cancel()
+        saving?.cancel()
+        ready.clear(); checked.clear(); longer.clear()
+        val app = context.applicationContext
+        background.launch { File(app.cacheDir, "news").deleteRecursively() }
+    }
+
     fun tidy(context: Context) {
         val app = context.applicationContext
         background.launch {

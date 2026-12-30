@@ -48,6 +48,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.ui.graphics.Color
@@ -109,12 +110,13 @@ internal fun NewsScreen() {
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     val places = remember { HashMap<String, LazyListState>() }
     val chosen = remember { HashMap<String, String>() }
     val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
     // Back closes what is on top; with nothing on top it leaves the app.
-    BackHandler(sheet != 0 || marks || pages.isNotEmpty() || showRead) {
-        if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else showRead = false
+    BackHandler(settings || sheet != 0 || marks || pages.isNotEmpty() || showRead) {
+        if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else showRead = false
     }
         Paper {
             val cs = MaterialTheme.colorScheme
@@ -183,17 +185,10 @@ internal fun NewsScreen() {
                                     ).joinToString(" · ")
                                     if (under.isNotEmpty()) Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                                 }
-                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Row(
-                                        Modifier.height(44.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f))
-                                            .border(1.dp, cs.primary.copy(alpha = 0.35f), CircleShape).clickable { showRead = true }.padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.History, "Stories you have read", tint = cs.primary, modifier = Modifier.size(20.dp))
-                                        Text("Read", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, maxLines = 1)
-                                    }
+                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Round(Icons.Rounded.History, "Stories you have read") { showRead = true }
                                     Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
+                                    Round(Icons.Rounded.Settings, "Settings") { settings = true }
                                 }
                             }
                         }
@@ -245,6 +240,7 @@ internal fun NewsScreen() {
                         }
                     }
                     if (marks) Highlights(onOpen = { pages.add(it); marks = false }) { marks = false }
+                    if (settings) Box(Modifier.fillMaxSize()) { SettingsPage { settings = false } }
                     Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
                         Subjects(topic) { chosen ->
                             if (chosen !== topic) { stories = null; topic = chosen }
@@ -443,7 +439,7 @@ private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, co
         var pulled by remember { mutableFloatStateOf(0f) }
         val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
         Column(
-            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface)
+            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface.copy(alpha = if (GlassLook.level == 0) 1f else 0.95f)).glassPane(shape)
                 // Taps on the panel stay on the panel.
                 .clickable(interactionSource = null, indication = null) {},
         ) {
@@ -480,11 +476,11 @@ private fun Heading(text: String) =
 
 /** A choice in a panel: filled when chosen. */
 @Composable
-private fun Choice(chosen: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+internal fun Choice(chosen: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     Box(
-        modifier.clip(shape).background(if (chosen) cs.primary.copy(alpha = 0.14f) else cs.onSurface.copy(alpha = 0.05f))
+        modifier.clip(shape).background(if (chosen) cs.primary.copy(alpha = 0.18f) else cs.onSurface.copy(alpha = 0.05f)).glassPane(shape)
             .border(1.5.dp, if (chosen) cs.primary else Color.Transparent, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center, content = content,
     )
@@ -520,7 +516,7 @@ private fun Subjects(topic: NewsTopic, onSubject: (NewsTopic) -> Unit) {
 
 /** Text size, font and background, changing the page behind as they are touched. */
 @Composable
-private fun ReadingLook() {
+internal fun ReadingLook() {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     Heading("Text size")

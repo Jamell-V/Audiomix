@@ -1,1 +1,2 @@
-Flashpoint now updates itself from inside the app.
+New Settings page: theme, colour, glass, grain background, reading look, saving and updates.
+Glass and Material look across the app.

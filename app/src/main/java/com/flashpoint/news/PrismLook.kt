@@ -25,7 +25,7 @@ var accentNow by androidx.compose.runtime.mutableStateOf(Color(0xFF3B5BA8))
 fun Modifier.prismChip(on: Boolean): Modifier {
     val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
     val fill by animateColorAsState(
-        if (on) PrismViolet else if (light) Color(0xFFDDE1ED) else Color(0xFF292D38),
+        if (on) PrismViolet else MaterialTheme.colorScheme.surfaceVariant,
         spring(stiffness = 500f), label = "chip",
     )
     return clip(CircleShape).background(glassFill(fill)).then(Modifier.glassPane(CircleShape))

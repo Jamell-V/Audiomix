@@ -95,14 +95,19 @@ object MenuHidden {
     fun set(context: Context, hidden: Set<String>) = store(context).edit().putStringSet("off", hidden).apply()
 }
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun EditMenuDialog(rows: List<Pair<String, String>>, hidden: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
-    PageAlert(
+    val half = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.5f
+    androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
-        title = { Text("Edit this menu") },
-        text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text("Switched-off rows are left out of the menu.", fontSize = 13.sp)
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
+    ) {
+        Column(Modifier.fillMaxWidth().heightIn(max = half).padding(horizontal = 22.dp)) {
+            Text("Edit this menu", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            Text("Switched-off rows are left out of the menu.", fontSize = 13.sp)
+            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
                 rows.forEach { (key, label) ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(label, Modifier.weight(1f))
@@ -110,7 +115,6 @@ fun EditMenuDialog(rows: List<Pair<String, String>>, hidden: Set<String>, onChan
                     }
                 }
             }
-        },
-        confirmButton = { TextButton(onDismiss) { Text("Done") } },
-    )
+        }
+    }
 }

@@ -205,9 +205,8 @@ fun SongActionsMenu(
     onSyncLyrics: (() -> Unit)? = null,
     /** Fetches this song's lyrics again. */
     onReloadLyrics: (() -> Unit)? = null,
-    /** Audiomix, the player's menu only: speakers and TVs, immersive mode, the player's settings, a tag's songs. */
+    /** Audiomix, the player's menu only: speakers and TVs, the player's settings, a tag's songs. */
     onOutput: (() -> Unit)? = null,
-    onImmersive: (() -> Unit)? = null,
     onListenTogether: (() -> Unit)? = null,
     onPlayerSettings: (() -> Unit)? = null,
     onPlayTagged: (List<Song>) -> Unit = {},
@@ -511,13 +510,9 @@ fun SongActionsMenu(
                     onLyricsSource?.let { add(PlayerRow("source", stringResource(R.string.menu_lyrics_source), SfIcons.Notes, onClick = it)) }
                     onLyricsOffset?.let { add(PlayerRow("timing", stringResource(R.string.menu_lyrics_timing), SfIcons.Clock, onClick = it)) }
                 }
-                val playingRows = buildList {
-                    onImmersive?.let { add(PlayerRow("immersive", "Immersive mode", SfIcons.Fullscreen, onClick = it)) }
-                }
                 val groups = listOf(
                     stringResource(R.string.menu_this_song) to songRows,
                     stringResource(R.string.menu_lyrics) to lyricRows,
-                    "Playing" to playingRows,
                 )
 
                 // Four tiles first, two by two.

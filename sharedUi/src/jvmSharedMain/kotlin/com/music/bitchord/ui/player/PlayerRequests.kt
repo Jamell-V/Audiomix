@@ -9,6 +9,4 @@ object PlayerRequests {
     /** The speakers and TVs sheet. */
     var output by mutableStateOf(false)
 
-    /** Immersive mode: the cover over the whole screen with the words on it. */
-    var immersive by mutableStateOf(false)
 }

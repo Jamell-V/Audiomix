@@ -21,7 +21,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -57,7 +59,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.unit.Velocity
+import kotlinx.coroutines.launch
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
@@ -70,7 +77,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 /** One round button in the sheet's header: the heart, and Share. */
 @Composable
-private fun MenuCircleButton(
+internal fun MenuCircleButton(
     icon: ImageVector,
     active: Boolean = false,
     onClick: () -> Unit,
@@ -160,22 +167,63 @@ fun PlayerMenuSheet(
                 // Audiomix: the menu wears the playing album's own colour, softly.
                 val albumColors = design?.palette?.let { dp -> listOf(dp.glow1, dp.covers[0].first, dp.covers[4].first) }
                     ?: com.music.bitchord.ui.player.rememberArtworkColors(s.thumbnailUrl).colors
-                var drag by remember { mutableStateOf(0f) }
+                // A drag down anywhere, the cards included, carries the sheet with it and closes it.
+                val scope = androidx.compose.runtime.rememberCoroutineScope()
+                val pull = remember { androidx.compose.animation.core.Animatable(0f) }
+                androidx.compose.runtime.LaunchedEffect(open) { if (open) pull.snapTo(0f) }
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                val closeAfter = with(density) { 90.dp.toPx() }
+                val dismiss by androidx.compose.runtime.rememberUpdatedState(onDismiss)
+                val nested = remember {
+                    object : NestedScrollConnection {
+                        var y = 0f
+                        fun move(by: Float) {
+                            y = (y + by).coerceAtLeast(0f)
+                            val to = y
+                            scope.launch { pull.snapTo(to) }
+                        }
+                        fun release(velocity: Float) {
+                            if (y > closeAfter || (y > 0f && velocity > 900f)) {
+                                dismiss()
+                            } else if (y > 0f) {
+                                scope.launch { pull.animateTo(0f) }
+                            }
+                            y = 0f
+                        }
+                        override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                            if (source != NestedScrollSource.UserInput || y <= 0f || available.y >= 0f) return Offset.Zero
+                            val used = maxOf(available.y, -y)
+                            move(used)
+                            return Offset(0f, used)
+                        }
+                        override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                            if (source != NestedScrollSource.UserInput || available.y <= 0f) return Offset.Zero
+                            move(available.y)
+                            return Offset(0f, available.y)
+                        }
+                        override suspend fun onPreFling(available: Velocity): Velocity {
+                            if (y <= 0f) return Velocity.Zero
+                            release(available.y)
+                            return available
+                        }
+                    }
+                }
                 Column(
                     Modifier
                         .fillMaxWidth()
                         .heightIn(max = maxHeight)
+                        .graphicsLayer { translationY = pull.value }
                         .clip(shape)
                         // Solid with glass off; otherwise clear, frosted or liquid like the rest of the app.
                         .then(menuGlass(haze, MaterialTheme.colorScheme.background))
                         .glassPane(shape)
-                        .pointerInput(Unit) {
-                            detectVerticalDragGestures(
-                                onDragStart = { drag = 0f },
-                                onDragEnd = { if (drag > 140f) onDismiss(); drag = 0f },
-                                onDragCancel = { drag = 0f },
-                            ) { _, delta -> drag += delta }
-                        }
+                        .nestedScroll(nested)
+                        // The header, which does not scroll.
+                        .draggable(
+                            state = rememberDraggableState { nested.move(it) },
+                            orientation = Orientation.Vertical,
+                            onDragStopped = { nested.release(it) },
+                        )
                         .navigationBarsPadding(),
                 ) {
                     // The tinted top, as the artwork gives it.
@@ -232,7 +280,7 @@ fun PlayerMenuSheet(
                             FireButton(liked) { onToggleLike(s) }
                             if (onShare != null) {
                                 Spacer(Modifier.width(8.dp))
-                                MenuCircleButton(icon = com.music.bitchord.ui.icons.AmxMenuIcons.Send) { onShare(s) }
+                                MenuCircleButton(icon = SfIcons.Share) { onShare(s) }
                             }
                         }
                     }

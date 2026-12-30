@@ -462,6 +462,7 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
+        com.music.bitchord.ui.components.FirePrefs.load(this)
         setContent {
             val theme by AppSettings.themeMode.collectAsStateWithLifecycle()
             val appFont by AppSettings.appFont.collectAsStateWithLifecycle()
@@ -5198,9 +5199,6 @@ private fun BitChordApp(
                 onOutput = if (fromPlayer && !fromQueue) {
                     { songActions = null; com.music.bitchord.ui.player.PlayerRequests.output = true }
                 } else null,
-                onImmersive = if (fromPlayer && !fromQueue) {
-                    { songActions = null; com.music.bitchord.ui.player.PlayerRequests.immersive = true }
-                } else null,
                 onListenTogether = if (fromPlayer && !fromQueue) {
                     {
                         songActions = null
@@ -5556,21 +5554,6 @@ private fun BitChordApp(
                         songMenuBody(song)
                     }
             }
-        }
-
-        // ---- Immersive mode ----
-        if (com.music.bitchord.ui.player.PlayerRequests.immersive) playerSong?.let { song ->
-            com.music.bitchord.ui.components.ImmersivePlayer(
-                song = song,
-                lyrics = lyrics,
-                position = { controller?.currentPosition ?: 0L },
-                duration = { controller?.duration ?: 0L },
-                playing = { controller?.playWhenReady == true },
-                onPlayPause = { controller?.let { if (it.playWhenReady) it.pause() else it.play() } },
-                onNext = { controller?.seekToNextMediaItem() },
-                onPrevious = { controller?.seekToPrevious() },
-                onExit = { com.music.bitchord.ui.player.PlayerRequests.immersive = false },
-            )
         }
 
         // ---- Replay stories ----

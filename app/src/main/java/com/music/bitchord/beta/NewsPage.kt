@@ -161,8 +161,8 @@ internal fun NewsScreen() {
             val cs = MaterialTheme.colorScheme
             Surface(Modifier.fillMaxSize(), color = cs.background) {
                 // Black is left plain so it stays truly black.
-                val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
-                Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
+                val page = if (NewsLook.paper != 0) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+                Box(Modifier.fillMaxSize().then(page)) {
                     var topic by remember { mutableStateOf(News.regions.first()) }
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
                     var updated by remember { mutableStateOf(0L) }
@@ -211,7 +211,7 @@ internal fun NewsScreen() {
                                 pulled = true; forced = true; asked++
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
@@ -310,9 +310,9 @@ private fun Agency(source: String, list: LazyListState, start: String, onChoose:
         News.saveAhead(context, got.first.take(40))
     }
     val shown = found?.let { (stories, under) -> stories.filter { News.whole(it) && (filter == "All" || under[filter]?.contains(it.link) == true) } }
-    val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+    val page = if (NewsLook.paper != 0) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        Box(Modifier.fillMaxSize().then(page)) {
+        Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -383,6 +383,17 @@ private fun Paper(content: @Composable () -> Unit) {
     val view = LocalView.current
     SideEffect {
         (view.parent as? DialogWindowProvider)?.window?.let { window ->
+            // The page fills the whole screen, bars included, so no other colour shows there.
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            window.setLayout(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
+            window.setDimAmount(0f)
+            window.statusBarColor = android.graphics.Color.TRANSPARENT
+            window.navigationBarColor = android.graphics.Color.TRANSPARENT
+            if (android.os.Build.VERSION.SDK_INT >= 29) { window.isStatusBarContrastEnforced = false; window.isNavigationBarContrastEnforced = false }
+            if (android.os.Build.VERSION.SDK_INT >= 30) window.attributes = window.attributes.apply {
+                fitInsetsTypes = 0
+                layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            }
             WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         }
     }
@@ -480,7 +491,8 @@ private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, co
         Column(
             Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface.compositeOver(cs.background))
                 // Taps on the panel stay on the panel.
-                .clickable(interactionSource = null, indication = null) {},
+                .clickable(interactionSource = null, indication = null) {}
+                .navigationBarsPadding(),
         ) {
             // The handle and title can be dragged down to put the panel away.
             Column(
@@ -585,6 +597,20 @@ private fun ReadingLook() {
             }
         }
     }
+    Heading("Background")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black, Color.White)
+        NewsLook.papers.forEachIndexed { i, name ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { NewsLook.setPaper(context, i) }.padding(4.dp)) {
+                Box(
+                    Modifier.size(46.dp).clip(CircleShape)
+                        .then(swatches[i]?.let { Modifier.background(it) } ?: Modifier.background(Brush.linearGradient(listOf(Color(0xFFF7F7F8), Color(0xFF22242A)))))
+                        .border(if (NewsLook.paper == i) 3.dp else 1.dp, if (NewsLook.paper == i) cs.primary else cs.onSurface.copy(alpha = 0.2f), CircleShape),
+                )
+                Text(if (i == 0) "App" else name, color = cs.onSurface, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+    }
 }
 
 @Composable
@@ -629,9 +655,10 @@ private fun NewsSettings(onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxSize().background(cs.background).prismPage(cs.background)
+        Modifier.fillMaxSize().background(cs.background).then(if (NewsLook.paper == 0) Modifier.prismPage(cs.background) else Modifier)
             // Taps stay on this page.
             .clickable(interactionSource = null, indication = null) {}
+            .statusBarsPadding().navigationBarsPadding()
             .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {

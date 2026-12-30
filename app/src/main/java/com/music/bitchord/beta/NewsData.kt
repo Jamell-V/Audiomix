@@ -231,7 +231,7 @@ object News {
 
     /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
     suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
-        val folder = folder(context, "articles4")
+        val folder = folder(context, "articles5")
         stories.forEach {
             val size = File(folder, name(it.link)).length()
             if (size > 0 && checked[it.link] == null) checked[it.link] = true
@@ -380,14 +380,15 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        ArticlePage.restore(File(folder(context, "articles4"), name(story.link)).readText())
+        ArticlePage.restore(File(folder(context, "articles5"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story, given: String? = null): Article = withContext(Dispatchers.IO) {
         kept(context, story)?.takeIf { isWhole(it.blocks) }?.also {
             ready[story.link] = it; checked[story.link] = true
-            if (File(folder(context, "articles4"), name(story.link)).length() > LONG) longer[story.link] = true
+            if (isTass(story)) it.lead?.let { url -> leads[story.link] = url }
+            if (File(folder(context, "articles5"), name(story.link)).length() > LONG) longer[story.link] = true
         } ?: run {
             val page = given ?: fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
@@ -398,10 +399,17 @@ object News {
             // The feed's own copy stands in when the page gave far less.
             val carried = carried(story)
             if (length(carried) > length(blocks) * 2) blocks = carried + blocks.filter { it.picture != null }
-            val article = Article(lead, blocks)
+            val article = if (isTass(story)) {
+                // The agency's own card is dropped for a photograph from the story, or a file photo.
+                val own = lead?.takeIf { !isCard(context, it) }
+                val inside = blocks.mapNotNull { it.picture }.firstOrNull { !isCard(context, it) }
+                blocks = blocks.filterNot { it.picture != null && (it.picture == (own ?: inside) || isCard(context, it.picture)) }
+                Article(own ?: inside ?: filePhoto(story.title, blocks.firstOrNull { it.picture == null }?.text.orEmpty()), blocks)
+            } else Article(lead, blocks)
+            if (isTass(story)) article.lead?.let { leads[story.link] = it }
             if (isWhole(blocks)) {
                 ready[story.link] = article
-                val saved = File(folder(context, "articles4"), name(story.link))
+                val saved = File(folder(context, "articles5"), name(story.link))
                 saved.writeText(ArticlePage.save(article))
                 if (saved.length() > LONG) longer[story.link] = true
                 checked[story.link] = true
@@ -423,6 +431,51 @@ object News {
         val at = runCatching { java.time.OffsetDateTime.parse(meta("article:published_time")).toInstant().toEpochMilli() }.getOrDefault(0L)
         val story = Story(title, url, meta("og:site_name").ifEmpty { host }, "", meta("og:image").ifEmpty { null }, at, "")
         story.takeIf { isWhole(article(context, story, page).blocks) }
+    }
+
+    private fun isTass(story: Story) = "tass.com" in story.link
+
+    private val cards = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** TASS's stand-in picture: a white square with its name on dark blue. */
+    private fun isCard(context: Context, url: String): Boolean = cards[url] ?: run {
+        if (listOf("logo", "share", "default").any { it in url.substringBefore('?').substringAfterLast('/').lowercase() }) return@run true
+        keepPicture(context, url)
+        val file = File(folder(context, "pictures"), name(url))
+        val small = android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return@run false
+        fun at(x: Float, y: Float) = small.getPixel((small.width * x).toInt(), (small.height * y).toInt())
+        fun white(c: Int) = android.graphics.Color.red(c) > 225 && android.graphics.Color.green(c) > 225 && android.graphics.Color.blue(c) > 225
+        fun navy(c: Int) = android.graphics.Color.red(c) < 90 && android.graphics.Color.green(c) < 90 &&
+            android.graphics.Color.blue(c) > android.graphics.Color.red(c) + 25
+        val card = listOf(at(0.43f, 0.34f), at(0.57f, 0.34f), at(0.5f, 0.38f)).all(::white) &&
+            listOf(at(0.08f, 0.12f), at(0.92f, 0.12f), at(0.28f, 0.5f), at(0.72f, 0.5f)).all(::navy)
+        small.recycle()
+        card
+    }.also { cards[url] = it }
+
+    private val plainWords = setOf("The", "A", "An", "Project", "Russian", "Russia's", "US", "New", "No", "Over", "Some", "More",
+        "Press", "Review", "Kremlin", "Putin's", "This", "It", "In", "On", "At", "As", "All", "Two", "Three", "Four", "Five")
+
+    /** A free photograph of a place or name in the headline, else of the city the story was sent from. */
+    private fun filePhoto(title: String, first: String): String? {
+        val named = Regex("\\p{Lu}[\\p{L}'-]+(?: (?:of )?\\p{Lu}[\\p{L}'-]+)*").findAll(title)
+            .map { m -> m.value.split(' ').dropWhile { it in plainWords }.joinToString(" ").removeSuffix("'s") }
+            .filter { it.length > 2 }.toList().sortedByDescending { it.count { c -> c == ' ' } }
+        val city = Regex("^([A-Z][A-Z .-]{2,}),").find(first)?.groupValues?.get(1)
+            ?.lowercase()?.split(' ')?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        return (named.take(4) + listOfNotNull(city)).firstNotNullOfOrNull { word ->
+            runCatching {
+                val asked = java.net.URLEncoder.encode(word, "UTF-8")
+                val reply = fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=960&titles=$asked")
+                    ?: return@runCatching null
+                val pages = org.json.JSONObject(reply).getJSONObject("query").getJSONObject("pages")
+                val page = pages.getJSONObject(pages.keys().next())
+                val file = page.optString("pageimage").lowercase()
+                page.optJSONObject("thumbnail")?.getString("source")?.takeIf {
+                    listOf("flag", "coat", "logo", "map", "seal", "emblem", "locat", ".svg", "signature").none { it in file }
+                }
+            }.getOrNull()
+        }
     }
 
     private val og = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"")
@@ -456,7 +509,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 86_400_000L
-            listOf("articles", "articles2", "articles3", "articles4", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "articles3", "articles4", "articles5", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }

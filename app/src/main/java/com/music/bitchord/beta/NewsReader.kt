@@ -74,6 +74,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.music.bitchord.ui.appear
+import com.music.bitchord.ui.prismPage
 
 /** What a long press has picked: a place in one paragraph, and where on the screen it was. */
 private data class Picked(val block: Block, val at: Int, val x: Int, val y: Int)
@@ -125,8 +126,9 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
         if (got.blocks.any { it.picture == null }) article = got
         loading = false
     }
+    val page = if (NewsLook.paper == 0) Modifier.prismPage(cs.background) else Modifier.background(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
         // One centred column with even margins, its lines ragged on the right.
         LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
@@ -151,6 +153,7 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
             }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
+                if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
             }
             items(article.blocks) { block ->
                 Box(Modifier.appear()) {
@@ -388,7 +391,7 @@ internal fun Highlights(onOpen: (Story) -> Unit, onBack: () -> Unit) {
     var only by remember { mutableStateOf<Int?>(null) }
     val shown = Marks.all.filter { only == null || it.color == only }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)

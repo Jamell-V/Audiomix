@@ -58,7 +58,7 @@ internal object NewsLook {
         // Sizes chosen before the slider carry over.
         scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
         font = p.getInt("font", TIMES).coerceIn(fonts.indices)
-        paper = 0
+        paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
             val rows = JSONArray(p.getString("votes", "[]"))
             for (i in 0 until rows.length()) rows.getJSONObject(i).let { o ->

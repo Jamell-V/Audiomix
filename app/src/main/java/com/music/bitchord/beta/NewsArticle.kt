@@ -25,7 +25,7 @@ class Article(val lead: String?, val blocks: List<Block>)
 /** Reads a publisher's page into blocks: their words, their styling and their pictures, without the adverts. */
 internal object ArticlePage {
     private val bodies = listOf(
-        "#storytext", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
+        "#storytext", ".text-content", ".text-block", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
         "[itemprop=articleBody]", ".post-content", ".article-body", "article",
     )
     private val unwanted = Regex(
@@ -59,6 +59,14 @@ internal object ArticlePage {
             ?: doc.body()
         body.select("script,style,nav,footer,aside,header,form,noscript,button,svg,iframe,ins,select").remove()
         body.select("[class],[id]").toList().filter { it !== body && unwanted.containsMatchIn(it.className() + " " + it.id()) }.forEach { it.remove() }
+        // Menus are boxes made almost wholly of links.
+        body.select("ul,ol,div,section,menu").toList().filter { box ->
+            val links = box.select("a")
+            links.size >= 4 && links.sumOf { it.text().length } > box.text().length * 0.7f
+        }.forEach { it.remove() }
+        val tass = "tass.com" in base
+        if (tass) body.select("[class*=menu],[class*=Menu],[class*=nav],[class*=Nav],[class*=header],[class*=Header],[class*=footer],[class*=Footer]")
+            .toList().filter { it !== body }.forEach { it.remove() }
         val out = ArrayList<Block>()
         val seen = HashSet<String>()
         // A picture's caption goes under the picture, not into the story as a paragraph.
@@ -71,6 +79,7 @@ internal object ArticlePage {
         body.select("figcaption, .wp-caption-text, .credit-caption, .caption-wrap").remove()
         body.childNodes().forEach { walk(it, base, out, seen) }
         // Advert pictures sit after the story ends: a picture there is kept only if it has a caption.
+        if (tass) out.removeAll { it.picture == null && (it.kind == "li" || it.kind == "h" || "Into section" in it.text || (it.text.length < 60 && !it.text.trimEnd().endsWith('.'))) }
         val last = out.indexOfLast { it.picture == null }
         out.filterIndexed { i, b -> b.picture == null || i < last || b.caption.isNotBlank() }
     }.getOrDefault(emptyList())

@@ -197,6 +197,7 @@ internal fun NewsScreen() {
                                 }
                             }
                         }
+                        if (!showRead) item { UpdateCard() }
                         if (!showRead) item {
                             Chips(News.regions.map { it.name }, topic.name) { name ->
                                 val next = News.regions.first { it.name == name }

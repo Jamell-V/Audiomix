@@ -39,3 +39,6 @@ jobs:
           gh release create flashpoint --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --prerelease --latest=false --title "Flashpoint" --notes "Flashpoint news app."
         gh release upload flashpoint Flashpoint.apk --repo "${{ github.repository }}" --clobber
+        # What the app reads to learn of an update: build number, checksum, what changed.
+        { echo "${{ github.run_number }}"; sha256sum Flashpoint.apk | cut -d' ' -f1; cat NOTES.txt; } > version.txt
+        gh release upload flashpoint version.txt --repo "${{ github.repository }}" --clobber

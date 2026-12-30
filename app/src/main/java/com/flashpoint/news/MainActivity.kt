@@ -32,6 +32,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        Updater.check(this)
+    }
+
     /** Closing the app fetches what the next opening will show. */
     override fun onStop() {
         super.onStop()

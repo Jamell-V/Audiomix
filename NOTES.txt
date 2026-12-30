@@ -1,0 +1,1 @@
+Flashpoint now updates itself from inside the app.

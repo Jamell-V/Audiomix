@@ -1,5 +1,9 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import com.music.bitchord.ui.glassPane
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -90,6 +94,11 @@ internal fun AudioOutputSheet(
     onOpenCast: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Audiomix: in the song menu's colours and corners once the app has given them.
+    val look = PlayerRequests.connectLook ?: SheetLook(
+        page = Color(0xFF15181A), card = Color.White.copy(alpha = 0.07f), chip = Color.White.copy(alpha = 0.10f),
+        accent = Color(0xFF9FD3B0), ink = Color.White, faded = Color.White.copy(alpha = 0.6f),
+    )
     val outputs = rememberAudioOutputs()
     val cast by PlayerPlatform.host.castState.collectAsStateWithLifecycle()
     val watch by PlayerPlatform.host.watchOutput.collectAsStateWithLifecycle()
@@ -98,17 +107,19 @@ internal fun AudioOutputSheet(
 
     PlayerDrawer(
         hazeState = hazeState,
-        title = stringResource(Res.string.audio_output),
+        title = "Connect",
         onDismiss = onDismiss,
         modifier = modifier,
+        look = look,
     ) {
+      CompositionLocalProvider(LocalConnectLook provides look) {
         // Flat, with the playing one marked, rather than folded behind a
         // chevron. There are two outputs on a phone most of the time; one
         // of them is the answer and the other is the only alternative, so a
         // disclosure control costs a tap to reveal a single row.
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             outputs.forEach { device ->
                 OutputRow(
@@ -133,8 +144,11 @@ internal fun AudioOutputSheet(
 
         Spacer(Modifier.height(6.dp))
         AudioPipelineRow(onClick = onOpenPipeline)
+      }
     }
 }
+
+private val LocalConnectLook = staticCompositionLocalOf<SheetLook> { error("no look") }
 
 /**
  * Drills into [com.music.bitchord.ui.components.AudioPipelineDialog] — the
@@ -151,8 +165,8 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = 0.05f)).glassPane(ROW_SHAPE)
+            .clip(CARD_SHAPE)
+            .background(LocalConnectLook.current.card).glassPane(CARD_SHAPE, strength = 0.4f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -165,15 +179,15 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = 0.08f)).glassPane(CircleShape),
+                .size(44.dp)
+                .clip(CHIP_SHAPE)
+                .background(LocalConnectLook.current.chip),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = com.music.bitchord.ui.icons.PrismGlyphs.Equalizer,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = 0.7f),
+                tint = LocalConnectLook.current.accent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -182,7 +196,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
             Text(
                 text = stringResource(Res.string.audio_pipeline),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.85f),
+                color = LocalConnectLook.current.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -190,7 +204,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
             Text(
                 text = subtitle,
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.55f),
+                color = LocalConnectLook.current.faded,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -198,7 +212,7 @@ private fun AudioPipelineRow(onClick: () -> Unit) {
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
+            tint = LocalConnectLook.current.faded,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -216,8 +230,8 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (casting) 0.10f else 0.05f)).glassPane(ROW_SHAPE)
+            .clip(CARD_SHAPE)
+            .background(LocalConnectLook.current.card).glassPane(CARD_SHAPE, strength = 0.4f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -230,15 +244,15 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (casting) 0.16f else 0.08f)).glassPane(CircleShape),
+                .size(44.dp)
+                .clip(CHIP_SHAPE)
+                .background(if (casting) LocalConnectLook.current.accent else LocalConnectLook.current.chip),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = if (casting) com.music.bitchord.ui.icons.PrismGlyphs.Cast else com.music.bitchord.ui.icons.PrismGlyphs.Cast,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (casting) 1f else 0.7f),
+                tint = if (casting) LocalConnectLook.current.page else LocalConnectLook.current.accent,
                 modifier = Modifier.size(21.dp),
             )
         }
@@ -247,9 +261,9 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
             Text(
                 text = cast.connectedName ?: stringResource(Res.string.cast),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (casting) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White.copy(alpha = if (casting) 1f else 0.85f),
+                color = LocalConnectLook.current.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -263,7 +277,7 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
                     },
                 ),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.55f),
+                color = LocalConnectLook.current.faded,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -271,7 +285,7 @@ private fun CastRow(cast: CastUi, onClick: () -> Unit) {
         Icon(
             imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.35f),
+            tint = LocalConnectLook.current.faded,
             modifier = Modifier.size(20.dp),
         )
     }
@@ -289,8 +303,8 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f)).glassPane(ROW_SHAPE)
+            .clip(CARD_SHAPE)
+            .background(LocalConnectLook.current.card).glassPane(CARD_SHAPE, strength = 0.4f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -304,15 +318,15 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (active) 0.16f else 0.08f)).glassPane(CircleShape),
+                .size(44.dp)
+                .clip(CHIP_SHAPE)
+                .background(if (active) LocalConnectLook.current.accent else LocalConnectLook.current.chip),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Watch,
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (active) 1f else 0.7f),
+                tint = if (active) LocalConnectLook.current.page else LocalConnectLook.current.accent,
                 modifier = Modifier.size(21.dp),
             )
         }
@@ -321,9 +335,9 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
             Text(
                 text = watch.name?.takeIf(String::isNotBlank) ?: stringResource(Res.string.watch_output),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White.copy(alpha = if (active) 1f else 0.85f),
+                color = LocalConnectLook.current.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -331,7 +345,7 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
             Text(
                 text = stringResource(if (active) Res.string.audio_output_playing else Res.string.watch_output_subtitle),
                 style = MaterialTheme.typography.labelMedium,
-                color = Color.White.copy(alpha = 0.55f),
+                color = LocalConnectLook.current.faded,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -340,7 +354,7 @@ private fun WatchRow(watch: WatchOutputUi, onClick: () -> Unit) {
             Icon(
                 imageVector = com.music.bitchord.ui.icons.PrismGlyphs.Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = LocalConnectLook.current.accent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -362,8 +376,8 @@ private fun OutputRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = if (active) 0.10f else 0.05f)).glassPane(ROW_SHAPE)
+            .clip(CARD_SHAPE)
+            .background(LocalConnectLook.current.card).glassPane(CARD_SHAPE, strength = 0.4f)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
@@ -377,15 +391,15 @@ private fun OutputRow(
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(Color.White.copy(alpha = if (active) 0.16f else 0.08f)).glassPane(CircleShape),
+                .size(44.dp)
+                .clip(CHIP_SHAPE)
+                .background(if (active) LocalConnectLook.current.accent else LocalConnectLook.current.chip),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = iconFor(device),
                 contentDescription = null,
-                tint = Color.White.copy(alpha = if (active) 1f else 0.7f),
+                tint = if (active) LocalConnectLook.current.page else LocalConnectLook.current.accent,
                 modifier = Modifier.size(21.dp),
             )
         }
@@ -394,9 +408,9 @@ private fun OutputRow(
             Text(
                 text = outputLabel(device, accountName),
                 style = MaterialTheme.typography.bodyLarge.copy(
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White.copy(alpha = if (active) 1f else 0.85f),
+                color = LocalConnectLook.current.ink,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -405,7 +419,7 @@ private fun OutputRow(
                 Text(
                     text = stringResource(Res.string.audio_output_playing),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color.White.copy(alpha = 0.55f),
+                    color = LocalConnectLook.current.faded,
                 )
             }
         }
@@ -413,7 +427,7 @@ private fun OutputRow(
             Icon(
                 imageVector = com.music.bitchord.ui.icons.PrismGlyphs.Check,
                 contentDescription = null,
-                tint = Color.White,
+                tint = LocalConnectLook.current.accent,
                 modifier = Modifier.size(20.dp),
             )
         }
@@ -458,19 +472,19 @@ private fun VolumeRow(routeKey: Any) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(ROW_SHAPE)
-            .background(Color.White.copy(alpha = 0.05f)).glassPane(ROW_SHAPE)
-            .padding(horizontal = 16.dp, vertical = 16.dp),
+            .clip(CARD_SHAPE)
+            .background(LocalConnectLook.current.card).glassPane(CARD_SHAPE, strength = 0.4f)
+            .padding(horizontal = 18.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
             imageVector = if (level > 0f) com.music.bitchord.ui.icons.PrismGlyphs.VolumeUp else com.music.bitchord.ui.icons.PrismGlyphs.VolumeOff,
             contentDescription = null,
-            tint = Color.White.copy(alpha = 0.6f),
+            tint = LocalConnectLook.current.accent,
             modifier = Modifier.size(20.dp),
         )
         Spacer(Modifier.width(12.dp))
-        ThinSlider(
+        Slider(
             value = level,
             onValueChange = {
                 dragging = true
@@ -478,8 +492,11 @@ private fun VolumeRow(routeKey: Any) {
                 system.set(it)
             },
             onValueChangeFinished = { dragging = false },
-            idleHeight = 6.dp,
-            activeHeight = 10.dp,
+            colors = SliderDefaults.colors(
+                thumbColor = LocalConnectLook.current.accent,
+                activeTrackColor = LocalConnectLook.current.accent,
+                inactiveTrackColor = LocalConnectLook.current.chip,
+            ),
             modifier = Modifier.weight(1f),
         )
     }
@@ -504,3 +521,7 @@ private fun iconFor(device: AudioOutputDevice): ImageVector = when (device.kind)
 /** How many times the level is re-read after a route change, and how far apart. */
 private const val VOLUME_REREADS = 4
 private const val VOLUME_REREAD_GAP_MS = 250L
+
+/** The song menu's card corners, and its icon tiles'. */
+private val CARD_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
+private val CHIP_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(15.dp)

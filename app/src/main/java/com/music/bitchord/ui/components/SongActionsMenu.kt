@@ -497,23 +497,18 @@ fun SongActionsMenu(
                     song.artistId?.let { id -> add(PlayerRow("artist", "Go to artist", SfIcons.Person) { onOpenArtist(id) }) }
                     song.albumId?.let { id -> add(PlayerRow("album", "Go to album", SfIcons.Album) { onOpenAlbum(id) }) }
                     add(PlayerRow("details", stringResource(R.string.menu_song_details), SfIcons.Info) { showingSongInfo = true })
-                    add(PlayerRow("dislike", "Skip this", com.music.bitchord.ui.icons.AmxMenuIcons.Skip, active = disliked, onClick = onToggleDislike))
+                    add(PlayerRow("dislike", "Skip this", com.music.bitchord.ui.icons.PrismGlyphs.Skip, active = disliked, onClick = onToggleDislike))
                     if (!fromQueue) {
                         add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) SfIcons.Check else SfIcons.PlayNext, onClick = next))
                         add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) SfIcons.Check else SfIcons.PlayLast, onClick = queue))
                     }
                 }
                 val level = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value
-                val lyricRows = buildList {
+                val moreRows = buildList {
                     onSing?.let { add(PlayerRow("sing", "Sing", SfIcons.Artist, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
                     onOutput?.let { add(PlayerRow("output", "Connect", com.music.bitchord.ui.icons.AmxMenuIcons.Connect, onClick = it)) }
-                    onLyricsSource?.let { add(PlayerRow("source", stringResource(R.string.menu_lyrics_source), SfIcons.Notes, onClick = it)) }
-                    onLyricsOffset?.let { add(PlayerRow("timing", stringResource(R.string.menu_lyrics_timing), SfIcons.Clock, onClick = it)) }
                 }
-                val groups = listOf(
-                    stringResource(R.string.menu_this_song) to songRows,
-                    stringResource(R.string.menu_lyrics) to lyricRows,
-                )
+                val groups = listOf(stringResource(R.string.menu_this_song) to songRows + moreRows)
 
                 // Four tiles first, two by two.
                 Column(
@@ -559,11 +554,11 @@ fun SongActionsMenu(
                     Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    onPlayerSettings?.let { MenuPill(com.music.bitchord.ui.icons.AmxMenuIcons.Settings, "Settings", it) }
+                    onPlayerSettings?.let { MenuPill(com.music.bitchord.ui.icons.PrismGlyphs.Gear, "Settings", it) }
                     MenuPill(com.music.bitchord.ui.icons.AmxMenuIcons.Menu, "Menu") { editing = true }
                 }
                 if (editing) EditMenuDialog(
-                    groups.flatMap { it.second }.map { it.key to it.label }, hidden,
+                    groups.flatMap { it.second }.map { Triple(it.key, it.label, it.icon) }, hidden,
                     onChange = { hidden = it; MenuHidden.set(context, it) },
                 ) { editing = false }
             } else {
@@ -1218,7 +1213,7 @@ object RadioButton {
 
 /** The menu's icon colours: the chosen Material colour, on a tint of itself. */
 @Composable
-private fun menuTones(): Pair<Color, Color> {
+internal fun menuTones(): Pair<Color, Color> {
     val tone = accentNow
     val dark = iosMenuColors().dark
     val accent = if (dark) androidx.compose.ui.graphics.lerp(tone, Color.White, 0.5f) else tone
@@ -1226,8 +1221,19 @@ private fun menuTones(): Pair<Color, Color> {
     return accent to rest
 }
 
+/** The fill of the menu's cards, for its pages too. */
 @Composable
-private fun MenuChip(icon: ImageVector, size: Int, active: Boolean = false, busy: Boolean = false) {
+internal fun menuCardColor(): Color {
+    val cs = MaterialTheme.colorScheme
+    return if (cs.background.luminance() >= 0.5f) {
+        androidx.compose.ui.graphics.lerp(cs.background, accentNow, 0.08f)
+    } else {
+        androidx.compose.ui.graphics.lerp(cs.background, Color.White, 0.09f)
+    }
+}
+
+@Composable
+internal fun MenuChip(icon: ImageVector, size: Int, active: Boolean = false, busy: Boolean = false) {
     val (accent, rest) = menuTones()
     val glyph = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White
     androidx.compose.foundation.layout.Box(

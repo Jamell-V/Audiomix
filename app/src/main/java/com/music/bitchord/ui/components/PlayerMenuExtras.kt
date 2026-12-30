@@ -1,10 +1,14 @@
 package com.music.bitchord.ui.components
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
 import android.content.Context
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
@@ -97,21 +101,34 @@ object MenuHidden {
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-fun EditMenuDialog(rows: List<Pair<String, String>>, hidden: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
+fun EditMenuDialog(rows: List<Triple<String, String, androidx.compose.ui.graphics.vector.ImageVector>>, hidden: Set<String>, onChange: (Set<String>) -> Unit, onDismiss: () -> Unit) {
     val half = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp.dp * 0.5f
+    val cs = androidx.compose.material3.MaterialTheme.colorScheme
+    val (accent, _) = menuTones()
+    val card = menuCardColor()
+    val corner = androidx.compose.foundation.shape.RoundedCornerShape(26.dp)
     androidx.compose.material3.ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
+        containerColor = cs.background,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
     ) {
-        Column(Modifier.fillMaxWidth().heightIn(max = half).padding(horizontal = 22.dp)) {
-            Text("Edit this menu", fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-            Text("Switched-off rows are left out of the menu.", fontSize = 13.sp)
-            Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
-                rows.forEach { (key, label) ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(label, Modifier.weight(1f))
-                        Switch(key !in hidden, { on -> onChange(if (on) hidden - key else hidden + key) })
+        Column(Modifier.fillMaxWidth().heightIn(max = half).padding(horizontal = 14.dp)) {
+            Text("Edit menu", Modifier.padding(start = 8.dp), color = cs.onBackground, fontSize = 20.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+            Text("Choose what the song menu shows", Modifier.padding(start = 8.dp, bottom = 12.dp), color = cs.onSurfaceVariant, fontSize = 13.sp)
+            Column(Modifier.weight(1f, fill = false).padding(bottom = 14.dp).clip(corner).background(card).verticalScroll(rememberScrollState()).padding(vertical = 6.dp)) {
+                rows.forEach { (key, label, icon) ->
+                    Row(
+                        Modifier.fillMaxWidth().clickable { onChange(if (key in hidden) hidden - key else hidden + key) }.padding(horizontal = 14.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        MenuChip(icon, 42)
+                        Text(label, Modifier.weight(1f).padding(start = 12.dp), color = cs.onBackground, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+                        Switch(
+                            checked = key !in hidden,
+                            onCheckedChange = { on -> onChange(if (on) hidden - key else hidden + key) },
+                            colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = cs.background, checkedBorderColor = accent),
+                        )
                     }
                 }
             }

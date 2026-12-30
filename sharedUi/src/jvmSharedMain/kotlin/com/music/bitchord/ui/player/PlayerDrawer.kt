@@ -84,6 +84,8 @@ internal val SCRIM_COLOR = Color.Black.copy(alpha = 0.5f)
  */
 private const val DISMISS_DRAG_FRACTION = 0.25f
 
+private val LOOK_SHAPE = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+
 /**
  * The bottom-edge drawer shell every player sheet in this package puts up —
  * [AudioOutputSheet] and [ListenTogetherMembersSheet] alike: dark over a
@@ -109,6 +111,8 @@ fun PlayerDrawer(
      * share — asks for more so they are on screen without a scroll.
      */
     maxHeight: Dp = 560.dp,
+    /** Audiomix: a solid page in these colours instead of the player's frost. */
+    look: SheetLook? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
 
@@ -209,10 +213,10 @@ fun PlayerDrawer(
                 .fillMaxWidth()
                 .onSizeChanged { height = it.height }
                 .offset { IntOffset(0, offset.roundToInt()) }
-                .clip(DRAWER_SHAPE)
+                .clip(if (look != null) LOOK_SHAPE else DRAWER_SHAPE)
                 // The ⋯ menu's frost, so the drawers and the menu read as one
                 // material over the player — see [playerMenuSurface].
-                .playerMenuSurface(DRAWER_SHAPE, hazeState)
+                .then(if (look != null) Modifier.background(look.page) else Modifier.playerMenuSurface(DRAWER_SHAPE, hazeState))
                 .clickable(
                     indication = null,
                     interactionSource = remember { MutableInteractionSource() },
@@ -243,7 +247,7 @@ fun PlayerDrawer(
                     .padding(bottom = 12.dp)
                     .size(width = 36.dp, height = 4.dp)
                     .clip(CircleShape)
-                    .background(Color.White.copy(alpha = 0.25f)).glassPane(CircleShape),
+                    .background((look?.faded ?: Color.White).copy(alpha = 0.3f)).glassPane(CircleShape),
             )
             Text(
                 text = title,
@@ -251,7 +255,7 @@ fun PlayerDrawer(
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 ),
-                color = Color.White,
+                color = look?.ink ?: Color.White,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 4.dp, bottom = titleGap),

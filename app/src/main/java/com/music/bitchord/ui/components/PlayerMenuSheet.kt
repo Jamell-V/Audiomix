@@ -145,6 +145,16 @@ fun PlayerMenuSheet(
         colorScheme = design?.let { com.music.bitchord.ui.theme.designColorScheme(it.palette) } ?: androidx.compose.material3.MaterialTheme.colorScheme,
         typography = androidx.compose.material3.MaterialTheme.typography,
     ) {
+    val (lookAccent, lookChip) = menuTones()
+    val look = com.music.bitchord.ui.player.SheetLook(
+        page = MaterialTheme.colorScheme.background,
+        card = menuCardColor(),
+        chip = lookChip,
+        accent = lookAccent,
+        ink = MaterialTheme.colorScheme.onBackground,
+        faded = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    androidx.compose.runtime.SideEffect { com.music.bitchord.ui.player.PlayerRequests.connectLook = look }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(visible = open, enter = fadeIn(tween(220)), exit = fadeOut(tween(200))) {
             Box(

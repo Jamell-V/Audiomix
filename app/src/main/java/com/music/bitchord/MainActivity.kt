@@ -775,6 +775,8 @@ private fun BitChordApp(
     // after it.
     var showSpotifyLogin by remember { mutableStateOf(false) }
     var songActions by remember { mutableStateOf<Song?>(null) }
+    /** Player settings opened from a song's menu: the song, the page's id and the tab, to come back to. */
+    var menuBehindSettings by remember { mutableStateOf<Triple<Song, Long, Int>?>(null) }
     var showLyricsOffset by remember { mutableStateOf(false) }
     /**
      * Whether the track menu that is up was opened from the player.
@@ -920,6 +922,19 @@ private fun BitChordApp(
     // [AppNavigator]. Whatever was opened last is what is on screen, and back
     // (the gesture or the bar's button alike) undoes exactly that.
     val navigator = viewModel.navigator
+    val settingsClosed = menuBehindSettings?.let { kept -> navigator.entries.none { it.id == kept.second } } ?: false
+    LaunchedEffect(settingsClosed) {
+        val kept = menuBehindSettings ?: return@LaunchedEffect
+        if (!settingsClosed) return@LaunchedEffect
+        menuBehindSettings = null
+        // Not after a switch of tab: that is leaving, not going back.
+        if (selectedTab != kept.third) return@LaunchedEffect
+        showNowPlaying = true
+        menuFromPlayer = true
+        menuFromQueue = false
+        songMenuOrigin = null
+        songActions = kept.first
+    }
     val detailStack by viewModel.detailStack.collectAsStateWithLifecycle()
     val topEntry = navigator.visibleEntry(detailStack.size)
     // An artist's open shelf is drawn by the artist page itself, so it is not a
@@ -5209,7 +5224,10 @@ private fun BitChordApp(
                 onPlayerSettings = {
                     songActions = null
                     dismissPlayer()
-                    navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYER))
+                    // Only the player's page, with no main Settings under it: Back leaves it for the menu.
+                    navigator.push(AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYER))
+                    val page = navigator.entries.lastOrNull()?.id
+                    if (fromPlayer && page != null) menuBehindSettings = Triple(song, page, selectedTab)
                 },
                 onPlayTagged = { tagged ->
                     songActions = null

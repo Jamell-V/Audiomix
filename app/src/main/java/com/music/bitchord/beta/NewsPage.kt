@@ -59,6 +59,10 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -143,13 +147,14 @@ internal fun NewsScreen() {
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(false) }
     // Leaving News fetches what the next visit will show.
     DisposableEffect(Unit) { onDispose { News.refreshAhead(context) } }
     val places = remember { HashMap<String, LazyListState>() }
     val chosen = remember { HashMap<String, String>() }
     val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
     Dialog(
-        onDismissRequest = { if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false },
+        onDismissRequest = { if (settings) settings = false else if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else if (showRead) showRead = false else NewsNav.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         Paper {
@@ -210,28 +215,22 @@ internal fun NewsScreen() {
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else NewsNav.open = false }
-                                Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                    Text(if (showRead) "Read" else "News", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, maxLines = 1)
-                                    val under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
-                                        topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 },
-                                    ).joinToString(" · ")
-                                    if (under.isNotEmpty()) Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
-                                }
-                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                                    Row(
-                                        Modifier.height(44.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f))
-                                            .border(1.dp, cs.primary.copy(alpha = 0.35f), CircleShape).clickable { showRead = true }.padding(horizontal = 14.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Icon(Icons.Rounded.History, "Stories you have read", tint = cs.primary, modifier = Modifier.size(20.dp))
-                                        Text("Read", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, maxLines = 1)
+                            Masthead(
+                                title = if (showRead) "Read" else "News",
+                                under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
+                                    topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 }?.let { "Updated $it" },
+                                ).joinToString(" · "),
+                                left = {
+                                    Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { if (showRead) showRead = false else NewsNav.open = false }
+                                    if (!showRead) Round(Icons.Outlined.Settings, "News settings") { settings = true }
+                                },
+                                right = {
+                                    if (!showRead) {
+                                        Round(Icons.Outlined.History, "Stories you have read") { showRead = true }
+                                        Round(Icons.Outlined.GridView, "Subjects") { sheet = 1 }
                                     }
-                                    Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
-                                }
-                            }
+                                },
+                            )
                         }
                         if (!showRead) item {
                             Chips(News.regions.map { it.name }, topic.name) { name ->
@@ -280,6 +279,7 @@ internal fun NewsScreen() {
                         }
                     }
                     if (marks) Highlights(onOpen = { pages.add(it); marks = false }) { marks = false }
+                    if (settings) NewsSettings { settings = false }
                     Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
                         Subjects(topic) { chosen ->
                             if (chosen !== topic) { stories = null; topic = chosen }
@@ -397,10 +397,9 @@ private fun Paper(content: @Composable () -> Unit) {
 
 @Composable
 internal fun Round(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(glassFill(MaterialTheme.colorScheme.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface) }
+    Box(Modifier.size(40.dp).premium(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+    }
 }
 
 /**
@@ -420,7 +419,7 @@ private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Un
         ) {
             items(names) { name ->
                 val on = name == chosen
-                Box(Modifier.width(width).height(32.dp).prismChip(on).clickable { onChoose(name) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.width(width).height(36.dp).prismChip(on).clickable { onChoose(name) }, contentAlignment = Alignment.Center) {
                     Text(
                         name, color = if (on) Color.White else MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false,
@@ -479,7 +478,7 @@ private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, co
         var pulled by remember { mutableFloatStateOf(0f) }
         val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
         Column(
-            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface)
+            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface.compositeOver(cs.background))
                 // Taps on the panel stay on the panel.
                 .clickable(interactionSource = null, indication = null) {},
         ) {
@@ -586,20 +585,6 @@ private fun ReadingLook() {
             }
         }
     }
-    Heading("Background")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black, Color.White)
-        NewsLook.papers.forEachIndexed { i, name ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { NewsLook.setPaper(context, i) }.padding(4.dp)) {
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape)
-                        .then(swatches[i]?.let { Modifier.background(it) } ?: Modifier.background(Brush.linearGradient(listOf(Color(0xFFF7F7F8), Color(0xFF22242A)))))
-                        .border(if (NewsLook.paper == i) 3.dp else 1.dp, if (NewsLook.paper == i) cs.primary else cs.onSurface.copy(alpha = 0.2f), CircleShape),
-                )
-                Text(if (i == 0) "App" else name, color = cs.onSurface, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-    }
 }
 
 @Composable
@@ -613,8 +598,8 @@ internal fun Picture(url: String, modifier: Modifier, scale: ContentScale = Cont
 private fun Card(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
-    val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).border(1.dp, if (NewsLook.paper == 4) Color(0xFFE6E6E9) else Color.Transparent, shape).clickable(onClick = onClick)) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().premium(shape).clickable(onClick = onClick)) {
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.fillMaxWidth().aspectRatio(2.2f)) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline(), color = cs.onSurface)
@@ -637,3 +622,38 @@ private fun Line(story: Story, onClick: () -> Unit) {
     }
 }
 
+
+/** News's own settings, a page of its own. Colours, theme and glass follow Audiomix. */
+@Composable
+private fun NewsSettings(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxSize().background(cs.background).prismPage(cs.background)
+            // Taps stay on this page.
+            .clickable(interactionSource = null, indication = null) {}
+            .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart)) { Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
+            Text("News settings", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
+        }
+        val shape = RoundedCornerShape(26.dp)
+        Column(Modifier.fillMaxWidth().premium(shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Heading("Story layout")
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                NewsLook.layouts.forEachIndexed { i, name ->
+                    Choice(NewsLook.layout == i, Modifier.weight(1f).height(46.dp), { NewsLook.setLayout(context, i) }) {
+                        Text(name, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
+                    }
+                }
+            }
+            ReadingLook()
+            var cleared by remember { mutableStateOf(false) }
+            Choice(false, Modifier.fillMaxWidth().height(48.dp), { News.clear(context); cleared = true }) {
+                Text(if (cleared) "Saved stories cleared" else "Clear saved stories", color = cs.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            }
+        }
+    }
+}

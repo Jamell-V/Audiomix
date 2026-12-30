@@ -149,6 +149,7 @@ class AndroidPlayerHost(context: Context) : PlayerHost {
 
     override fun showsMusicVideoPicture(videoId: String): Boolean = MusicOnlyPlayback.showsPicture(videoId)
 
+    override fun prefetchMusicVideo(videoId: String) = MusicVideoEngine.prefetch(videoId)
     override val musicVideoAspect: StateFlow<Float> get() = MusicVideoEngine.aspect
 
     override val musicVideoQuality: StateFlow<MusicVideoQualityUi> get() = MusicVideoEngine.quality

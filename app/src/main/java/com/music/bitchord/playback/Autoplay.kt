@@ -242,6 +242,22 @@ private suspend fun longFormNext(existing: List<Song>, seedSong: Song, limit: In
     }.onFailure { if (it is CancellationException) throw it }
 }
 
+/** The last few hundred songs any radio dealt, kept on the phone, so they are left until last. */
+object RadioMemory {
+    private const val KEEP = 600
+    private var prefs: android.content.SharedPreferences? = null
+
+    fun init(context: android.content.Context) {
+        prefs = context.getSharedPreferences("audiomix_radio", android.content.Context.MODE_PRIVATE)
+    }
+
+    private fun list(): List<String> = prefs?.getString("dealt", null)?.split(',').orEmpty().filter { it.isNotBlank() }
+    fun ids(): Set<String> = list().toSet()
+    fun add(more: List<String>) {
+        prefs?.edit()?.putString("dealt", (list() - more.toSet() + more).takeLast(KEEP).joinToString(","))?.apply()
+    }
+}
+
 /** What each song's radio has already dealt, so the next tap deals something else. */
 private val dealtByRadio = java.util.concurrent.ConcurrentHashMap<String, Set<String>>()
 
@@ -275,7 +291,7 @@ suspend fun loadRadioStation(seedSong: Song, limit: Int): Result<List<Song>> {
         }
         if (fresh.isNotEmpty()) pool = fresh
     }
-    val before = dealtByRadio[seed].orEmpty()
+    val before = dealtByRadio[seed].orEmpty() + RadioMemory.ids()
     val (heard, unheard) = pool.partition { it.videoId in before }
     // Shuffled every time, with artists they lean to coming up a little sooner.
     fun mixed(songs: List<Song>) = songs
@@ -286,7 +302,8 @@ suspend fun loadRadioStation(seedSong: Song, limit: Int): Result<List<Song>> {
     if (picked.isEmpty()) return loadAutoplayTracks(listOf(seedSong), seedSong, limit)
     // Once most of the pool has been dealt, it starts over.
     val now = picked.map { it.videoId }
-    dealtByRadio[seed] = if (unheard.size < limit) now.toSet() else before + now
+    dealtByRadio[seed] = if (unheard.size < limit) now.toSet() else dealtByRadio[seed].orEmpty() + now
+    RadioMemory.add(now)
     return Result.success(
         picked.map {
             it.copy(

@@ -93,7 +93,7 @@ internal fun HomeRadioCard(slot: Int, round: Int) {
                 Text(one.name, fontSize = 17.sp, lineHeight = 22.sp, fontWeight = FontWeight.Bold, color = cs.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 val where = listOf(one.country, one.kind.substringBefore(",")).filter { it.isNotBlank() }.joinToString(" · ")
                 if (where.isNotEmpty()) Text(where, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("All stations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.primary, maxLines = 1, modifier = Modifier.clickable { BetaNav.radio = true }.padding(vertical = 2.dp))
+                Text("All stations", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.primary, maxLines = 1, modifier = Modifier.clickable { RadioNav.open = true }.padding(vertical = 2.dp))
             }
             Box(Modifier.size(46.dp).clip(CircleShape).background(cs.onSurface).clickable { tune() }, contentAlignment = Alignment.Center) {
                 val playing = current && Radio.on
@@ -136,7 +136,8 @@ internal fun HomeNewsCard(slot: Int, round: Int) {
     val shape = RoundedCornerShape(22.dp)
     Column(
         Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).clickable {
-            NewsNav.first = one
+            NewsLook.markRead(context, one)
+            NewsNav.pending = one
             NewsNav.open = true
         },
     ) {

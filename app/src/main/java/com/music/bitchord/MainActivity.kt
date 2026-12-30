@@ -70,7 +70,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
@@ -446,7 +445,13 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
+                if (it.startsWith("black")) AppSettings.setThemeMode(ThemeMode.BLACK)
+                if (it.startsWith("white")) AppSettings.setThemeMode(ThemeMode.SYSTEM)
                 AppSettings.setOnboardingComplete()
+                if (it.startsWith("news")) {
+                    com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
+                    com.music.bitchord.beta.NewsNav.shot(this, white = it == "newswhite")
+                }
                 if (it == "homeglass") {
                     AppSettings.setLiquidGlass(true)
                     AppSettings.setCustom("glass_style", 1)
@@ -467,9 +472,8 @@ class MainActivity : AppCompatActivity() {
             val backdropPick by com.music.bitchord.ui.Customize.backdrop.collectAsStateWithLifecycle()
             val backdropDark = com.music.bitchord.ui.Backdrops.all.getOrNull(backdropPick - 1)?.dark
             val darkTheme = backdropDark ?: designDark ?: when (theme) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
+                ThemeMode.SYSTEM, ThemeMode.LIGHT -> false
+                ThemeMode.DARK, ThemeMode.BLACK -> true
             }
             BitChordTheme(darkTheme = darkTheme, font = appFont) {
               com.music.bitchord.ui.ScreenTexture {
@@ -525,11 +529,12 @@ class MainActivity : AppCompatActivity() {
                         windowHeight = maxHeight,
                         appBackdrop = appBackdrop,
                     )
+                    // Over the whole app, in this window, so their colours reach under the status bar.
+                    com.music.bitchord.beta.NewsNav.Host()
+                    com.music.bitchord.beta.RadioNav.Host()
                     // Not for the picture runs, which go straight to the page asked for.
                     if (com.music.bitchord.data.ShotMode.request == null) {
-                        com.music.bitchord.ui.onboarding.PickArtists()
                         com.music.bitchord.ui.components.CrashReportPrompt()
-                        com.music.bitchord.ui.onboarding.OpeningAnimation()
                     }
                 }
                 }
@@ -976,6 +981,11 @@ private fun BitChordApp(
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
+    // Browse and Search are filled once, shortly after the app opens, not when first visited.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2_000)
+        viewModel.onExploreShown()
+    }
     // Artist and playlist pages from your library and Home are saved before they are tapped.
     val homeForPages by viewModel.home.collectAsStateWithLifecycle()
     LaunchedEffect(libraryState, homeForPages) {
@@ -1028,6 +1038,12 @@ private fun BitChordApp(
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     // Audiomix: the picture runs open an artist or a playlist straight away (.github/shots.txt).
     LaunchedEffect(Unit) {
+        // For the picture runs: straight to the Search page.
+        if (com.music.bitchord.data.ShotMode.request == "search" || com.music.bitchord.data.ShotMode.request == "blacksearch") {
+            delay(1_500)
+            selectedTab = TAB_SEARCH
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "settings") {
             navigator.push(AppRoute.Settings)
             return@LaunchedEffect
@@ -1044,7 +1060,7 @@ private fun BitChordApp(
             navigator.push(AppRoute.Replay)
             return@LaunchedEffect
         }
-        if (com.music.bitchord.data.ShotMode.request == "appearance") {
+        if (com.music.bitchord.data.ShotMode.request == "appearance" || com.music.bitchord.data.ShotMode.request == "black" || com.music.bitchord.data.ShotMode.request == "white") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect
         }
@@ -1161,11 +1177,6 @@ private fun BitChordApp(
             val like = likeStatusOf(song) != LikeStatus.LIKE
             if (song.videoId.startsWith("http")) com.music.bitchord.ui.home.Loved.toggleEpisode(song)
             com.music.bitchord.data.Hearts.setOnDevice(song, like)
-            // Audiomix: a liked song downloads by itself, at the smallest size; un-liking leaves the file.
-            if (like && song.localUri == null && com.music.bitchord.data.Hearts.isOnYouTube(song)) {
-                com.music.bitchord.download.SmallAudio.mark(song.videoId)
-                com.music.bitchord.download.Downloads.enqueue(context, song)
-            }
             // A download liked while signed out stays on the device without a sign-in prompt.
             if (com.music.bitchord.data.Hearts.isOnYouTube(song) && (song.localUri == null || viewModel.signedIn.value)) {
                 viewModel.setLike(song.videoId, if (like) LikeStatus.LIKE else LikeStatus.INDIFFERENT)
@@ -1263,6 +1274,8 @@ private fun BitChordApp(
         }
     }
     val controller = rememberMediaController()
+    // Audiomix: a song tapped before the player is connected waits for it.
+    val latestController = androidx.compose.runtime.rememberUpdatedState(controller)
     val player = rememberPlayerState(controller)
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
@@ -1583,7 +1596,7 @@ private fun BitChordApp(
      * preference is the version the listener asked to hear. Manual requests
      * preserve the old behaviour and let the video keep playing meanwhile.
      */
-    suspend fun switchToMusicOnly(song: Song, pauseWhileResolving: Boolean) {
+    suspend fun switchToMusicOnly(song: Song, pauseWhileResolving: Boolean, quiet: Boolean = false) {
         val c = controller ?: return
         val index = c.currentMediaItemIndex
         if (index !in 0 until c.mediaItemCount ||
@@ -1609,7 +1622,7 @@ private fun BitChordApp(
                 TrackLog.w("Player", "audio switch found no distinct official song", song.videoId)
                 // The switch is always offered now, so say when there was nothing to switch to.
                 if (song.videoId !in missingVersions) missingVersions += song.videoId
-                if (stillCurrent) showQueueNotice(versionContext.getString(R.string.no_audio_version))
+                if (stillCurrent && !quiet) showQueueNotice(versionContext.getString(R.string.no_audio_version))
                 if (stillCurrent && resumeAfterResolution) c.play()
                 return
             }
@@ -1708,6 +1721,8 @@ private fun BitChordApp(
                 return
             }
 
+            // The picture is looked for alongside, not after.
+            MusicVideoEngine.prefetch(video.videoId)
             // The song plays on while the video's sound is made ready, so the change is quick.
             try {
                 kotlinx.coroutines.withTimeoutOrNull(6_000) {
@@ -1726,6 +1741,8 @@ private fun BitChordApp(
             convertedVideoId = video.videoId
             TrackLog.d("Player", "video switch applying '${video.title}' (${video.videoId})", song.videoId)
             val target = video.copy(
+                // The song keeps its own cover, so the player's background stays as it was.
+                thumbnailUrl = song.thumbnailUrl ?: video.thumbnailUrl,
                 isVideo = true,
                 queueTier = song.queueTier,
                 queueEntryId = song.queueEntryId,
@@ -1748,9 +1765,8 @@ private fun BitChordApp(
             // the finally only exists for the paths that never send.
             if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = false
             c.swapToVersion(target)
-            com.music.bitchord.ui.player.VideoBusy.on = false
-            // Stay "switching" until it plays, so nothing flashes a loading wheel.
-            for (i in 0 until 50) {
+            // Stay "switching" until it plays; the camera keeps spinning till then.
+            for (i in 0 until 100) {
                 kotlinx.coroutines.delay(100)
                 if (c.currentMediaItem?.mediaId == target.videoId && c.playbackState == androidx.media3.common.Player.STATE_READY) break
             }
@@ -1780,7 +1796,10 @@ private fun BitChordApp(
         activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
-            val c = controller ?: return@launch
+            val c = kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                while (latestController.value == null) kotlinx.coroutines.delay(50)
+                latestController.value
+            } ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             val currentIndex = c.currentMediaItemIndex
@@ -1903,7 +1922,9 @@ private fun BitChordApp(
      */
     val startRadio: (Song) -> Unit = { song ->
         val originalController = controller
-        if (originalController != null && !refusedByHost()) {
+        if (originalController == null || refusedByHost()) {
+            com.music.bitchord.ui.components.RadioButton.loading = null
+        } else {
             val request = ++playRequestGeneration
             // Ignore AutoPlay's tail: it may legitimately grow while the
             // request is in flight and does not mean the listener chose a
@@ -1913,6 +1934,7 @@ private fun BitChordApp(
                 .filterNot { it.fromAutoplay }
                 .map { it.mediaId }
             scope.launch {
+              try {
                 val seed = song.copy(
                     radioName = song.title,
                     playbackSource = song.title,
@@ -1968,6 +1990,11 @@ private fun BitChordApp(
                 // Make this station — never the queue from before it — what a
                 // fresh process restores, even if it is killed immediately.
                 activeController.commitRadioQueue()
+                com.music.bitchord.ui.components.RadioButton.on = song.videoId
+                Toast.makeText(context, "New queue: songs like ${song.title}", Toast.LENGTH_SHORT).show()
+              } finally {
+                if (com.music.bitchord.ui.components.RadioButton.loading == song.videoId) com.music.bitchord.ui.components.RadioButton.loading = null
+              }
             }
         }
     }
@@ -3090,21 +3117,9 @@ private fun BitChordApp(
             currentPlaybackSong = { controller?.currentMediaItem?.toSong() },
             onBlockedControl = showHostOnlyNotice,
             onSeekFraction = { fraction ->
-                controller?.let { player ->
-                    // Read at the moment of the seek, not from the
-                    // polled snapshot the screen draws with: a track
-                    // change updates the current item before it updates
-                    // the duration, so a fraction dropped seconds after
-                    // a transition would otherwise be scaled by the
-                    // previous song's length.
-                    val duration = player.duration
-                    if (duration > 0) {
-                        player.seekTo(
-                            (fraction * duration).toLong()
-                                .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
-                        )
-                    }
-                }
+                // Read at the moment of the seek, not from the polled snapshot the
+                // screen draws with: a track change updates the current item first.
+                controller?.seekToFraction(fraction)
             },
             onSeek = { target ->
                 controller?.let { player ->
@@ -3250,36 +3265,43 @@ private fun BitChordApp(
                 if (com.music.bitchord.ui.player.VideoBusy.on) {
                     videoJob?.cancel()
                     com.music.bitchord.ui.player.VideoBusy.on = false
-                    return@video
+                    // Already handed to the player: go back to the sound, below.
+                    if (convertedFromAudio == null) return@video
                 }
-                if (switchingAudioVersion) return@video
                 val c = controller ?: return@video
                 val s = displayedSong
                 val backToAudio = convertedFromAudio
                 val backToVideo = convertedFromVideo
+                val videoId = convertedVideoId
+                // The video is up, or on its way: this tap always goes back to the sound.
+                val toAudio = backToAudio != null && videoId != null &&
+                    (videoId == s.videoId || videoId == optimisticVersionSong?.videoId ||
+                        videoId == c.currentMediaItem?.mediaId || backToAudio.videoId == s.videoId)
+                val showing = s.isVideo && com.music.bitchord.playback.MusicOnlyPlayback.showsPicture(s.videoId) &&
+                    YtMusicRepository.pictureAllowed(s)
+                if (!toAudio && !showing && switchingAudioVersion) return@video
+                if (toAudio || showing) {
+                    videoJob?.cancel()
+                    switchingAudioVersion = false
+                }
                 when {
-                    backToAudio != null && (convertedVideoId == s.videoId || convertedVideoId == optimisticVersionSong?.videoId) -> {
-                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
+                    toAudio && backToAudio != null && videoId != null -> {
+                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(videoId)
                         convertedFromAudio = null
                         convertedVideoId = null
                         optimisticVersionSong = backToAudio
                         c.swapToVersion(backToAudio)
-                        scope.launch {
-                            switchingAudioVersion = true
-                            try {
-                                for (i in 0 until 30) {
-                                    kotlinx.coroutines.delay(100)
-                                    if (c.currentMediaItem?.mediaId == backToAudio.videoId &&
-                                        c.playbackState == androidx.media3.common.Player.STATE_READY
-                                    ) break
-                                }
-                            } finally {
-                                switchingAudioVersion = false
-                            }
+                    }
+                    // Its own video on screen: put away at once, then the audio release if there is one.
+                    showing -> {
+                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
+                        if (YtMusicRepository.cachedAudioVersion(s.videoId)?.videoId != s.videoId) {
+                            scope.launch { switchToMusicOnly(s, pauseWhileResolving = false, quiet = true) }
                         }
                     }
                     backToVideo != null && (convertedAudioId == s.videoId || convertedAudioId == optimisticVersionSong?.videoId) -> {
                         keepVideoId = backToVideo.videoId
+                        com.music.bitchord.playback.MusicOnlyPlayback.keep(backToVideo.videoId)
                         convertedFromVideo = null
                         convertedAudioId = null
                         optimisticVersionSong = backToVideo
@@ -3292,10 +3314,6 @@ private fun BitChordApp(
                         MusicVideoEngine.retry(s.videoId)
                         com.music.bitchord.playback.MusicOnlyPlayback.keep(s.videoId)
                     }
-                    // No song version of it: the button just puts the picture away again.
-                    s.isVideo && YtMusicRepository.cachedAudioVersion(s.videoId)?.videoId == s.videoId ->
-                        com.music.bitchord.playback.MusicOnlyPlayback.letGo(s.videoId)
-                    s.isVideo -> scope.launch { switchToMusicOnly(s, pauseWhileResolving = false) }
                     else -> videoJob = scope.launch { switchToVideo(s, pauseWhileResolving = false) }
                 }
             },
@@ -5592,10 +5610,6 @@ private fun BitChordApp(
             controller = controller,
             isLiked = { viewModel.likeStatusOf(it) == com.music.bitchord.data.model.LikeStatus.LIKE },
             onLike = {
-                if (viewModel.likeStatusOf(it.videoId) != com.music.bitchord.data.model.LikeStatus.LIKE) {
-                    com.music.bitchord.download.SmallAudio.mark(it.videoId)
-                    com.music.bitchord.download.Downloads.enqueue(context, it)
-                }
                 viewModel.toggleLike(it.videoId)
             },
             onQueue = addToQueue,
@@ -7344,24 +7358,45 @@ private fun openArtistPage(
         }
         return
     }
-    if (artistLookup?.isActive == true) return
+    artistIds[clean.lowercase()]?.let {
+        open(it)
+        return
+    }
+    // One tap is enough: the page opens now and fills in when the artist is found.
+    onReady()
+    viewModel.openArtistPending(clean)
+    artistLookup?.cancel()
     artistLookup = scope.launch {
         val first = clean.substringBefore(",").substringBefore(" & ").substringBefore(" feat").trim()
-        val found = YtMusicRepository.findArtist(clean, videoId)
-            ?: first.takeIf { it != clean }?.let { YtMusicRepository.findArtist(it, videoId) }
+        val found = findArtistId(clean, videoId)
+        if (!viewModel.artistPending(clean)) return@launch
         if (found != null) {
-            open(found)
+            viewModel.resolveArtist(clean, found)
         } else {
             // No page of their own on YouTube: one is made from their songs.
             val songs = YtMusicRepository.songsBy(first)
-            onReady()
-            viewModel.openArtistByName(first, songs)
+            if (!viewModel.artistPending(clean)) return@launch
+            viewModel.openArtistByName(clean, songs)
         }
     }
 }
 
+/** Artists already looked up, so their page opens straight from the name. */
+private val artistIds = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+private suspend fun findArtistId(name: String, videoId: String?): String? {
+    val first = name.substringBefore(",").substringBefore(" & ").substringBefore(" feat").trim()
+    val found = YtMusicRepository.findArtist(name, videoId)
+        ?: first.takeIf { it != name }?.let { YtMusicRepository.findArtist(it, videoId) }
+    if (found != null) artistIds[name.lowercase()] = found
+    return found
+}
+
 /** Moves to a place along the song, read from the player so it matches the track playing now. */
 private fun androidx.media3.common.Player.seekToFraction(fraction: Float) {
-    val length = duration
+    // Audiomix: a podcast whose file does not say its length uses the listing's.
+    val length = duration.takeIf { it > 0 }
+        ?: currentMediaItem?.toSong()?.durationText?.let { com.music.bitchord.data.sources.TrackMatcher.secondsOf(it) }?.times(1000L)
+        ?: 0L
     if (length > 0) seekTo((fraction * length).toLong().coerceIn(0L, (length - SEEK_END_GUARD_MS).coerceAtLeast(0L)))
 }

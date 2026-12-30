@@ -76,7 +76,7 @@ if(document.querySelector('.ad-showing'))return;
 if(!on){if(!v.paused)v.pause();return;}
 if(v.paused)v.play();
 if(v.playbackRate!=rate)v.playbackRate=rate;
-var now=Date.now();if(Math.abs(v.currentTime-t)>0.9&&now-(window.__s||0)>3000){window.__s=now;v.currentTime=t+0.4;}};
+var now=Date.now();if(Math.abs(v.currentTime-t)>0.5&&now-(window.__s||0)>2000){window.__s=now;v.currentTime=t+0.4;}};
 })();
 """.trimIndent()
 

@@ -50,6 +50,24 @@ object PageStore {
         }
     }
 
+    /** A row of cards kept beside a page, such as an artist's playlists; the new one replaces the old. */
+    fun saveRow(context: Context, key: String, items: List<ShelfItem>) {
+        runCatching {
+            file(context, "row_$key").writeText(
+                JSONArray(items.take(30).map { item ->
+                    JSONObject().put("title", item.title).put("subtitle", item.subtitle).put("art", item.thumbnailUrl).put("browse", item.browseId)
+                }).toString(),
+            )
+        }
+    }
+
+    fun loadRow(context: Context, key: String): List<ShelfItem>? = runCatching {
+        val saved = file(context, "row_$key").takeIf { it.exists() } ?: return null
+        JSONArray(saved.readText()).objects().map {
+            ShelfItem(it.optString("title"), it.optString("subtitle"), it.text("art"), null, it.text("browse"))
+        }
+    }.getOrNull()
+
     fun load(context: Context, browseId: String): DetailPage? = runCatching {
         val saved = file(context, browseId).takeIf { it.exists() } ?: return null
         val json = JSONObject(saved.readText())

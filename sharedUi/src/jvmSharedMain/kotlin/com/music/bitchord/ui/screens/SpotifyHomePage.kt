@@ -1,9 +1,9 @@
 package com.music.bitchord.ui.screens
 
-import androidx.compose.animation.Crossfade
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.RowScope
+import java.io.DataOutputStream
+import java.io.DataInputStream
+import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -224,23 +224,6 @@ private fun recallRound() {
     roundRead = true
     read("home_round")?.toIntOrNull()?.let { round = it }
 }
-/** Twice a day the page is dealt afresh by itself, as it is opened, never while being read. */
-private fun ageDeal() {
-    val read = com.music.bitchord.ui.CustomizeStore.readText ?: return
-    val save = com.music.bitchord.ui.CustomizeStore.saveText ?: return
-    val now = System.currentTimeMillis()
-    val dealt = read("home_dealt_at")?.toLongOrNull()
-    if (dealt == null) {
-        save("home_dealt_at", now.toString())
-    } else if (now - dealt > 12 * 60 * 60_000L) {
-        save("home_dealt_at", now.toString())
-        Freshness.refresh()
-        round++
-        save("home_round", round.toString())
-        fresh.clear()
-    }
-}
-
 /** Kept between visits, so coming back to Home finds the page as it was left. */
 private var lastTaste: List<Song> = emptyList()
 private var lastDownloads: List<Song> = emptyList()
@@ -294,14 +277,132 @@ private fun keep() {
     saving?.cancel()
     saving = fetching.launch {
         delay(1500)
-        val latest = found.entries.toList().takeLast(90).associate { it.key to it.value }
+        val latest = found.entries.toList().takeLast(220).associate { it.key to it.value }
         com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_cache", HomeCache.write(latest))
+    }
+}
+
+/**
+ * The deal that came back from the phone. While it is the one on screen nothing is asked for
+ * again or added to: the page is as it was left until a pull to refresh.
+ */
+private var frozenRound = -1
+private var pageRead = false
+private var pageSaved = 0
+private var pageSaving: Job? = null
+
+private fun DataOutputStream.text(value: String?) {
+    writeBoolean(value != null)
+    if (value != null) writeUTF(value.take(2_000))
+}
+private fun DataInputStream.text(): String? = if (readBoolean()) readUTF() else null
+
+private fun <T> DataOutputStream.list(items: Collection<T>, one: DataOutputStream.(T) -> Unit) {
+    writeInt(items.size)
+    items.forEach { one(it) }
+}
+private fun <T> DataInputStream.list(one: DataInputStream.() -> T): List<T> = List(readInt()) { one() }
+
+private fun DataOutputStream.song(s: Song) {
+    text(s.videoId); text(s.title); text(s.artist); text(s.thumbnailUrl); text(s.durationText); text(s.artistId); text(s.albumId)
+}
+private fun DataInputStream.song() = Song(
+    text().orEmpty(), text().orEmpty(), text().orEmpty(), text(), durationText = text(), artistId = text(), albumId = text(),
+)
+
+private fun DataOutputStream.card(c: Card) {
+    text(c.key); text(c.title); text(c.subtitle); text(c.art); text(c.label); writeBoolean(c.round)
+    with(c.item) { text(title); text(subtitle); text(thumbnailUrl); text(videoId); text(browseId); writeBoolean(isVideo) }
+    writeBoolean(c.song != null)
+    c.song?.let { song(it) }
+    // A card that opens one of Home's own pages carries that page with it.
+    val own = c.item.browseId?.takeIf { it.startsWith(HomeCollections.PREFIX) }?.let { HomeCollections.get(it) }
+    writeBoolean(own != null)
+    if (own != null) {
+        text(own.title); text(own.subtitle); text(own.art)
+        list(own.songs) { song(it) }
+    }
+}
+private fun DataInputStream.card(): Card {
+    val key = text().orEmpty()
+    val title = text().orEmpty()
+    val subtitle = text().orEmpty()
+    val art = text()
+    val label = text()
+    val round = readBoolean()
+    val item = ShelfItem(text().orEmpty(), text().orEmpty(), text(), text(), text(), readBoolean())
+    val one = if (readBoolean()) song() else null
+    if (readBoolean()) {
+        val own = HomeCollection(text().orEmpty(), text().orEmpty(), text(), list { song() })
+        item.browseId?.let { HomeCollections.card(it.removePrefix(HomeCollections.PREFIX), own) }
+    }
+    return Card(key, title, subtitle, art, label, round, item, one)
+}
+
+/** The page exactly as it is showing, written down so the next opening starts with it. */
+private fun savePage() {
+    var mark = round
+    held.forEach { (slot, cards) -> mark += slot.hashCode() * 31 + cards.size }
+    heldOther.forEach { (slot, things) -> mark += slot.hashCode() * 17 + things.size }
+    if (mark == pageSaved) return
+    pageSaved = mark
+    pageSaving?.cancel()
+    pageSaving = fetching.launch {
+        delay(800)
+        runCatching {
+            val bytes = ByteArrayOutputStream()
+            DataOutputStream(bytes).use { out ->
+                out.writeInt(round)
+                out.list(lastTaste) { song(it) }
+                out.list(lastDownloads) { song(it) }
+                out.list(held.entries) { (slot, cards) -> text(slot); list(cards) { card(it) } }
+                out.list(heldOther.entries) { (slot, things) ->
+                    text(slot)
+                    val mixes = things.filterIsInstance<HomeMix>()
+                    writeBoolean(mixes.isNotEmpty())
+                    if (mixes.isNotEmpty()) list(mixes) { m -> text(m.name); text(m.who); writeLong(m.band.value.toLong()); list(m.songs) { song(it) } }
+                    else list(things.filterIsInstance<Song>()) { song(it) }
+                }
+            }
+            com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_page", java.util.Base64.getEncoder().encodeToString(bytes.toByteArray()))
+        }
+    }
+}
+
+/** Puts the last page back before the first frame is drawn. */
+private fun readPage() {
+    if (pageRead) return
+    val read = com.music.bitchord.ui.CustomizeStore.readText ?: return
+    pageRead = true
+    val saved = read("home_page")?.takeIf { it.isNotEmpty() } ?: return
+    runCatching {
+        DataInputStream(ByteArrayInputStream(java.util.Base64.getDecoder().decode(saved))).use { input ->
+            if (input.readInt() != round) return
+            val taste = input.list { song() }
+            val downloads = input.list { song() }
+            val cards = input.list { text().orEmpty() to list { card() } }
+            val others = input.list {
+                val slot = text().orEmpty()
+                val things: List<Any> = if (readBoolean()) list { HomeMix(name = text().orEmpty(), who = text().orEmpty(), band = Color(readLong().toULong()), songs = list { song() }) }
+                else list { song() }
+                slot to things
+            }
+            if (cards.isEmpty()) return
+            lastTaste = taste
+            lastDownloads = downloads
+            held.putAll(cards)
+            heldOther.putAll(others)
+            frozenRound = round
+            heldFor = round
+            readyFor = round
+            shownFor = round
+        }
     }
 }
 
 /** Runs [key]'s search once a run; a failed or empty one may be asked again later. */
 private fun fetch(key: String) {
-    if (key in fresh || !asked.add(key)) return
+    if (key in fresh || (round == frozenRound && key in found) || !asked.add(key)) return
     failed.remove(key)
     fetching.launch {
         val filter = when (key.first()) {
@@ -336,7 +437,7 @@ private fun fetch(key: String) {
 
 /** A station's songs ("t:") or the tracks of one album or playlist ("k:"). */
 private fun fetchTracks(key: String) {
-    if (key in fresh || !asked.add(key)) return
+    if (key in fresh || (round == frozenRound && key in found) || !asked.add(key)) return
     fetching.launch {
         val id = key.drop(2)
         val songs = turns.withPermit {
@@ -550,7 +651,7 @@ internal fun SpotifyHomePage(
     signIn: (@Composable () -> Unit)?,
     yearCard: (@Composable () -> Unit)?,
 ) {
-    remember { recallRound(); ageDeal() }
+    remember { recallRound() }
     LaunchedEffect(Unit) { com.music.bitchord.ui.CustomizeStore.saveText?.invoke("home_round", round.toString()) }
     // Audiomix: whatever is tapped shows a turning circle until the player has it.
     @Suppress("NAME_SHADOWING")
@@ -558,7 +659,7 @@ internal fun SpotifyHomePage(
         com.music.bitchord.ui.podcasts.PodcastNav.pendingId = songs.getOrNull(at)?.videoId
         onPlaySongs(songs, at)
     }
-    remember { readCache() }
+    remember { readCache(); readPage() }
     val chosen by HomeFilter.chosen.collectAsState()
     val hidden by com.music.bitchord.ui.HomeEdits.hidden.collectAsState()
     val order by com.music.bitchord.ui.HomeEdits.order.collectAsState()
@@ -753,7 +854,7 @@ internal fun SpotifyHomePage(
     fun take(slot: String, cards: List<Card>, count: Int = 12, mix: Boolean = true, least: Int = 3): List<Card> {
         if (!ready) return emptyList()
         val kept = held[slot].orEmpty()
-        if (kept.size >= count) return kept
+        if (kept.size >= count || (kept.isNotEmpty() && round == frozenRound)) return kept
         // Playlists of one's own, and audiobooks, are not artists to be judged.
         val judged = slot != "t12" && slot != "t19"
         val free = cards.filter { c ->
@@ -981,7 +1082,7 @@ internal fun SpotifyHomePage(
         (com.music.bitchord.ui.home.TasteArtists.picked.take(10) + mineToo.take(14) +
             com.music.bitchord.ui.home.TasteArtists.kinds.flatMap { it.second }.shuffled(Random(round * 7 + 3)).take(30)).distinctBy { it.lowercase() }
     }
-    LaunchedEffect(releaseNames) { releaseNames.forEach(::fetchReleases) }
+    LaunchedEffect(releaseNames, round) { if (round != frozenRound || held["t1"].isNullOrEmpty()) releaseNames.forEach(::fetchReleases) }
     val fresher = releaseNames.flatMap { fromArtists[it].orEmpty() }.map { (by, item) -> item.copy(subtitle = by).card("New") }
     row("New releases for you", take("t1", fresher +
         latest.filter { com.music.bitchord.ui.home.TasteArtists.trusted(it.subtitle.split("\u2022").map { p -> p.trim() }.firstOrNull { p -> p != "Album" && p != "Single" && p != "EP" }, mineToo) }
@@ -1221,7 +1322,7 @@ internal fun SpotifyHomePage(
 
     val next = shown.distinctBy { it.id }
     val show = ready && shownFor == round
-    if (show) SideEffect { onScreen = next; onScreenTab = chosen; HomeShown.ready = true }
+    if (show) SideEffect { onScreen = next; onScreenTab = chosen; HomeShown.ready = true; savePage() }
     val page = if (show) next else if (onScreenTab == chosen) onScreen else emptyList()
     // A new deal is shown only once its songs, lists and covers are all in.
     val arts = androidx.compose.runtime.rememberUpdatedState(music.take(10).flatMap { row -> row.second.take(3).mapNotNull { it.art } })
@@ -1251,7 +1352,7 @@ internal fun SpotifyHomePage(
     Column(Modifier.fillMaxSize()) {
         ChipsBar(chosen, avatarUrl, onProfile)
         if (refreshing || (!show && page.isNotEmpty())) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), color = Green, strokeWidth = 2.5.dp)
+            com.music.bitchord.ui.components.SoftSpinner(28.dp)
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().softTop(listState), contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding)) {
             item(key = "extra") { headerExtra() }
@@ -1325,11 +1426,7 @@ private fun ListCard(card: Card, onClick: () -> Unit, onHold: () -> Unit) {
 @Composable
 private fun isLight() = MaterialTheme.colorScheme.background.luminance() > 0.5f
 
-/**
- * The photo and the chips, pinned above the feed. Radio and News open their own pages.
- * The chips keep their full size; those that don't fit are a swipe away, and one row fades
- * into the other so none is ever cut at the edge.
- */
+/** The photo and the chips, pinned above the feed. */
 @Composable
 private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
     val ink = MaterialTheme.colorScheme.onBackground

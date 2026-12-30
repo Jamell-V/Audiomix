@@ -171,7 +171,9 @@ fun DiscoverHost(
     val close = {
         DiscoverEntry.open.value = false
         // A visit to one subject leaves your own picks waiting as they were.
-        if (DiscoverEntry.topic.value == null) DiscoverSongs.used() else DiscoverEntry.topic.value = null
+        if (DiscoverEntry.topic.value == null && DiscoverEntry.custom.value == null) DiscoverSongs.used()
+        DiscoverEntry.topic.value = null
+        DiscoverEntry.custom.value = null
     }
     BackHandler(onBack = close)
     LaunchedEffect(Unit) { controller?.pause() }
@@ -215,9 +217,11 @@ private fun DiscoverFeed(
     // once; if they are still being found, Discover waits for them rather than starting
     // over. Each feed still finds more as it runs low.
     val topic = remember { DiscoverEntry.topic.value }
+    val custom = remember { DiscoverEntry.custom.value }
     val feeds = remember {
         mutableStateListOf(
-            if (topic != null) Feed("#${topic.title}") { DiscoverSongs.unseen(topicSongs(topic.key)).also { DiscoverSongs.longStarts(topic.key, it) } }
+            if (custom != null) Feed("#${custom.title}") { emptyList() }.also { it.loading = true }
+            else if (topic != null) Feed("#${topic.title}") { DiscoverSongs.unseen(topicSongs(topic.key)).also { DiscoverSongs.longStarts(topic.key, it) } }
             else Feed("#made for you") { fresh(withTimeoutOrNull(30_000) { SmartMix.build(80).getOrNull() }.orEmpty()) },
         )
     }
@@ -225,6 +229,17 @@ private fun DiscoverFeed(
     LaunchedEffect(Unit) {
         DiscoverSeen.init(context.applicationContext)
         fun usable(list: List<Song>) = list.filter { !isLiked(it.videoId) && it.videoId !in shown }.also { l -> shown += l.map { it.videoId } }
+        if (custom != null) {
+            val f = feeds[0]
+            settled = true
+            try {
+                custom.find { got -> f.songs.addAll(got.filter { s -> f.songs.none { it.videoId == s.videoId } }) }
+            } finally {
+                f.loading = false
+                f.tried = true
+            }
+            return@LaunchedEffect
+        }
         if (topic != null) {
             val kept = DiscoverSongs.unseen(topicNow(topic.key))
             DiscoverSongs.longStarts(topic.key, kept)
@@ -279,7 +294,7 @@ private fun DiscoverFeed(
     LaunchedEffect(active?.videoId) {
         val song = active ?: return@LaunchedEffect
         val f = feed ?: return@LaunchedEffect
-        last?.takeIf { it.videoId != song.videoId }?.let { prev ->
+        last?.takeIf { it.videoId != song.videoId && !DiscoverEntry.extras.containsKey(it.videoId) }?.let { prev ->
             val heard = System.currentTimeMillis() - since
             if (heard < 5_000) TasteMemory.skipped(prev) else if (heard >= 25_000) TasteMemory.finished(prev)
         }
@@ -346,7 +361,8 @@ private fun DiscoverFeed(
                 onOpenArtist = onOpenArtist,
                 onPlayFull = { i ->
                     snippet.release()
-                    onPlayFull(f.songs.drop(i).take(40), 0)
+                    val extra = DiscoverEntry.extras[f.songs[i].videoId]
+                    if (extra != null) { onClose(); extra.open() } else onPlayFull(f.songs.drop(i).take(40), 0)
                 },
             )
         }
@@ -499,9 +515,11 @@ private fun SongCard(
     onOpenArtist: (String?) -> Unit,
     onPlayFull: () -> Unit,
 ) {
-    com.music.bitchord.ui.components.WarmOnScreen(song.videoId)
+    val extra = DiscoverEntry.extras[song.videoId]
+    val silent = song.videoId.startsWith("news:")
+    if (extra == null) com.music.bitchord.ui.components.WarmOnScreen(song.videoId)
     val cover = song.thumbnailUrl.artworkAt(800) ?: song.thumbnailUrl
-    val palette = rememberArtworkPalette(cover, dark = true)
+    val palette = rememberArtworkPalette(song.thumbnailUrl ?: cover, dark = true)
     // The card's colour: the cover's own, muted to a calm mid tone as Spotify does.
     val target = lerp(lerp(palette.background, palette.accent, 0.45f), Color(0xFF3A3A3A), 0.18f)
     val color by animateColorAsState(target, tween(450), label = "card")
@@ -536,11 +554,14 @@ private fun SongCard(
                         .shadow(18.dp, com.music.bitchord.ui.appCorner(4))
                         .clip(com.music.bitchord.ui.appCorner(4))
                         .background(Color.Black.copy(alpha = 0.2f)).glassPane(com.music.bitchord.ui.appCorner(4))
-                        .clickable(onClick = onToggle),
+                        .clickable(onClick = if (silent) onPlayFull else onToggle),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // The list's own copy first, so the cover is there while the large one comes.
+                    AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     AsyncImage(cover, song.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    if (loading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+                    if (silent) Unit
+                    else if (loading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
                     else if (here && !playing) {
                         Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, "Play", tint = Color.White, modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.45f)).glassPane(CircleShape).padding(10.dp))
                     }
@@ -561,11 +582,11 @@ private fun SongCard(
                 // The artist: picture, name and followers, Follow, Share.
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The picture and the name both open the artist's page.
-                    val openArtist = { onOpenArtist(artist?.channelId ?: song.artistId) }
-                    AsyncImage(
-                        artist?.picture ?: cover, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).glassPane(CircleShape).clickable(onClick = openArtist),
-                    )
+                    val openArtist = { if (extra == null) onOpenArtist(artist?.channelId ?: song.artistId) }
+                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).glassPane(CircleShape).clickable(onClick = openArtist)) {
+                        AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        artist?.picture?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    }
                     Column(Modifier.padding(start = 10.dp).weight(1f, fill = false).clickable(onClick = openArtist)) {
                         Text(song.artist, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         artist?.followers?.let { Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1) }
@@ -586,7 +607,7 @@ private fun SongCard(
                         )
                     }
                     Spacer(Modifier.weight(1f))
-                    Icon(com.music.bitchord.ui.icons.PrismGlyphs.Share, "Share", tint = Color.White, modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onShare).padding(9.dp))
+                    if (extra == null) Icon(com.music.bitchord.ui.icons.PrismGlyphs.Share, "Share", tint = Color.White, modifier = Modifier.size(40.dp).clip(CircleShape).clickable(onClick = onShare).padding(9.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 // Tags, and the menu.
@@ -596,7 +617,7 @@ private fun SongCard(
                     Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                         tags.forEach { Text(it, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp, maxLines = 1) }
                     }
-                    Box {
+                    if (extra == null) Box {
                         Icon(com.music.bitchord.ui.icons.PrismGlyphs.MoreVertical, "More", tint = Color.White, modifier = Modifier.size(36.dp).clip(CircleShape).clickable { menu = true }.padding(7.dp))
                         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                             DropdownMenuItem(text = { Text("Add to queue") }, leadingIcon = { Icon(com.music.bitchord.ui.icons.PrismGlyphs.QueueMusic, null) }, onClick = { menu = false; onQueue() })
@@ -619,10 +640,11 @@ private fun SongCard(
                 ) {
                     AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.size(48.dp).clip(com.music.bitchord.ui.appCorner(4)).glassOver(com.music.bitchord.ui.appCorner(4)))
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(song.artist, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(song.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp, maxLines = if (extra != null) 3 else 1, overflow = TextOverflow.Ellipsis)
+                        Text(extra?.label ?: song.artist, color = Color.White.copy(alpha = 0.75f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Icon(
+                    if (extra != null) Icon(com.music.bitchord.ui.icons.PrismGlyphs.Play, extra.label, tint = Color.White, modifier = Modifier.size(40.dp).padding(8.dp))
+                    else Icon(
                         if (added) com.music.bitchord.ui.icons.PrismGlyphs.CheckCircle else com.music.bitchord.ui.components.ThickIcons.AddCircle,
                         if (added) "Saved" else "Save",
                         tint = if (added) Color(0xFF7C5CFF) else Color.White,
@@ -726,6 +748,8 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
 
     private inner class Slot(val song: Song) {
         var failed = false
+        /** Where listening began, for cards that are not cut to a clip. */
+        var from = if (song.videoId.startsWith("http")) -1L else 0L
         val player: ExoPlayer = ExoPlayer.Builder(context)
             .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(CLIP_MS.toInt(), CLIP_MS.toInt(), 400, 1_000).build())
             // Only the one on screen takes audio focus, when it plays.
@@ -750,7 +774,14 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
                 })
             }
         val loading: Job = scope.launch {
-            val start = withContext(Dispatchers.IO) { DiscoverSongs.startOf(context, song) }
+            if (song.videoId.startsWith("news:")) {
+                failed = true
+                if (isCurrent()) buffering.value = false
+                return@launch
+            }
+            val web = song.videoId.startsWith("http")
+            val radio = web && song.videoId.substringAfter('#', "").startsWith("radio")
+            val start = if (web) (if (radio) 0L else 60_000L) else withContext(Dispatchers.IO) { DiscoverSongs.startOf(context, song) }
             val source = withContext(Dispatchers.IO) { sourceFor(song.videoId) }
             if (released) return@launch
             if (source == null) {
@@ -758,7 +789,9 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
                 if (isCurrent() && !endSent) { endSent = true; ended.tryEmit(Unit) }
                 return@launch
             }
-            player.setMediaSource(ClippingMediaSource(source, start * 1_000, (start + CLIP_MS) * 1_000))
+            if (radio) player.setMediaSource(source)
+            else if (web) player.setMediaSource(source, start)
+            else player.setMediaSource(ClippingMediaSource(source, start * 1_000, (start + CLIP_MS) * 1_000))
             player.prepare()
         }
 
@@ -770,7 +803,7 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
 
     /** Gets [song]'s link and best part ready, without a player, for a card further away. */
     fun prefetch(song: Song) {
-        if (released || warmed.containsKey(song.videoId)) return
+        if (released || warmed.containsKey(song.videoId) || song.videoId.startsWith("http") || song.videoId.startsWith("news:")) return
         warmed[song.videoId] = scope.launch(Dispatchers.IO) {
             coroutineScope {
                 async { runCatching { StreamResolver.resolve(song.videoId) } }
@@ -788,7 +821,11 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
         val keep = (listOf(song) + upcoming).map { it.videoId }.toSet()
         slots.keys.filter { it !in keep }.forEach { id -> slots.remove(id)?.release() }
         // The card swiped away (and still held) starts from its best part again next time.
-        slots[currentId]?.takeIf { currentId != song.videoId }?.player?.let { it.playWhenReady = false; it.seekTo(0) }
+        slots[currentId]?.takeIf { currentId != song.videoId }?.let {
+            it.player.playWhenReady = false
+            if (!it.song.videoId.startsWith("http")) it.player.seekTo(0)
+            else { if (it.from >= 0) it.player.seekTo(it.from) }
+        }
         currentId = song.videoId
         endSent = false
         progress = 0f
@@ -802,9 +839,11 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
             while (true) {
                 val p = now.player
                 if (p.playbackState == Player.STATE_READY) {
-                    progress = (p.currentPosition.toFloat() / CLIP_MS).coerceIn(0f, 1f)
+                    if (now.from < 0) now.from = p.currentPosition
+                    val heard = p.currentPosition - now.from
+                    progress = (heard.toFloat() / CLIP_MS).coerceIn(0f, 1f)
                     // The clip is done even if the player has not said so yet: on to the next.
-                    if (p.currentPosition >= CLIP_MS - 150 && !endSent) { endSent = true; ended.tryEmit(Unit) }
+                    if (heard >= CLIP_MS - 150 && !endSent) { endSent = true; if (now.song.videoId.startsWith("http")) p.pause(); ended.tryEmit(Unit) }
                 }
                 delay(100)
             }
@@ -812,7 +851,15 @@ private class SnippetPlayer(private val context: Context, private val scope: Cor
     }
 
     /** The song's YouTube audio, through the app's own cache and resolver when it is up. */
-    private suspend fun sourceFor(videoId: String): ProgressiveMediaSource? {
+    private suspend fun sourceFor(videoId: String): androidx.media3.exoplayer.source.MediaSource? {
+        // A podcast, a book or a radio station plays from its own address.
+        if (videoId.startsWith("http")) {
+            val web = OkHttpDataSource.Factory(Http.client).setUserAgent("Audiomix")
+            val item = MediaItem.Builder().setUri(Uri.parse(videoId.substringBefore('#')))
+            if (videoId.endsWith("#radio-hls")) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8)
+            val extractors = androidx.media3.extractor.DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+            return androidx.media3.exoplayer.source.DefaultMediaSourceFactory(web, extractors).createMediaSource(item.build())
+        }
         AudioCache.opusShareSource(videoId)?.let { (factory, uri) ->
             return ProgressiveMediaSource.Factory(factory).createMediaSource(MediaItem.fromUri(uri))
         }

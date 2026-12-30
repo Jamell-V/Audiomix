@@ -1,5 +1,7 @@
 package com.music.bitchord.beta
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Context
 import org.json.JSONObject
 import org.json.JSONArray
@@ -59,20 +61,115 @@ class NewsTopic internal constructor(
 object News {
     const val FRESH = 30 * 60_000L
 
-    val regions = listOf(
+    private val world = listOf(
         NewsTopic("World", listOf(bbc("news/world"), guardian("world"), france(""), npr(1004), jazeera, rtWorld, tass, cgtn, scmp, fox, globalTimes, moscow)),
         NewsTopic("America", listOf(bbc("news/world/us_and_canada"), guardian("us-news"), france("americas/"), npr(1003), foxUs, nationalReview)),
         NewsTopic("Middle East", listOf(bbc("news/world/middle_east"), guardian("world/middleeast"), france("middle-east/"), npr(1009))),
         NewsTopic("Europe", listOf(bbc("news/world/europe"), guardian("world/europe-news"), france("europe/"), npr(1124))),
         NewsTopic("Africa", listOf(bbc("news/world/africa"), guardian("world/africa"), france("africa/"), npr(1126))),
-        NewsTopic("Zambia", listOf(
-            Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"),
-            Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
-            Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
-        )),
         NewsTopic("Asia", listOf(bbc("news/world/asia"), guardian("world/asia"), france("asia-pacific/"), npr(1125), scmp, cgtn, globalTimes)),
         NewsTopic("Russia", listOf(Feed("RT · Russian state media", "https://www.rt.com/rss/russia/"), guardian("world/russia"), tass, moscow)),
     )
+
+    /** Local publishers by country code. */
+    private val countries: Map<String, NewsTopic> = mapOf(
+        "ZM" to NewsTopic("Zambia", listOf(
+            Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"),
+            Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
+            Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
+            Feed("News Diggers", "https://diggers.news/feed/"),
+            Feed("Zambia Monitor", "https://www.zambiamonitor.com/feed/"),
+            Feed("Zambian Eye", "https://zambianeye.com/feed/"),
+            Feed("Tumfweko", "https://tumfweko.com/feed/"),
+            Feed("Daily Nation", "https://dailynationzambia.com/feed/"),
+            Feed("ZNBC", "https://znbc.co.zm/news/feed/"),
+            Feed("Zambia Daily Mail", "https://www.daily-mail.co.zm/feed/"),
+            Feed("Times of Zambia", "https://www.times.co.zm/?feed=rss2"),
+            Feed("The Mast", "https://www.themastonline.com/feed/"),
+            Feed("Zambia Reports", "https://zambiareports.news/feed/"),
+            Feed("Lusaka Star", "https://lusakastar.com/feed/"),
+            Feed("Kitwe Online", "https://kitweonline.com/feed/"),
+        )),
+        "NG" to NewsTopic("Nigeria", listOf(
+            Feed("Punch", "https://punchng.com/feed/"),
+            Feed("Vanguard", "https://www.vanguardngr.com/feed/"),
+            Feed("Premium Times", "https://www.premiumtimesng.com/feed"),
+            Feed("The Guardian Nigeria", "https://guardian.ng/feed/"),
+            Feed("Daily Post", "https://dailypost.ng/feed/"),
+            Feed("Channels TV", "https://www.channelstv.com/feed/"),
+            Feed("The Nation", "https://thenationonlineng.net/feed/"),
+        )),
+        "KE" to NewsTopic("Kenya", listOf(
+            Feed("The Standard", "https://www.standardmedia.co.ke/rss/headlines.php"),
+            Feed("Capital FM", "https://www.capitalfm.co.ke/news/feed/"),
+            Feed("Kenyans.co.ke", "https://www.kenyans.co.ke/feeds/news"),
+            Feed("Citizen Digital", "https://www.citizen.digital/feed"),
+            Feed("Tuko", "https://www.tuko.co.ke/rss/all.rss"),
+        )),
+        "ZA" to NewsTopic("South Africa", listOf(
+            Feed("News24", "https://feeds.news24.com/articles/news24/TopStories/rss"),
+            Feed("Daily Maverick", "https://www.dailymaverick.co.za/dmrss/"),
+            Feed("IOL", "https://iol.co.za/rss/"),
+            Feed("The Citizen", "https://www.citizen.co.za/feed/"),
+            Feed("Mail & Guardian", "https://mg.co.za/feed/"),
+            Feed("SABC News", "https://www.sabcnews.com/sabcnews/feed/"),
+        )),
+        "ZW" to NewsTopic("Zimbabwe", listOf(
+            Feed("The Herald", "https://www.herald.co.zw/feed/"),
+            Feed("NewZimbabwe", "https://www.newzimbabwe.com/feed/"),
+            Feed("NewsDay", "https://www.newsday.co.zw/feed/"),
+            Feed("The Zimbabwe Mail", "https://www.thezimbabwemail.com/feed/"),
+        )),
+        "MW" to NewsTopic("Malawi", listOf(
+            Feed("Nyasa Times", "https://www.nyasatimes.com/feed/"),
+            Feed("The Nation", "https://mwnation.com/feed/"),
+            Feed("Malawi24", "https://malawi24.com/feed/"),
+        )),
+        "TZ" to NewsTopic("Tanzania", listOf(
+            Feed("Daily News", "https://dailynews.co.tz/feed/"),
+            Feed("The Chanzo", "https://thechanzo.com/feed/"),
+        )),
+        "UG" to NewsTopic("Uganda", listOf(
+            Feed("Daily Monitor", "https://www.monitor.co.ug/service/rss/uganda/690448/feed.rss"),
+            Feed("New Vision", "https://www.newvision.co.ug/feed"),
+            Feed("ChimpReports", "https://chimpreports.com/feed/"),
+            Feed("Nile Post", "https://nilepost.co.ug/feed/"),
+        )),
+        "GH" to NewsTopic("Ghana", listOf(
+            Feed("GhanaWeb", "https://cdn.ghanaweb.com/feed/newsfeed.xml"),
+            Feed("MyJoyOnline", "https://www.myjoyonline.com/feed/"),
+            Feed("Citi Newsroom", "https://citinewsroom.com/feed/"),
+        )),
+        "BW" to NewsTopic("Botswana", listOf(
+            Feed("Mmegi", "https://www.mmegi.bw/rss"),
+            Feed("The Patriot", "https://thepatriot.co.bw/feed/"),
+        )),
+        "NA" to NewsTopic("Namibia", listOf(
+            Feed("The Namibian", "https://www.namibian.com.na/feed/"),
+            Feed("New Era", "https://neweralive.na/feed/"),
+        )),
+        "RW" to NewsTopic("Rwanda", listOf(
+            Feed("The New Times", "https://www.newtimes.co.rw/rssFeed"),
+            Feed("KT Press", "https://www.ktpress.rw/feed/"),
+        )),
+        "ET" to NewsTopic("Ethiopia", listOf(
+            Feed("Addis Standard", "https://addisstandard.com/feed/"),
+            Feed("The Reporter", "https://www.thereporterethiopia.com/feed/"),
+        )),
+        "IN" to NewsTopic("India", listOf(
+            Feed("The Hindu", "https://www.thehindu.com/news/national/feeder/default.rss"),
+            Feed("NDTV", "https://feeds.feedburner.com/ndtvnews-india-news"),
+            Feed("Times of India", "https://timesofindia.indiatimes.com/rssfeedstopstories.cms"),
+        )),
+        "GB" to NewsTopic("United Kingdom", listOf(bbc("news/uk"), guardian("uk-news"))),
+        "AU" to NewsTopic("Australia", listOf(guardian("australia-news"), Feed("ABC News", "https://www.abc.net.au/news/feed/51120/rss.xml"))),
+    )
+
+    /** The country the phone is in; empty when location was not allowed, and then there is no local filter. */
+    var country by androidx.compose.runtime.mutableStateOf("")
+
+    /** The filters in order, with the reader's own country after America. */
+    val regions: List<NewsTopic> get() = world.take(2) + listOfNotNull(countries[country]) + world.drop(2)
 
     val subjects = listOf(
         NewsTopic("Football", listOf(bbc("sport/football"), guardian("football"), Feed("ESPN", "https://www.espn.com/espn/rss/soccer/news"))),
@@ -211,6 +308,8 @@ object News {
         val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (net.activeNetwork == null) return
         val metered = net.isActiveNetworkMetered
+        val choice = NewsLook.savedChoice(app)
+        if (choice == 2 || (choice == 1 && metered)) return
         // On mobile data the feeds are not asked again within half an hour of the last time.
         val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
         val lists = coroutineScope {
@@ -231,7 +330,7 @@ object News {
 
     /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
     suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
-        val folder = folder(context, "articles4")
+        val folder = folder(context, "articles7")
         stories.forEach {
             val size = File(folder, name(it.link)).length()
             if (size > 0 && checked[it.link] == null) checked[it.link] = true
@@ -335,7 +434,7 @@ object News {
                                 java.time.OffsetDateTime.parse((f["published"] ?: f["updated"])!!.trim()).toInstant().toEpochMilli()
                             }.getOrDefault(0L)
                         }
-                        out.add(Story(title, link, source, plain(f["description"].orEmpty()).take(300), image, at, paragraphs(html).joinToString("\n\n")))
+                        out.add(Story(title, link, source, plain(f["description"].orEmpty()).take(300), image.takeIf { "tass.com" !in link }, at, paragraphs(html).joinToString("\n\n")))
                     }
                 }
                 event = parser.next()
@@ -380,35 +479,49 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        ArticlePage.restore(File(folder(context, "articles4"), name(story.link)).readText())
+        ArticlePage.restore(File(folder(context, "articles7"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story, given: String? = null): Article = withContext(Dispatchers.IO) {
         kept(context, story)?.takeIf { isWhole(it.blocks) }?.also {
             ready[story.link] = it; checked[story.link] = true
-            if (File(folder(context, "articles4"), name(story.link)).length() > LONG) longer[story.link] = true
+            if (isTass(story)) it.lead?.let { url -> leads[story.link] = url }
+            if (File(folder(context, "articles7"), name(story.link)).length() > LONG) longer[story.link] = true
         } ?: run {
             val page = given ?: fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
             val top = lead?.let(ArticlePage::key)
-            var blocks = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
+            val read = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
+            var caption = read.firstOrNull { it.picture != null && ArticlePage.key(it.picture) == top }?.caption.orEmpty()
+            var blocks = read
                 .filterNot { it.picture != null && ArticlePage.key(it.picture) == top }
             // The feed's own copy stands in when the page gave far less.
             val carried = carried(story)
             if (length(carried) > length(blocks) * 2) blocks = carried + blocks.filter { it.picture != null }
-            val article = Article(lead, blocks)
+            val article = if (isTass(story)) {
+                // The agency's own card is dropped for a photograph from the story, or a file photo.
+                val own = lead?.takeIf { !isCard(context, it) }
+                val inside = blocks.mapNotNull { it.picture }.firstOrNull { !isCard(context, it) }
+                blocks = blocks.filterNot { it.picture != null && (it.picture == (own ?: inside) || isCard(context, it.picture)) }
+                Article(own ?: inside ?: filePhoto(story.title, blocks.firstOrNull { it.picture == null }?.text.orEmpty()), blocks)
+            } else Article(lead, blocks)
+            val writer = page?.let { ArticlePage.writer(it, story.source) }.orEmpty()
+            if (isTass(story)) article.lead?.let { leads[story.link] = it }
+            val shown = story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead
+            if (caption.isBlank() && page != null && shown != null) caption = ArticlePage.captionFor(page, story.link, shown)
+            val signed = Article(article.lead, ArticlePage.spread(article.blocks, shown != null), writer, caption)
             if (isWhole(blocks)) {
-                ready[story.link] = article
-                val saved = File(folder(context, "articles4"), name(story.link))
-                saved.writeText(ArticlePage.save(article))
+                ready[story.link] = signed
+                val saved = File(folder(context, "articles7"), name(story.link))
+                saved.writeText(ArticlePage.save(signed))
                 if (saved.length() > LONG) longer[story.link] = true
                 checked[story.link] = true
             } else if (page != null) {
                 checked[story.link] = false
             }
-            article
+            signed
         }
     }
 
@@ -423,6 +536,51 @@ object News {
         val at = runCatching { java.time.OffsetDateTime.parse(meta("article:published_time")).toInstant().toEpochMilli() }.getOrDefault(0L)
         val story = Story(title, url, meta("og:site_name").ifEmpty { host }, "", meta("og:image").ifEmpty { null }, at, "")
         story.takeIf { isWhole(article(context, story, page).blocks) }
+    }
+
+    private fun isTass(story: Story) = "tass.com" in story.link
+
+    private val cards = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
+
+    /** TASS's stand-in picture: a white square with its name on dark blue. */
+    private fun isCard(context: Context, url: String): Boolean = cards[url] ?: run {
+        if (listOf("logo", "share", "default").any { it in url.substringBefore('?').substringAfterLast('/').lowercase() }) return@run true
+        keepPicture(context, url)
+        val file = File(folder(context, "pictures"), name(url))
+        val small = android.graphics.BitmapFactory.decodeFile(file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }) ?: return@run false
+        fun at(x: Float, y: Float) = small.getPixel((small.width * x).toInt(), (small.height * y).toInt())
+        fun white(c: Int) = android.graphics.Color.red(c) > 225 && android.graphics.Color.green(c) > 225 && android.graphics.Color.blue(c) > 225
+        fun navy(c: Int) = android.graphics.Color.red(c) < 90 && android.graphics.Color.green(c) < 90 &&
+            android.graphics.Color.blue(c) > android.graphics.Color.red(c) + 25
+        val card = listOf(at(0.43f, 0.34f), at(0.57f, 0.34f), at(0.5f, 0.38f)).all(::white) &&
+            listOf(at(0.08f, 0.12f), at(0.92f, 0.12f), at(0.28f, 0.5f), at(0.72f, 0.5f)).all(::navy)
+        small.recycle()
+        card
+    }.also { cards[url] = it }
+
+    private val plainWords = setOf("The", "A", "An", "Project", "Russian", "Russia's", "US", "New", "No", "Over", "Some", "More",
+        "Press", "Review", "Kremlin", "Putin's", "This", "It", "In", "On", "At", "As", "All", "Two", "Three", "Four", "Five")
+
+    /** A free photograph of a place or name in the headline, else of the city the story was sent from. */
+    private fun filePhoto(title: String, first: String): String? {
+        val named = Regex("\\p{Lu}[\\p{L}'-]+(?: (?:of )?\\p{Lu}[\\p{L}'-]+)*").findAll(title)
+            .map { m -> m.value.split(' ').dropWhile { it in plainWords }.joinToString(" ").removeSuffix("'s") }
+            .filter { it.length > 2 }.toList().sortedByDescending { it.count { c -> c == ' ' } }
+        val city = Regex("^([A-Z][A-Z .-]{2,}),").find(first)?.groupValues?.get(1)
+            ?.lowercase()?.split(' ')?.joinToString(" ") { it.replaceFirstChar(Char::uppercase) }
+        return (named.take(4) + listOfNotNull(city)).firstNotNullOfOrNull { word ->
+            runCatching {
+                val asked = java.net.URLEncoder.encode(word, "UTF-8")
+                val reply = fetch("https://en.wikipedia.org/w/api.php?action=query&format=json&redirects=1&prop=pageimages&piprop=thumbnail%7Cname&pithumbsize=960&titles=$asked")
+                    ?: return@runCatching null
+                val pages = org.json.JSONObject(reply).getJSONObject("query").getJSONObject("pages")
+                val page = pages.getJSONObject(pages.keys().next())
+                val file = page.optString("pageimage").lowercase()
+                page.optJSONObject("thumbnail")?.getString("source")?.takeIf {
+                    listOf("flag", "coat", "logo", "map", "seal", "emblem", "locat", ".svg", "signature").none { it in file }
+                }
+            }.getOrNull()
+        }
     }
 
     private val og = Regex("<meta[^>]+property=\"og:image\"[^>]+content=\"([^\"]+)\"")
@@ -456,7 +614,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 86_400_000L
-            listOf("articles", "articles2", "articles3", "articles4", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "articles3", "articles4", "articles5", "articles6", "articles7", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }

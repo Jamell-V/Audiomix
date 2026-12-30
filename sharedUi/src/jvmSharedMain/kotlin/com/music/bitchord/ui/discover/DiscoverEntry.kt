@@ -34,6 +34,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.MutableStateFlow
+import com.music.bitchord.data.model.Song
+import java.util.concurrent.ConcurrentHashMap
 
 /** Audiomix: opens the Discover feed (new songs, a short snippet each) from anywhere. */
 object DiscoverEntry {
@@ -50,6 +52,23 @@ object DiscoverEntry {
 
     fun openOn(title: String, key: String) {
         topic.value = Topic(title, key)
+        open.value = true
+    }
+
+    /** What a card that is not a song does when its bar is tapped. */
+    class Extra(val label: String, val open: () -> Unit)
+
+    /** By the card's id: podcasts, books, radio stations and news stories. */
+    val extras = ConcurrentHashMap<String, Extra>()
+
+    /** A feed found by whoever opened it; [find] hands cards over as they arrive. */
+    class Custom(val title: String, val find: suspend (add: (List<Song>) -> Unit) -> Unit)
+
+    val custom = MutableStateFlow<Custom?>(null)
+
+    fun openList(title: String, find: suspend (add: (List<Song>) -> Unit) -> Unit) {
+        topic.value = null
+        custom.value = Custom(title, find)
         open.value = true
     }
 

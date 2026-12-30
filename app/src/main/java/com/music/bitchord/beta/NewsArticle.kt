@@ -20,12 +20,12 @@ data class Block(
     val caption: String = "",
 )
 
-class Article(val lead: String?, val blocks: List<Block>)
+class Article(val lead: String?, val blocks: List<Block>, val writer: String = "", val caption: String = "")
 
 /** Reads a publisher's page into blocks: their words, their styling and their pictures, without the adverts. */
 internal object ArticlePage {
     private val bodies = listOf(
-        "#storytext", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
+        "#storytext", ".text-content", ".text-block", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
         "[itemprop=articleBody]", ".post-content", ".article-body", "article",
     )
     private val unwanted = Regex(
@@ -59,21 +59,77 @@ internal object ArticlePage {
             ?: doc.body()
         body.select("script,style,nav,footer,aside,header,form,noscript,button,svg,iframe,ins,select").remove()
         body.select("[class],[id]").toList().filter { it !== body && unwanted.containsMatchIn(it.className() + " " + it.id()) }.forEach { it.remove() }
+        // Menus are boxes made almost wholly of links.
+        body.select("ul,ol,div,section,menu").toList().filter { box ->
+            val links = box.select("a")
+            links.size >= 4 && links.sumOf { it.text().length } > box.text().length * 0.7f
+        }.forEach { it.remove() }
+        val tass = "tass.com" in base
+        if (tass) body.select("[class*=menu],[class*=Menu],[class*=nav],[class*=Nav],[class*=header],[class*=Header],[class*=footer],[class*=Footer]")
+            .toList().filter { it !== body }.forEach { it.remove() }
         val out = ArrayList<Block>()
         val seen = HashSet<String>()
         // A picture's caption goes under the picture, not into the story as a paragraph.
+        val used = ArrayList<Element>()
         body.select("img").forEach { img ->
-            val box = img.parents().firstOrNull { it.tagName() == "figure" || it.hasClass("bucketwrap") || it.hasClass("wp-caption") }
-            val said = box?.selectFirst("figcaption, .wp-caption-text, .caption")?.clone() ?: return@forEach
-            said.select(".hide-caption, .toggle-caption").remove()
-            img.attr("data-said", clean(said.text()).trim())
+            val said = captionOf(img) ?: return@forEach
+            used.add(said)
+            img.attr("data-said", words(said))
         }
+        used.forEach { it.remove() }
         body.select("figcaption, .wp-caption-text, .credit-caption, .caption-wrap").remove()
         body.childNodes().forEach { walk(it, base, out, seen) }
         // Advert pictures sit after the story ends: a picture there is kept only if it has a caption.
+        if (tass) out.removeAll { it.picture == null && (it.kind == "li" || it.kind == "h" || "Into section" in it.text || (it.text.length < 60 && !it.text.trimEnd().endsWith('.'))) }
         val last = out.indexOfLast { it.picture == null }
         out.filterIndexed { i, b -> b.picture == null || i < last || b.caption.isNotBlank() }
     }.getOrDefault(emptyList())
+
+    /** The line a publisher prints under this picture: in its own box, never one shared with another picture. */
+    private fun captionOf(img: Element): Element? {
+        for (box in img.parents().take(4)) {
+            if (box.tagName() == "body" || box.select("img").map { key(it.attr("src")) }.distinct().size > 1) return null
+            box.select("figcaption, .wp-caption-text, [class*=caption], [class*=Caption]")
+                .firstOrNull { it !== box && it.selectFirst("img") == null && words(it).length in 3..500 }?.let { return it }
+        }
+        return null
+    }
+
+    private fun words(caption: Element): String = clean(caption.clone().also { it.select(".hide-caption, .toggle-caption, button").remove() }.text()).trim()
+
+    /** The caption of the picture at the head of a page, which often sits outside the story's own box. */
+    fun captionFor(html: String, base: String, picture: String): String = runCatching {
+        Jsoup.parse(html, base).select("img").firstNotNullOfOrNull { img ->
+            val at = listOf("data-src", "src").map { img.absUrl(it) }.firstOrNull { it.startsWith("http") }
+            if (at != null && key(at) == key(picture)) captionOf(img)?.let(::words) else null
+        }.orEmpty()
+    }.getOrDefault("")
+
+    /** One picture in a place: each has words between it and the next, and none shows twice. */
+    fun spread(blocks: List<Block>, headed: Boolean): List<Block> {
+        val out = ArrayList<Block>()
+        val waiting = ArrayDeque<Block>()
+        val seen = HashSet<String>()
+        var since = if (headed) 0 else 2
+        for (b in blocks) {
+            val picture = b.picture
+            if (picture != null) {
+                if (!seen.add(key(picture))) continue
+                if (since >= 2 && waiting.isEmpty()) { out.add(b); since = 0 } else waiting.add(b)
+            } else {
+                out.add(b)
+                since++
+                if (since >= 2 && b.kind != "h" && waiting.isNotEmpty()) { out.add(waiting.removeFirst()); since = 0 }
+            }
+        }
+        // More pictures than the spacing allows: put them after any paragraph that has none beside it.
+        var i = 1
+        while (waiting.isNotEmpty() && i <= out.size) {
+            if (out[i - 1].picture == null && out[i - 1].kind != "h" && out.getOrNull(i)?.picture == null) out.add(i++, waiting.removeFirst())
+            i++
+        }
+        return out + waiting.filter { it.caption.isNotBlank() }
+    }
 
     private fun walk(node: Node, base: String, out: ArrayList<Block>, seen: HashSet<String>) {
         val e = node as? Element ?: return
@@ -175,7 +231,7 @@ internal object ArticlePage {
             rows.put(JSONObject().put("text", b.text).put("picture", b.picture.orEmpty()).put("kind", b.kind).put("caption", b.caption)
                 .put("spans", b.spans.joinToString(";") { "${it.start},${it.end},${it.style},${java.net.URLEncoder.encode(it.url, "UTF-8")}" }))
         }
-        return JSONObject().put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
+        return JSONObject().put("writer", article.writer).put("caption", article.caption).put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
     }
 
     fun restore(text: String): Article {
@@ -194,6 +250,28 @@ internal object ArticlePage {
                     o.optString("caption"),
                 )
             },
+            json.optString("writer"),
+            json.optString("caption"),
         )
     }
+
+    private val written = Regex("\"author\"\\s*:\\s*\\[?\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"([^\"\\\\]{3,60})\"")
+
+    /** Who the page says wrote it; empty when it names no person. */
+    fun writer(html: String, source: String): String = runCatching {
+        val doc = Jsoup.parse(html)
+        val name = sequenceOf(
+            { written.find(html)?.groupValues?.get(1) },
+            { doc.selectFirst("meta[name=author]")?.attr("content") },
+            { doc.selectFirst("[rel=author], .author-name, .byline__name")?.text() },
+        ).mapNotNull { it()?.let(::clean)?.trim()?.removePrefix("By ")?.removePrefix("by ") }
+            .firstOrNull { n ->
+                n.length in 3..60 && "http" !in n && "@" !in n && !n.equals(source.substringBefore(" \u00B7 "), true) &&
+                    n.lowercase() !in listOf("admin", "administrator", "editor", "staff", "news editor", "webmaster")
+            }
+        name.orEmpty()
+    }.getOrDefault("")
+
+    /** A line that signs the story, at its start or end. */
+    val signature = Regex("^\\s*((By|BY|Written by|Edited by|Reported by) |(Editor|Writer|Author|Reporter)\\s*[:\u2013-]\\s*)\\p{Lu}[^!?,]{1,50}[^.!?,]$")
 }

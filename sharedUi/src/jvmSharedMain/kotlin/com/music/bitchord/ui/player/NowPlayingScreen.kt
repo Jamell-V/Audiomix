@@ -1095,18 +1095,32 @@ fun NowPlayingScreen(
     // button switches to it at once. Waits a moment so it never slows the song starting.
     LaunchedEffect(song.videoId) {
         if (com.music.bitchord.ui.LiveRadio.isStation(song.videoId)) return@LaunchedEffect
-        if (!song.isVideo || !com.music.bitchord.data.YtMusicRepository.pictureAllowed(song)) {
-            kotlinx.coroutines.delay(800)
+        if (song.isVideo && com.music.bitchord.data.YtMusicRepository.pictureAllowed(song)) {
+            if (!videoMode) PlayerPlatform.host.prefetchMusicVideo(song.videoId)
+        } else {
+            kotlinx.coroutines.delay(300)
             runCatching {
                 com.music.bitchord.data.YtMusicRepository.resolveVideo(song)
                     ?.takeIf { it.videoId != song.videoId }
-                    ?.let { com.music.bitchord.data.innertube.StreamResolver.resolve(it.videoId) }
+                    ?.let {
+                        PlayerPlatform.host.prefetchMusicVideo(it.videoId)
+                        com.music.bitchord.data.innertube.StreamResolver.resolve(it.videoId)
+                    }
             }
         }
     }
     val noOfficialVideo by com.music.bitchord.data.YtMusicRepository.noOfficialVideo.collectAsStateWithLifecycle()
     // Whether the picture has a frame on screen; the still frame shows until then.
     var videoRendered by remember(song.videoId) { mutableStateOf(false) }
+    // Audiomix: the camera spins until the picture's first frame is up.
+    LaunchedEffect(song.videoId, videoMode, videoRendered) {
+        VideoBusy.loading = videoMode && !videoRendered
+        if (VideoBusy.loading) {
+            kotlinx.coroutines.delay(30_000)
+            VideoBusy.loading = false
+        }
+    }
+    DisposableEffect(Unit) { onDispose { VideoBusy.loading = false } }
     // The picture's shape, read only at layout (see the sleeve's card rect), so
     // a new aspect re-lays the sleeve out without recomposing the player.
     val videoAspectState = PlayerPlatform.host.musicVideoAspect.collectAsStateWithLifecycle()
@@ -1689,12 +1703,15 @@ fun NowPlayingScreen(
             val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
             val line = artistLine[0]?.takeIf { it.isAttached }?.boundsInRoot() ?: return@awaitEachGesture
             val root = playerRoot[0]?.takeIf { it.isAttached }?.positionInRoot() ?: return@awaitEachGesture
-            if (!canTapArtist() || !line.contains(down.position + root)) return@awaitEachGesture
+            // The line is thin, so a finger just above or below it counts too.
+            val reach = 10.dp.toPx()
+            val at = down.position + root
+            if (!canTapArtist() || at.x < line.left || at.x > line.right || at.y < line.top - reach || at.y > line.bottom + reach) return@awaitEachGesture
             while (true) {
                 val change = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     .changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
-                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop ||
-                    change.uptimeMillis - down.uptimeMillis > 500
+                if ((change.position - down.position).getDistance() > viewConfiguration.touchSlop * 2 ||
+                    change.uptimeMillis - down.uptimeMillis > 800
                 ) return@awaitEachGesture
                 if (!change.pressed) {
                     change.consume()
@@ -2395,8 +2412,9 @@ fun NowPlayingScreen(
                     },
                     transport = {
                         TransportRow(
-                            isPlaying = isPlaying,
-                            isLoading = isLoading,
+                            isPlaying = isPlaying || isLoading,
+                            // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                             previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
                             nextEnabled = !controlsLocked && hasNext,
                             onPrevious = onPrevious,
@@ -2675,8 +2693,9 @@ fun NowPlayingScreen(
                             },
                             transport = {
                                 TransportRow(
-                                    isPlaying = isPlaying,
-                                    isLoading = isLoading,
+                                    isPlaying = isPlaying || isLoading,
+                                    // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                                     previousEnabled = !controlsLocked &&
                                         (hasPrevious || pastRestartPoint),
                                     nextEnabled = !controlsLocked && hasNext,
@@ -4709,8 +4728,9 @@ fun NowPlayingScreen(
 
                     val transport: @Composable () -> Unit = {
                         TransportRow(
-                            isPlaying = isPlaying,
-                            isLoading = isLoading,
+                            isPlaying = isPlaying || isLoading,
+                            // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                             previousEnabled = !controlsLocked &&
                                 (hasPrevious || pastRestartPoint),
                             nextEnabled = !controlsLocked && hasNext,

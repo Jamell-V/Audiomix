@@ -216,6 +216,8 @@ fun RowScope.GroupedMenuQuickCircle(
     label: String,
     /** Draws a ring round the circle while something is under way; 0 spins until a length is known. */
     ring: Float? = null,
+    /** Stays filled while what it turned on is on. */
+    on: Boolean = false,
     /** Opening a picker waits a beat, so the tap is seen before the page changes. */
     opens: Boolean = false,
     onClick: () -> Unit,
@@ -230,7 +232,7 @@ fun RowScope.GroupedMenuQuickCircle(
     val pressed by interaction.collectIsPressedAsState()
     val (lit, flash) = rememberTapFlash()
     // Lights only while touched, then eases back; [on] keeps its own icon and word.
-    val filled = pressed || lit
+    val filled = pressed || lit || on
     val fill by animateColorAsState(if (filled) accent else rest, tween(if (filled) 60 else 320), label = "circleFill")
     val glyph by animateColorAsState(if (!filled) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White, tween(60), label = "circleGlyph")
     val dip by animateFloatAsState(if (pressed || lit) 0.89f else 1f, spring(dampingRatio = 0.55f, stiffness = 380f), label = "circleSize")

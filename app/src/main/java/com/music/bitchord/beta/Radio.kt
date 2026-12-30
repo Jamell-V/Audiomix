@@ -286,7 +286,7 @@ internal object Radio {
         return Song(station.queueId, station.name, listOf("Live radio", station.kind).filter { it.isNotBlank() }.joinToString(" · "), art ?: station.logo, null)
     }
 
-    private suspend fun dressed(context: Context, station: Station): Song =
+    internal suspend fun dressed(context: Context, station: Station): Song =
         song(station, runCatching { Uri.fromFile(RadioArt.cover(context, station)).toString() }.getOrNull())
 
     /**

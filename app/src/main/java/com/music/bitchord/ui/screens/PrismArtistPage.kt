@@ -185,10 +185,15 @@ internal fun PrismArtistPage(
         page.sections.flatMap { it.items }.filter { it.browseId?.startsWith("MPRE") == true }.maxByOrNull { releaseYear(it) ?: 0 }
     }
     // Playlists made for or featuring the artist, beyond those on the artist's own page.
-    var found by remember(page.browseId) { mutableStateOf<List<ShelfItem>?>(null) }
+    val app = androidx.compose.ui.platform.LocalContext.current.applicationContext
+    var found by remember(page.browseId) { mutableStateOf(com.music.bitchord.data.PageStore.loadRow(app, page.browseId)) }
     LaunchedEffect(page.browseId, page.title) {
         val rows = YtMusicRepository.search(page.title, SearchFilter.PLAYLISTS).getOrNull() ?: return@LaunchedEffect
         found = com.music.bitchord.data.ContentFilter.results(rows).mapNotNull { (it as? SearchResult.Browse)?.item?.let { b -> ShelfItem(b.title, b.subtitle, b.thumbnailUrl, null, b.browseId) } }
+        found?.let { list ->
+            com.music.bitchord.data.PageStore.saveRow(app, page.browseId, list)
+            com.music.bitchord.ui.components.CoverWarm.warm(list.take(8).map { it.thumbnailUrl })
+        }
     }
 
     // Your own songs by this artist: the ones liked, then the others played on this phone.

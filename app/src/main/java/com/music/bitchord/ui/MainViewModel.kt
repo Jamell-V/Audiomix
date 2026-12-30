@@ -2588,6 +2588,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchRequests.tryEmit(SearchRequest(query, _filter.value, id, refresh))
     }
 
+    /** The last words typed and the cards found for them. */
+    private var typed: Pair<String, List<SearchResult>>? = null
+
     /**
      * The search pipeline, started once and left running for the lifetime of
      * the view model.
@@ -2616,6 +2619,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // one. Only fall back to a spinner with neither.
                 val exact = searchCache.get(key)
                 val cached = exact?.rows ?: prefixMatch(request.query, request.filter)
+                    ?: typed?.takeIf { request.filter == SearchFilter.ALL && request.query.trim().startsWith(it.first, ignoreCase = true) }?.second
                 _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
                 // An explicit submit still has to reach the server even when
                 // the same query is cached: that call is what records it in
@@ -2749,6 +2753,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
                 // Cap results so the dropdown doesn't grow unbounded.
                 _typeaheadResults.value = result?.rows.orEmpty().take(TYPEAHEAD_MAX_RESULTS)
+                result?.rows?.takeIf { it.isNotEmpty() && input.trim().length >= 3 }?.let {
+                    typed = input.trim() to it
+                    saveFoundAhead(it)
+                }
             }
     }
 
@@ -2763,6 +2771,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         searchCache.put(key, SearchCacheEntry(rows, page.continuation))
         searchSession = SearchSession(key, requestId, _filter.value, page.continuation)
         prefetchTopResult(rows)
+        saveFoundAhead(rows)
         return UiState.Success(rows)
     }
 
@@ -3006,7 +3015,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** Audiomix: an artist page made from their songs, for one with no page to fetch. */
+    /** The artist page, up at once while their channel is still being looked for. */
+    fun openArtistPending(name: String) {
+        if (_detailStack.value.lastOrNull()?.browseId == "byname:$name") return
+        _detailStack.value += DetailPage(
+            browseId = "byname:$name",
+            title = name,
+            subtitle = "Artist",
+            thumbnailUrl = null,
+            songs = UiState.Loading,
+            type = BrowseType.ARTIST,
+        )
+    }
+
+    /** False once the listener has left the waiting page. */
+    fun artistPending(name: String): Boolean = _detailStack.value.lastOrNull()?.browseId == "byname:$name"
+
+    fun resolveArtist(name: String, found: String) {
+        _detailStack.value = _detailStack.value.filterNot { it.browseId == "byname:$name" }
+        openDetail(found, name, "Artist", null, BrowseType.ARTIST)
+    }
+
     fun openArtistByName(name: String, songs: List<Song>) {
+        _detailStack.value = _detailStack.value.filterNot { it.browseId == "byname:$name" }
         _detailStack.value += DetailPage(
             browseId = "byname:$name",
             title = name,
@@ -3033,23 +3064,47 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 .filterNot { com.music.bitchord.data.PageStore.isFresh(app, it.browseId!!) }
                 .take(60)
                 .toList()
-                .forEach { card ->
-                    val id = card.browseId!!
+                .chunked(3)
+                .forEach { three ->
                     com.music.bitchord.ui.Calm.wait()
-                    val page = runCatching { pageFor(id, card) }.getOrNull() ?: return@forEach
-                    com.music.bitchord.data.PageStore.save(app, page)
-                    com.music.bitchord.ui.components.CoverWarm.warm(
-                        listOf(page.thumbnailUrl) + (page.songs as? UiState.Success)?.data.orEmpty().take(16).map { it.thumbnailUrl },
-                    )
+                    coroutineScope { three.forEach { card -> launch { saveOne(card, artistInFull = false) } } }
                 }
         }
     }
 
-    private suspend fun pageFor(id: String, card: ShelfItem): DetailPage? {
+    private suspend fun saveOne(card: ShelfItem, artistInFull: Boolean) {
+        val app: Application = getApplication()
+        val page = runCatching { pageFor(card.browseId!!, card, artistInFull) }.getOrNull() ?: return
+        com.music.bitchord.data.PageStore.save(app, page)
+        com.music.bitchord.ui.components.CoverWarm.warm(
+            listOf(page.thumbnailUrl) + (page.songs as? UiState.Success)?.data.orEmpty().take(8).map { it.thumbnailUrl },
+        )
+    }
+
+    private var foundAhead: kotlinx.coroutines.Job? = null
+
+    /** The artists and albums a search has just shown are fetched at once, so tapping one opens it. */
+    private fun saveFoundAhead(rows: List<SearchResult>) {
+        val cards = rows.filterIsInstance<SearchResult.Browse>().map { it.item }
+            .filter { browseTypeOf(it.browseId) == BrowseType.ARTIST || browseTypeOf(it.browseId) == BrowseType.ALBUM }
+            .take(3)
+        if (cards.isEmpty()) return
+        foundAhead?.cancel()
+        foundAhead = viewModelScope.launch(Dispatchers.IO) {
+            val app: Application = getApplication()
+            cards.forEach { item ->
+                if (com.music.bitchord.data.PageStore.isFresh(app, item.browseId)) return@forEach
+                launch { saveOne(ShelfItem(title = item.title, subtitle = item.subtitle, thumbnailUrl = item.thumbnailUrl, videoId = null, browseId = item.browseId), artistInFull = false) }
+            }
+        }
+    }
+
+    private suspend fun pageFor(id: String, card: ShelfItem, artistInFull: Boolean = true): DetailPage? {
         val type = browseTypeOf(id)
         val bare = DetailPage(id, card.title, card.subtitle, card.thumbnailUrl, UiState.Loading, type)
         if (type == BrowseType.ARTIST) {
-            val page = YtMusicRepository.artistPage(id).getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return null
+            val page = (if (artistInFull) YtMusicRepository.artistPage(id) else YtMusicRepository.artistLanding(id))
+                .getOrNull()?.takeIf { it.songs.isNotEmpty() } ?: return null
             return bare.copy(
                 title = page.name ?: card.title,
                 thumbnailUrl = page.thumbnailUrl ?: card.thumbnailUrl,
@@ -3115,6 +3170,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             songs = UiState.Loading,
             type = resolved,
         )
+        // Kept so the page is finished and saved even if it is closed while still loading.
+        val pushed = _detailStack.value.last()
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
@@ -3187,10 +3244,35 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 if (thumbnailUrl == null) artwork = record?.thumbnailUrl ?: group?.thumbnailUrl
                 if (subtitle.isBlank()) credit = (record?.subtitle ?: group?.subtitle)?.ifBlank { null }
             }
-            val state = when {
+            /** An artist's top songs and shelves, put up while the full lists are still coming. */
+            var early: UiState<List<Song>>? = null
+            var landed: com.music.bitchord.data.model.ArtistPage? = null
+            if (resolved == BrowseType.ARTIST && local == null && seen == null) {
+                YtMusicRepository.artistLanding(browseId).getOrNull()?.also { landed = it }?.takeIf { it.songs.isNotEmpty() }?.let { page ->
+                    val first: UiState<List<Song>> = UiState.Success(page.songs.withArtwork(thumbnailUrl ?: page.thumbnailUrl))
+                    early = first
+                    _detailStack.value = _detailStack.value.map {
+                        if (it.browseId == browseId && it.songs is UiState.Loading) {
+                            it.copy(
+                                songs = first,
+                                sections = page.sections,
+                                thumbnailUrl = page.thumbnailUrl ?: it.thumbnailUrl,
+                                title = page.name ?: it.title,
+                                description = page.description,
+                                subscriberCountText = page.subscriberCountText,
+                                monthlyListenerCount = page.monthlyListenerCount,
+                                subscription = page.subscription,
+                            )
+                        } else {
+                            it
+                        }
+                    }
+                }
+            }
+            var state = when {
                 local != null -> local
                 resolved == BrowseType.ARTIST -> {
-                    YtMusicRepository.artistPage(browseId).fold(
+                    YtMusicRepository.artistPage(browseId, landed).fold(
                         onSuccess = { page ->
                             sections = page.sections
                             artwork = page.thumbnailUrl
@@ -3246,38 +3328,48 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
             }
+            // A page with a name on it should never be left without songs: their songs by name.
+            if (resolved == BrowseType.ARTIST && local == null && state is UiState.Error && early == null && title.isNotBlank()) {
+                val byName = runCatching { YtMusicRepository.songsBy(title) }.getOrNull().orEmpty()
+                if (byName.isNotEmpty()) state = UiState.Success(byName)
+            }
+            fun DetailPage.filled() = copy(
+                songs = state,
+                sections = sections,
+                thumbnailUrl = artwork ?: this.thumbnailUrl,
+                title = name ?: this.title,
+                subtitle = credit ?: this.subtitle,
+                suggestedSongs = suggested,
+                continuation = more,
+                library = library,
+                description = description,
+                subscriberCountText = subscriberCountText,
+                monthlyListenerCount = monthlyListenerCount,
+                subscription = subscription,
+            )
             // Update by id — the user may have pushed another page meanwhile.
             // A page showing its downloaded copy takes only a real listing: a
             // failed or empty fetch leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading ||
+                    (it.songs is UiState.Loading || (early != null && it.songs === early && state is UiState.Success) ||
                         ((onDevice.isNotEmpty() || (seen != null && it.songs === seen.songs)) && state is UiState.Success))
                 ) {
-                    it.copy(
-                        songs = state,
-                        sections = sections,
-                        thumbnailUrl = artwork ?: it.thumbnailUrl,
-                        title = name ?: it.title,
-                        subtitle = credit ?: it.subtitle,
-                        suggestedSongs = suggested,
-                        continuation = more,
-                        library = library,
-                        description = description,
-                        subscriberCountText = subscriberCountText,
-                        monthlyListenerCount = monthlyListenerCount,
-                        subscription = subscription,
-                    )
+                    it.filled()
                 } else {
                     it
                 }
             }
-            if (state is UiState.Success) {
-                _detailStack.value.lastOrNull { it.browseId == browseId }?.let {
-                    seenPages[browseId] = it
-                    if (!browseId.startsWith("local:") && browseId.removePrefix("VL") != "LM") {
-                        viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.PageStore.save(getApplication(), it) }
-                    }
+            val got = state
+            if (got is UiState.Success) {
+                val done = _detailStack.value.lastOrNull { it.browseId == browseId } ?: pushed.filled()
+                seenPages[browseId] = done
+                com.music.bitchord.ui.components.CoverWarm.warm(
+                    listOf(done.thumbnailUrl) + got.data.take(12).map { it.thumbnailUrl } +
+                        done.sections.flatMap { it.items.take(6) }.map { it.thumbnailUrl },
+                )
+                if (!browseId.startsWith("local:") && browseId.removePrefix("VL") != "LM") {
+                    viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.PageStore.save(getApplication(), done) }
                 }
             }
             // Only once the first page is on screen: [fillIn] appends to it,

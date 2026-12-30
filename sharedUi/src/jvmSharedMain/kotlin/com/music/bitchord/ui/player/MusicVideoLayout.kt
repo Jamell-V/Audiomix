@@ -215,19 +215,12 @@ internal fun FullscreenVideoPlayer(
 }
 
 /**
- * What stands in for a music video until its first frame lands: black, with a
- * spinner, rather than the still artwork. Shared by the portrait card and the
- * fullscreen landscape player.
+ * What stands in for a music video until its first frame lands: nothing, so the cover
+ * stays in view. The Video button is what shows the wait.
  */
 @Composable
 internal fun VideoLoadingBackdrop(modifier: Modifier = Modifier) {
-    Box(modifier.background(Color.Black), contentAlignment = Alignment.Center) {
-        CircularProgressIndicator(
-            color = Color.White,
-            strokeWidth = 3.dp,
-            modifier = Modifier.size(36.dp),
-        )
-    }
+    Box(modifier)
 }
 
 /**

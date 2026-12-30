@@ -141,7 +141,7 @@ internal fun RadioScreen() {
             open != null -> open = null
             typed.isNotEmpty() -> typed = ""
             tab != 0 -> tab = 0
-            else -> BetaNav.radio = false
+            else -> RadioNav.open = false
         }
     }
     // Tapping a station plays it and shows its page.
@@ -167,7 +167,8 @@ internal fun RadioScreen() {
         hidden = false
         headerGone = 0f
     }
-    Dialog(onDismissRequest = { back() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    androidx.activity.compose.BackHandler { back() }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         val cs = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = cs.background) {
             Column(Modifier.fillMaxSize().prismPage(cs.background).statusBarsPadding().navigationBarsPadding()) {
@@ -560,7 +561,7 @@ private fun NowPlaying() {
     val time = if (seconds >= 3600) "%d:%02d:%02d".format(seconds / 3600, seconds / 60 % 60, seconds % 60) else "%d:%02d".format(seconds / 60, seconds % 60)
     Column(
         Modifier.padding(12.dp).fillMaxWidth().clip(appCorner(48)).background(cs.surface.copy(alpha = 0.92f)).face().clickable {
-            BetaNav.radio = false
+            RadioNav.open = false
             PlayerDeepLink.request()
         }.padding(12.dp),
     ) {

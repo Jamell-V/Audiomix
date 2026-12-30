@@ -44,11 +44,14 @@ object MusicOnlyPlayback {
     /** How long a row waits for its audio version before playing the video's own audio. */
     const val ANSWER_TIMEOUT_MS = 15_000L
 
-    /** The hold's own limit, past [ANSWER_TIMEOUT_MS]: nothing may wait on the service forever. */
-    private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 5_000L
+    /** Audiomix: a tapped song plays at once; it waits only this long for its audio version. */
+    private const val HOLD_LIMIT_MS = 2_000L
 
     /** Videos the listener switched to by hand from the player, which stay videos. */
     private val kept = MutableStateFlow<Set<String>>(emptySet())
+
+    /** Videos whose picture the listener put away by hand. */
+    private val hidden = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /** Videos playing as themselves for now, because no audio version was found. */
     private val settled = MutableStateFlow<Set<String>>(emptySet())
@@ -60,7 +63,7 @@ object MusicOnlyPlayback {
     /** Whether [videoId], a music video, shows its picture rather than its artwork. */
     fun showsPicture(videoId: String): Boolean {
         redraw.intValue // read, so what is drawn follows a switch made by hand
-        return !isActive() || videoId in kept.value
+        return videoId !in hidden && (!isActive() || videoId in kept.value)
     }
 
     private val redraw = androidx.compose.runtime.mutableIntStateOf(0)
@@ -86,12 +89,14 @@ object MusicOnlyPlayback {
 
     /** The listener switched to [videoId] by hand. */
     fun keep(videoId: String) {
+        hidden.remove(videoId)
         kept.update { it + videoId }
         redraw.intValue++
     }
 
     /** The listener switched away from [videoId] by hand. */
     fun letGo(videoId: String) {
+        hidden.add(videoId)
         kept.update { it - videoId }
         redraw.intValue++
     }
@@ -100,10 +105,11 @@ object MusicOnlyPlayback {
     fun reset() {
         kept.value = emptySet()
         settled.value = emptySet()
+        hidden.clear()
     }
 
     private suspend fun awaitAnswer(videoId: String) {
-        withTimeoutOrNull(HOLD_LIMIT_MS) {
+        val answered = withTimeoutOrNull(HOLD_LIMIT_MS) {
             combine(
                 AppSettings.preferMusicOnly,
                 ListenTogether.state,
@@ -113,6 +119,8 @@ object MusicOnlyPlayback {
                 !on || party.inParty || videoId in keptNow || videoId in settledNow
             }.first { it }
         }
+        // Too slow: the video's own audio plays, and is not swapped mid-song.
+        if (answered == null) settle(videoId)
     }
 
     /** [upstream], except that a music video owed its answer does not open until it has one. */

@@ -771,8 +771,10 @@ object YtMusicRepository {
             }
             official.await()?.takeUnless { MusicVideoMatch.unofficialPicture(it) }
                 ?.also { searches.forEach { it.cancel() } }
-                // Official videos only: the artist's channel or their label, never lyrics.
-                ?: MusicVideoMatch.pick(wanted, searches.flatMap { it.await() })
+                // The official video first; failing that, the same song by the same artist. Never lyrics.
+                ?: searches.flatMap { it.await() }.let { videos ->
+                    MusicVideoMatch.pick(wanted, videos) ?: MusicVideoMatch.fallback(wanted, videos)
+                }
         }
         // Only an answer is remembered, so a bad connection looks again.
         if (found != null) videoVersionCache[song.videoId] = found
@@ -1479,8 +1481,8 @@ object YtMusicRepository {
      * full release shelves (Albums, Singles & EPs) are fetched to populate
      * their complete discography.
      */
-    suspend fun artistPage(browseId: String): Result<ArtistPage> = call("artist:$browseId") {
-        val page = InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+    suspend fun artistPage(browseId: String, landing: ArtistPage? = null): Result<ArtistPage> = call("artist:$browseId") {
+        val page = landing ?: InnertubeParser.parseArtistPage(Innertube.browse(browseId))
         coroutineScope {
             val fullSongsDeferred = async {
                 page.moreSongsBrowseId?.let { playlistId ->

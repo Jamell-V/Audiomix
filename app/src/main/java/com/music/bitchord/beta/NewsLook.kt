@@ -5,11 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.music.bitchord.R
 import org.json.JSONArray
@@ -39,6 +37,36 @@ internal object NewsLook {
         private set
     var paper by mutableStateOf(0)
         private set
+    /** Article text in bold, only when the reader asks for it. */
+    var bold by mutableStateOf(false)
+        private set
+
+    /** News's own looks; the first choice of each follows Audiomix. */
+    val accents = listOf(
+        Triple("Terracotta", androidx.compose.ui.graphics.Color(0xFFB4664A), androidx.compose.ui.graphics.Color(0xFFE0A184)),
+        Triple("Peach", androidx.compose.ui.graphics.Color(0xFFB9735A), androidx.compose.ui.graphics.Color(0xFFF0BFA6)),
+        Triple("Sand", androidx.compose.ui.graphics.Color(0xFF8C7450), androidx.compose.ui.graphics.Color(0xFFD9C29A)),
+        Triple("Sage", androidx.compose.ui.graphics.Color(0xFF5F7A62), androidx.compose.ui.graphics.Color(0xFFAECBB0)),
+        Triple("Mist", androidx.compose.ui.graphics.Color(0xFF52708C), androidx.compose.ui.graphics.Color(0xFFA9C4DC)),
+        Triple("Plum", androidx.compose.ui.graphics.Color(0xFF7E5F7C), androidx.compose.ui.graphics.Color(0xFFD3B3D0)),
+    )
+    val glasses = listOf("App", "Off", "Clear", "Frosted", "Liquid")
+    val backgrounds = listOf("App", "Plain", "Soft glow", "Grain")
+    val saving = listOf("Always", "Wi-Fi only", "Off")
+    var accent by mutableStateOf(0)
+        private set
+    var glass by mutableStateOf(0)
+        private set
+    var background by mutableStateOf(0)
+        private set
+    var save by mutableStateOf(0)
+        private set
+    fun setAccent(context: Context, i: Int) { accent = i; prefs(context).edit().putInt("accent", i).apply() }
+    fun setGlass(context: Context, i: Int) { glass = i; prefs(context).edit().putInt("glass", i).apply() }
+    fun setBackground(context: Context, i: Int) { background = i; prefs(context).edit().putInt("background", i).apply() }
+    fun setSave(context: Context, i: Int) { save = i; prefs(context).edit().putInt("save", i).apply() }
+    /** Read straight from disk, for saving ahead before News was ever opened. */
+    fun savedChoice(context: Context) = prefs(context).getInt("save", 0)
 
     /** Read stories, the latest first. */
     val read = mutableStateListOf<Story>()
@@ -57,8 +85,13 @@ internal object NewsLook {
         layout = p.getInt("layout", 0).coerceIn(layouts.indices)
         // Sizes chosen before the slider carry over.
         scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
+        bold = p.getBoolean("bold", false)
+        accent = p.getInt("accent", 0).coerceIn(0, accents.size)
+        glass = p.getInt("glass", 0).coerceIn(glasses.indices)
+        background = p.getInt("background", 0).coerceIn(backgrounds.indices)
+        save = p.getInt("save", 0).coerceIn(saving.indices)
         font = p.getInt("font", TIMES).coerceIn(fonts.indices)
-        paper = 0
+        paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
             val rows = JSONArray(p.getString("votes", "[]"))
             for (i in 0 until rows.length()) rows.getJSONObject(i).let { o ->
@@ -80,6 +113,7 @@ internal object NewsLook {
         prefs(context).edit().putFloat("scale", scale).apply()
     }
     fun setFont(context: Context, i: Int) { font = i; prefs(context).edit().putInt("font", i).apply() }
+    fun setBold(context: Context, on: Boolean) { bold = on; prefs(context).edit().putBoolean("bold", on).apply() }
     fun setPaper(context: Context, i: Int) { paper = i; prefs(context).edit().putInt("paper", i).apply() }
 
     fun isRead(link: String) = read.any { it.link == link }
@@ -140,12 +174,26 @@ internal object NewsLook {
 
     fun pass(stories: List<Story>) = stories.forEach { passed[it.link] = (passed[it.link] ?: 0) + 1 }
 
-    @OptIn(ExperimentalTextApi::class)
+    /** Each weight from a file of its own: cuts taken from one variable file all drew alike, and heavy. */
+    private val cuts = mapOf(
+        R.font.news_gelasio to (R.font.news_gelasio_r to R.font.news_gelasio_b),
+        R.font.news_gelasio_italic to (R.font.news_gelasio_italic_r to R.font.news_gelasio_italic_b),
+        R.font.news_source_sans to (R.font.news_source_sans_r to R.font.news_source_sans_b),
+        R.font.news_source_sans_italic to (R.font.news_source_sans_italic_r to R.font.news_source_sans_italic_b),
+        R.font.news_bitter to (R.font.news_bitter_r to R.font.news_bitter_b),
+        R.font.news_bitter_italic to (R.font.news_bitter_italic_r to R.font.news_bitter_italic_b),
+        R.font.prism_manrope to (R.font.prism_manrope_r to R.font.prism_manrope_b),
+        R.font.prism_fraunces to (R.font.prism_fraunces_r to R.font.prism_fraunces_b),
+        R.font.prism_atkinson_hyperlegible_next to (R.font.prism_atkinson_hyperlegible_next_r to R.font.prism_atkinson_hyperlegible_next_b),
+        R.font.prism_nunito to (R.font.prism_nunito_r to R.font.prism_nunito_b),
+        R.font.prism_outfit to (R.font.prism_outfit_r to R.font.prism_outfit_b),
+    )
+
     fun family(i: Int): FontFamily? = fonts[i].second.takeIf { it != 0 }?.let { res ->
-        fun cuts(from: Int, style: FontStyle) = listOf(400, 500, 600, 700, 800).map {
-            Font(from, FontWeight(it), style, variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+        fun pair(from: Int, style: FontStyle) = cuts.getValue(from).let { (plain, heavy) ->
+            listOf(Font(plain, FontWeight.Normal, style), Font(heavy, FontWeight.Bold, style))
         }
-        FontFamily(cuts(res, FontStyle.Normal) + slanted[res]?.let { cuts(it, FontStyle.Italic) }.orEmpty())
+        FontFamily(pair(res, FontStyle.Normal) + slanted[res]?.let { pair(it, FontStyle.Italic) }.orEmpty())
     }
 
     /** Headlines: the Times look sets them in a newspaper face of their own. */

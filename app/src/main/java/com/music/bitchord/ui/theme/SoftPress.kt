@@ -69,7 +69,8 @@ private class SoftPressNode(private val source: InteractionSource) :
         drawRoundRect(
             com.music.bitchord.ui.components.accentNow,
             alpha = (0.09f * p).coerceIn(0f, 1f),
-            cornerRadius = CornerRadius(minOf(26.dp.toPx(), size.minDimension / 2f)),
+            // Small buttons and pills stay round; cards and rows turn their corners as the cards do.
+            cornerRadius = CornerRadius(if (size.minDimension <= 56.dp.toPx()) size.minDimension / 2f else 10.dp.toPx()),
         )
     }
 }

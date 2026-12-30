@@ -69,6 +69,7 @@ import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.discover.DiscoverEntry
 import kotlinx.coroutines.Dispatchers
@@ -404,15 +405,20 @@ private fun BoxScope.DiscoverText() {
  * Audiomix: Spotify's Browse sections under the search box, each a colour tile with a cover;
  * a tap opens its ready-made page. Podcasts and Audiobooks come first; there are no genre or year tiles.
  */
+/** Something a "Discover something new" card can stand for: its name, picture and snippets. */
+class Snip(val title: String, val picture: String?, val open: () -> Unit)
+
 /** The News tile, opened by the app. Without it there is no tile. */
 object NewsEntry {
     var open: (() -> Unit)? = null
+    var snips: (suspend () -> List<Snip>)? = null
     var picture: (suspend () -> String?)? = null
 }
 
 /** The Live Radio tile, opened by the app. */
 object RadioEntry {
     var open: (() -> Unit)? = null
+    var snips: (suspend () -> List<Snip>)? = null
     var picture: (suspend () -> String?)? = null
 }
 
@@ -493,6 +499,7 @@ internal fun preloadBrowse() {
     DiscoverEntry.topics.value = cards
     com.music.bitchord.ui.podcasts.Mixes.preload(TileMixes.values.toList() + cards.map { it.key })
     TileArt.fill(BrowseSections.flatMap { it.second })
+    NewCards.keepReady()
 }
 
 /** Where a Discover card's snippets come from. */
@@ -553,42 +560,186 @@ private val DiscoverTalks = listOf(
     browseTile("Tech Podcasts", "pod:1318", 0xFF3D2C8D),
 )
 
-/** A row of tall cards to swipe through, dealt afresh each day: music, podcasts, books and learning. */
-@Composable
-private fun DiscoverSomethingNew() {
-    val cards = remember {
-        val day = kotlin.random.Random(java.time.LocalDate.now().toEpochDay())
-        val music = ExploreGenres.shuffled(day)
-        val talks = DiscoverTalks.shuffled(day)
-        // One genre, then one of the others, so a swipe keeps changing kind.
-        buildList {
-            for (i in 0 until maxOf(music.size, talks.size)) {
-                music.getOrNull(i)?.let { add(it to true) }
-                talks.getOrNull(i)?.let { add(it to false) }
+/** One "Discover something new" card as dealt this hour. */
+private class NewCard(
+    val tag: String, val color: Long, val whole: Boolean,
+    val picture: suspend () -> String?, val open: () -> Unit,
+) {
+    /** Where else to look when [picture] brings nothing: a music card's own song list. */
+    var mix: String? = null
+}
+
+/**
+ * The large copy of a card's picture first, then the one that was handed in, for when
+ * the large one isn't there. A tall card stretches a small thumbnail until it blurs.
+ */
+private fun largeFirst(url: String): List<String> {
+    if (url.startsWith("file:")) return listOf(url)
+    val large = when {
+        "mzstatic.com" in url -> url.replace(Regex("/\\d+x\\d+bb"), "/1200x1200bb")
+        "ichef.bbci.co.uk" in url -> url.replace(Regex("/(standard|news)/\\d+/"), "/$1/976/")
+        else -> url.artworkAt(1080) ?: url
+    }
+    return listOfNotNull(large, youTubeThumbnailFallback(large), url).distinct()
+}
+
+/**
+ * The "Discover something new" deck: music, podcasts, radio, audiobooks and news, three at a
+ * time, dealt again every hour and on refresh, with pictures fetched before they are seen.
+ */
+private object NewCards {
+    private const val PAGES = 5
+    private val kept = androidx.compose.runtime.mutableStateMapOf<String, String>()
+    private val folder by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_cards_hd").apply { mkdirs() } }
+    var deck by mutableStateOf<List<NewCard>>(emptyList())
+        private set
+    private var dealt = -1L
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
+    private var job: kotlinx.coroutines.Job? = null
+
+    private fun saved(tag: String) = java.io.File(folder, Integer.toHexString(tag.hashCode()))
+
+    fun picture(card: NewCard): Any? = kept[card.tag]?.let { java.io.File(it) } ?: saved(card.tag).takeIf { it.length() > 0 }
+
+    /** Brings [from] onto the phone as this card's picture; false if it would not come. */
+    private suspend fun save(tag: String, from: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (if (from.startsWith("file:")) java.net.URI(from).toURL() else java.net.URL(from)).openConnection()
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 12_000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Audiomix")
+            val part = java.io.File(saved(tag).path + ".part")
+            connection.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            // A new name each time, so the picture on screen is seen to have changed.
+            val to = java.io.File(folder, saved(tag).name + "-" + System.currentTimeMillis())
+            if (part.length() == 0L || !part.renameTo(to)) return@runCatching false
+            folder.listFiles()?.filter { it.name.startsWith(saved(tag).name) && it != to }?.forEach { it.delete() }
+            to.copyTo(saved(tag), overwrite = true)
+            withContext(Dispatchers.Main) { kept[tag] = to.path }
+            true
+        }.getOrDefault(false)
+    }
+
+    fun keepReady() {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            while (true) {
+                deal(com.music.bitchord.ui.discover.DiscoverEntry.refresh.value)
+                kotlinx.coroutines.delay(60_000)
             }
         }
     }
+
+    /** Deals a new deck when the hour or the refresh count has moved on. */
+    suspend fun deal(refresh: Int) {
+        val seed = System.currentTimeMillis() / 3_600_000 * 1000 + refresh
+        if (seed == dealt && deck.isNotEmpty()) return
+        dealt = seed
+        val random = kotlin.random.Random(seed)
+        val radio = runCatching { RadioEntry.snips?.invoke() }.getOrNull().orEmpty().shuffled(random)
+        val news = runCatching { NewsEntry.snips?.invoke() }.getOrNull().orEmpty().shuffled(random)
+        val music = ExploreGenres.shuffled(random).map { t ->
+            val topic = discoverTopic(t, true)
+            NewCard(t.title.lowercase(), t.color, false, { musicPicture(t, random) }) {
+                com.music.bitchord.ui.discover.DiscoverEntry.openOn(topic.title, topic.key)
+            }.also { it.mix = topic.key }
+        }
+        val pods = DiscoverTalks.filter { it.query.startsWith("pod:") }.shuffled(random).map { t ->
+            val genre = t.query.removePrefix("pod:").toInt()
+            val tag = t.title.lowercase()
+            NewCard(tag, t.color, true, { com.music.bitchord.data.Podcasts.top(genre).take(20).map { it.art }.randomOrNull(random) }) {
+                com.music.bitchord.ui.podcasts.openPodcastSnippets(tag, genre)
+            }
+        }
+        val books = listOf("Classics", "Mystery & Thriller", "Sci-Fi & Fantasy", "Self-Help", "Biography & Memoir", "Kids & Family").shuffled(random).map { c ->
+            val tag = c.lowercase() + " audiobooks"
+            NewCard(tag, 0xFF1E3264, true, {
+                com.music.bitchord.ui.podcasts.famousBooks(c).shuffled(random).take(3).firstNotNullOfOrNull {
+                    com.music.bitchord.data.OfficialArt.find("audiobook", "${it.title} by ${it.author}", "")
+                }
+            }) { com.music.bitchord.ui.podcasts.openBookSnippets(tag, c) }
+        }
+        fun live(list: List<Snip>, tag: String, color: Long) = list.take(PAGES).mapIndexed { i, s ->
+            val name = if (i == 0) tag else "$tag ${i + 1}"
+            NewCard(name, color, true, { s.picture }, s.open)
+        }
+        val kinds = listOf(music, pods, live(radio, "live radio", 0xFF2E5E57), books, live(news, "news", 0xFF7A3B52)).filter { it.isNotEmpty() }
+        val next = ArrayList<NewCard>()
+        var i = 0
+        while (next.size < PAGES * 3 && i < 12) {
+            kinds.forEach { k -> k.getOrNull(i)?.let { if (next.size < PAGES * 3) next.add(it) } }
+            i++
+        }
+        deck = next
+        fetch(next)
+    }
+
+    private suspend fun musicPicture(t: ExploreTile, random: kotlin.random.Random): String? =
+        ExploreCovers.of(t).randomOrNull(random)
+            ?: com.music.bitchord.data.ContentFilter.results(YtMusicRepository.search("${t.query} songs", SearchFilter.SONGS).getOrNull().orEmpty())
+                .filterIsInstance<SearchResult.Track>().mapNotNull { it.song.thumbnailUrl.artworkAt(544) }.randomOrNull(random)
+
+    private fun fetch(cards: List<NewCard>) {
+        scope.launch {
+            val gate = Semaphore(3)
+            kotlinx.coroutines.coroutineScope {
+                cards.forEach { c ->
+                    launch {
+                        gate.withPermit {
+                            // The last picture stays up until the new one is in, so a card is never bare.
+                            var done = false
+                            var tries = 0
+                            while (!done && tries++ < 4) {
+                                // The covers of the card's own songs load where a fresh search may not.
+                                val own = c.mix?.let { key ->
+                                    com.music.bitchord.ui.podcasts.topicSongs(key).shuffled().take(3).mapNotNull { it.thumbnailUrl }
+                                }.orEmpty()
+                                val found = own + listOfNotNull(runCatching { c.picture() }.getOrNull())
+                                done = found.any { picture -> largeFirst(picture).any { save(c.tag, it) } }
+                                if (!done) kotlinx.coroutines.delay(4_000)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Three tall cards across; a swipe brings the next three, so none is ever cut. */
+@Composable
+private fun DiscoverSomethingNew() {
+    val refresh by com.music.bitchord.ui.discover.DiscoverEntry.refresh.collectAsState()
+    LaunchedEffect(refresh) { NewCards.deal(refresh); NewCards.keepReady() }
+    val pages = NewCards.deck.chunked(3)
+    val spare by com.music.bitchord.ui.discover.DiscoverEntry.covers.collectAsState()
     Column {
         SectionTitle("Discover something new")
-        LazyRow(contentPadding = PaddingValues(horizontal = PAGE_GUTTER), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(cards, key = { it.first.title + it.first.query }) { (t, isGenre) ->
-                var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
-                LaunchedEffect(t.query) { if (cover == null) cover = ExploreCovers.pick(t) }
-                Box(
-                    Modifier.width(112.dp).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
-                        .background(glassTint(Color(t.color))).glassOver(com.music.bitchord.ui.appCorner(10))
-                        .clickable { discoverTopic(t, isGenre).let { DiscoverEntry.openOn(it.title, it.key) } },
-                ) {
-                    // Show and book covers carry their names, so they are shown whole.
-                    if (cover != null) {
-                        AsyncImage(cover, null, contentScale = if (isGenre) ContentScale.Crop else ContentScale.Fit, modifier = Modifier.fillMaxSize())
+        val state = androidx.compose.foundation.pager.rememberPagerState { pages.size }
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = state, contentPadding = PaddingValues(horizontal = PAGE_GUTTER), pageSpacing = PAGE_GUTTER * 2,
+        ) { p ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                pages[p].forEachIndexed { i, c ->
+                    val cover: Any? = NewCards.picture(c) ?: spare.getOrNull(i)
+                    Box(
+                        Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
+                            .background(glassTint(Color(c.color))).glassOver(com.music.bitchord.ui.appCorner(10))
+                            .clickable { c.open() },
+                    ) {
+                        if (cover != null) {
+                            // Covers that carry a name are shown whole, over a soft copy of themselves.
+                            if (c.whole) AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0.45f })
+                            AsyncImage(cover, null, contentScale = if (c.whole) ContentScale.Fit else ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        }
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
+                        Text(
+                            "#" + c.tag, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp,
+                            modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
+                        )
                     }
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.8f))))
-                    Text(
-                        "#" + t.title.lowercase(), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp, lineHeight = 17.sp,
-                        modifier = Modifier.align(Alignment.BottomStart).padding(10.dp),
-                    )
                 }
+                repeat(3 - pages[p].size) { Spacer(Modifier.weight(1f)) }
             }
         }
     }

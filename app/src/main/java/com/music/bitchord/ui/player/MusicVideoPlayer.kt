@@ -100,12 +100,18 @@ object MusicVideoEngine {
     private const val FIRST_FRAME_TIMEOUT_MS = 12_000L
 
     /** Past this the picture jumps to the audio; under it, its rate is nudged. */
-    private const val SEEK_DRIFT_MS = 2_500L
-    private const val IGNORE_DRIFT_MS = 25L
+    private const val SEEK_DRIFT_MS = 1_200L
+    private const val IGNORE_DRIFT_MS = 90L
     private const val SYNC_EVERY_MS = 250L
 
     /** No second seek inside this, while the first is still landing. */
-    private const val SEEK_COOLDOWN_MS = 10_000L
+    private const val SEEK_COOLDOWN_MS = 2_000L
+
+    /** A newly loaded picture this far off the sound is put right at once. */
+    private const val ALIGN_DRIFT_MS = 200L
+
+    /** How long a small picture waits for an HD one to answer. */
+    private const val HD_WAIT_MS = 2_500L
 
     /** How long the picture outlives its last surface: a rotation, a sheet reopened. */
     private const val RELEASE_GRACE_MS = 4_000L
@@ -134,6 +140,12 @@ object MusicVideoEngine {
     private var releaseJob: Job? = null
     private var lastSeekAt = 0L
     private var seekStartedAt = 0L
+
+    /** The loaded picture has not yet been lined up with the sound. */
+    private var needsAlign = false
+
+    /** Links being found now, so two askers share one search. */
+    private val searching = HashMap<String, kotlinx.coroutines.Deferred<InnerTubeXResolver.VideoStream?>>()
 
     /** How far ahead of the audio a seek is aimed: what the last one took to land. */
     private var seekLeadMs = 250L
@@ -241,16 +253,17 @@ object MusicVideoEngine {
         override fun onPlaybackStateChanged(playbackState: Int) {
             val id = loadedId
             if (playbackState == Player.STATE_BUFFERING && id != null && _shownVideoId.value == id &&
-                System.currentTimeMillis() - lastSeekAt > 3_000L && ++stalls >= 3 && slowed.add(id) && loadedCap > METERED_HEIGHT
+                System.currentTimeMillis() - lastSeekAt > 3_000L && ++stalls >= 3 && slowed.add(id) && loadedCap > SLOW_HEIGHT
             ) {
                 load(id)
                 return
             }
             if (playbackState == Player.STATE_READY && seekStartedAt > 0L) {
                 val took = System.currentTimeMillis() - seekStartedAt
-                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 5_000L)
+                seekLeadMs = ((seekLeadMs + took) / 2).coerceIn(0L, 1_500L)
                 seekStartedAt = 0L
             }
+            if (playbackState == Player.STATE_READY && needsAlign) align()
         }
 
         override fun onPlayerError(error: PlaybackException) {
@@ -332,11 +345,14 @@ object MusicVideoEngine {
     private var stalls = 0
 
     private fun ensurePlayer(context: Context): ExoPlayer = player ?: ExoPlayer.Builder(context)
-        // Well ahead of the song, so a slow patch is ridden out without stopping.
+        // Ahead of the song, so a slow patch is ridden out without stopping, but held to a
+        // size: HD kept for minutes ran the app out of memory.
         .setLoadControl(
             androidx.media3.exoplayer.DefaultLoadControl.Builder()
-                .setBufferDurationsMs(40_000, 120_000, 1_000, 3_000)
-                .setBackBuffer(20_000, true)
+                .setBufferDurationsMs(15_000, 40_000, 500, 1_500)
+                .setTargetBufferBytes(BUFFER_BYTES)
+                .setPrioritizeTimeOverSizeThresholds(false)
+                .setBackBuffer(5_000, true)
                 .build(),
         )
         .build()
@@ -460,15 +476,26 @@ object MusicVideoEngine {
                 }
             }
             val silent = ways.map { it.first }.toMutableSet()
-            val found = withTimeoutOrNull(WAY_TIMEOUT_MS) {
+            var small: InnerTubeXResolver.VideoStream? = null
+            val wanted = minOf(cap, HD_HEIGHT)
+            val hd = withTimeoutOrNull(WAY_TIMEOUT_MS) {
                 while (silent.isNotEmpty()) {
-                    val (way, stream, problem) = answers.receive()
+                    // With a small one in hand, a better one gets only a moment more.
+                    val answer = if (small == null) answers.receive()
+                    else withTimeoutOrNull(HD_WAIT_MS) { answers.receive() } ?: break
+                    val (way, stream, problem) = answer
                     silent -= way
-                    if (stream != null) return@withTimeoutOrNull stream
-                    why += "$way: $problem"
+                    if (stream != null) {
+                        // A playlist (height 0) holds every size.
+                        if (stream.height == 0 || stream.height >= wanted) return@withTimeoutOrNull stream
+                        if (stream.height > (small?.height ?: 0)) small = stream
+                    } else {
+                        why += "$way: $problem"
+                    }
                 }
                 null
             }
+            val found = hd ?: small
             if (found != null) return found
             silent.forEach { why += "$it: no answer" }
         }
@@ -523,25 +550,41 @@ object MusicVideoEngine {
         lastError.remove(videoId)
     }
 
+    /** [videoId]'s link: the one held, else the search already running, else a new one. */
+    private suspend fun streamFor(videoId: String, cap: Int): InnerTubeXResolver.VideoStream? {
+        cachedStream(videoId, cap)?.let { return it }
+        val key = "$videoId@$cap"
+        val search = searching[key] ?: scope.async {
+            try {
+                resolve(videoId, cap)?.also {
+                    streams[videoId] = Triple(it, cap, System.currentTimeMillis())
+                    while (streams.size > 8) streams.remove(streams.keys.first())
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError[videoId] = e.message.orEmpty()
+                null
+            } finally {
+                searching.remove(key)
+            }
+        }.also { if (it.isActive) searching[key] = it }
+        return search.await()
+    }
+
     /** Finds [videoId]'s picture before the player is switched to it. False when there is none to be had. */
     suspend fun fetch(videoId: String): Boolean {
         val cap = capFor(videoId)
         if (videoId !in noPicture && cachedStream(videoId, cap) != null) return true
         retry(videoId)
-        val stream = resolve(videoId, cap) ?: return false
-        streams[videoId] = Triple(stream, cap, System.currentTimeMillis())
-        return true
+        return streamFor(videoId, cap) != null
     }
 
     /** Finds [videoId]'s picture ahead of time, so switching to video starts at once. */
     fun prefetch(videoId: String) {
         val cap = capFor(videoId)
         if (videoId in noPicture || cachedStream(videoId, cap) != null) return
-        scope.launch {
-            val stream = runCatching { resolve(videoId, cap) }.getOrNull() ?: return@launch
-            streams[videoId] = Triple(stream, cap, System.currentTimeMillis())
-            while (streams.size > 8) streams.remove(streams.keys.first())
-        }
+        scope.launch { streamFor(videoId, cap) }
     }
 
     /** Videos our own player could not draw, left to YouTube's embedded one. */
@@ -598,18 +641,10 @@ object MusicVideoEngine {
             }
         }
         stalls = 0
-        val cap = if (videoId in slowed) minOf(capFor(videoId), METERED_HEIGHT) else capFor(videoId)
+        val cap = if (videoId in slowed) minOf(capFor(videoId), SLOW_HEIGHT) else capFor(videoId)
         loadedCap = cap
         loadJob = scope.launch {
-            val stream = try {
-                cachedStream(videoId, cap)
-                    ?: resolve(videoId, cap)?.also { streams[videoId] = Triple(it, cap, System.currentTimeMillis()) }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                lastError[videoId] = e.message.orEmpty()
-                null
-            }
+            val stream = streamFor(videoId, cap)
             if (loadedId != videoId) return@launch
             if (stream == null) {
                 fail(videoId, reason(videoId))
@@ -627,6 +662,7 @@ object MusicVideoEngine {
             // A playlist holds every size: none past the one asked for.
             exo.trackSelectionParameters = exo.trackSelectionParameters.buildUpon()
                 .setMaxVideoSize(Int.MAX_VALUE, if (stream.mimeType == MimeTypes.APPLICATION_M3U8) cap else Int.MAX_VALUE)
+                .setMinVideoSize(0, if (stream.mimeType == MimeTypes.APPLICATION_M3U8) minOf(cap, HD_HEIGHT) else 0)
                 .build()
             if (stream.aspect > 0f) _aspect.value = stream.aspect
             _quality.value = _quality.value.copy(heights = stream.heights, activeHeight = stream.height)
@@ -636,7 +672,9 @@ object MusicVideoEngine {
             exo.playWhenReady = controller?.isPlaying == true
             exo.prepare()
             lastSeekAt = System.currentTimeMillis()
-            seekStartedAt = lastSeekAt
+            // Loading a new picture takes far longer than a jump, so it is not timed as one.
+            seekStartedAt = 0L
+            needsAlign = true
             startSync()
             watch(videoId)
         }
@@ -716,15 +754,23 @@ object MusicVideoEngine {
         exo.playWhenReady = true
         if (exo.playbackState == Player.STATE_BUFFERING) return
         val drift = exo.currentPosition - audioPos
-        if (abs(drift) > SEEK_DRIFT_MS) {
-            if (now - lastSeekAt > SEEK_COOLDOWN_MS) seek(exo, audioPos + seekLeadMs)
+        if (abs(drift) > SEEK_DRIFT_MS && now - lastSeekAt > SEEK_COOLDOWN_MS) {
+            seek(exo, audioPos + seekLeadMs)
             return
         }
         // Catch up (or wait) over about a second, rather than jumping.
-        // The picture is silent, so it can run a good deal faster or slower to catch up unnoticed;
-        // a jump empties the buffer and is what made it stop and start.
-        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 2000f).coerceIn(-0.25f, 0.25f) else 0f
+        // Only gently: a big change of speed is seen, and reads as a glitch.
+        val nudge = if (abs(drift) > IGNORE_DRIFT_MS) (-drift / 2000f).coerceIn(-0.08f, 0.08f) else 0f
         setSpeed(exo, speed * (1f + nudge))
+    }
+
+    /** The first time a new picture can play: jump to where the sound has got to. */
+    private fun align() {
+        needsAlign = false
+        val audio = controller ?: return
+        val exo = player ?: return
+        val off = exo.currentPosition - audio.currentPosition
+        if (abs(off) > ALIGN_DRIFT_MS) seek(exo, audio.currentPosition + if (audio.isPlaying) seekLeadMs else 0L)
     }
 
     private fun seek(exo: ExoPlayer, positionMs: Long) {
@@ -739,9 +785,13 @@ object MusicVideoEngine {
         }
     }
 
-    /** Where Auto opens, as on the web player: the top of YouTube's H.264 ladder. */
-    private const val AUTO_HEIGHT = 480
-    private const val METERED_HEIGHT = 360
+    /** Where Auto opens: full HD, and plain HD on mobile data. */
+    private const val AUTO_HEIGHT = 1080
+    private const val METERED_HEIGHT = 720
+    private const val HD_HEIGHT = 720
+    /** A connection that keeps stopping gets this, so the video plays through. */
+    private const val SLOW_HEIGHT = 480
+    private const val BUFFER_BYTES = 20 * 1024 * 1024
     private const val KEY_QUALITY = "quality"
 
     /** The same as the audio's: googlevideo's ways of refusing a URL. */

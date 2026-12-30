@@ -172,7 +172,9 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
-        if (packageName.endsWith(".dev")) com.music.bitchord.beta.News.warm(this)
+        com.music.bitchord.beta.NewsNav.init(this)
+        com.music.bitchord.beta.RadioNav.init(this)
+        com.music.bitchord.playback.RadioMemory.init(this)
         // Audiomix: these hold what the screens watch, and are also read in the background.
         // They are made here, on the main thread, before either happens: state first made
         // on another thread while a screen is drawing closes the app.
@@ -338,6 +340,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
                 add(com.music.bitchord.data.OfficialCoverInterceptor())
                 // A larger YouTube cover than the video has 404s; this
                 // falls back to the size every video has. See the class.
+                add(com.music.bitchord.data.SharpCovers())
                 add(YouTubeThumbnailFallback())
                 // Covers filed on the SMB share; anything else falls
                 // through to Coil's own fetchers. See SmbCoverFetcher.
@@ -356,7 +359,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache"))
-                    .maxSizeBytes(80L * 1024 * 1024)
+                    .maxSizeBytes(150L * 1024 * 1024)
                     .build()
             }
             // Covers arriving with a hard cut read as the list flickering as

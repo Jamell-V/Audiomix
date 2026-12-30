@@ -166,11 +166,6 @@ fun WhatsNewTour() {
         }
         // Unreachable GitHub: asked again next time.
         val notes = AppUpdateChecker.changesSince(seen) ?: return@LaunchedEffect
-        // The pictures join a release a little after it: wait for them once.
-        if ("[shot " in notes && store.getString("waited", null) != BuildConfig.VERSION_NAME) {
-            store.edit().putString("waited", BuildConfig.VERSION_NAME).apply()
-            return@LaunchedEffect
-        }
         changes = parseChanges(notes)
         if (changes.isEmpty()) done()
     }
@@ -214,9 +209,8 @@ fun WhatsNewTour() {
 }
 
 /**
- * One change: its picture floats up into a soft glow and keeps breathing gently, then
- * the label, the title and the sentence follow one after another. [away] is how far the
- * page is from the middle, for the picture to drift a little behind the swipe.
+ * One change: the label, the title and the sentence rise in one after another.
+ * [away] is how far the page is from the middle, for it to fade with the swipe.
  */
 @Composable
 private fun TourPage(c: ChangeItem, here: Boolean, away: () -> Float) {
@@ -227,47 +221,17 @@ private fun TourPage(c: ChangeItem, here: Boolean, away: () -> Float) {
     }
     // Each part takes its own stretch of the one clock, easing in softly.
     fun part(from: Float) = FastOutSlowInEasing.transform(((rise.value - from) / 0.55f).coerceIn(0f, 1f))
-    val idle = rememberInfiniteTransition(label = "tourIdle")
-    val float = idle.animateFloat(-1f, 1f, infiniteRepeatable(tween(3200, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "float")
     Column(
         Modifier.fillMaxSize().padding(horizontal = 30.dp).graphicsLayer {
             alpha = 1f - 0.85f * kotlin.math.abs(away())
         },
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
     ) {
-        c.picture?.let {
-            Box(
-                Modifier.weight(1f, fill = false)
-                    .graphicsLayer {
-                        val t = part(0f)
-                        alpha = t
-                        val grow = 0.9f + 0.1f * t - 0.06f * kotlin.math.abs(away())
-                        scaleX = grow
-                        scaleY = grow
-                        translationY = (1f - t) * 60.dp.toPx() + float.value * 5.dp.toPx()
-                        translationX = away() * 70.dp.toPx()
-                    }
-                    .drawBehind {
-                        drawCircle(
-                            Brush.radialGradient(listOf(cs.primary.copy(alpha = 0.3f), Color.Transparent), radius = size.maxDimension * 0.72f),
-                            radius = size.maxDimension * 0.72f,
-                        )
-                    },
-            ) {
-                coil3.compose.AsyncImage(
-                    it, null, contentScale = androidx.compose.ui.layout.ContentScale.Fit,
-                    modifier = Modifier
-                        .clip(androidx.compose.foundation.shape.RoundedCornerShape(26.dp)).glassOver(androidx.compose.foundation.shape.RoundedCornerShape(26.dp))
-                        .border(1.dp, cs.onBackground.copy(alpha = 0.12f), androidx.compose.foundation.shape.RoundedCornerShape(26.dp)),
-                )
-            }
-        }
         fun Modifier.follow(from: Float) = graphicsLayer {
             val t = part(from)
             alpha = t
             translationY = (1f - t) * 22.dp.toPx()
         }
-        Spacer(Modifier.height(24.dp))
         Text(
             c.tag, color = cs.primary, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold,
             modifier = Modifier.follow(0.18f).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f)).glassPane(CircleShape).padding(horizontal = 14.dp, vertical = 5.dp),

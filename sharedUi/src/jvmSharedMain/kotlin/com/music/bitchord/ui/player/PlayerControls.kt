@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.music.bitchord.ui.GlassLook
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -130,6 +132,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.components.LINE_FADE
 import com.music.bitchord.ui.graphics.fadingEdges
 import com.music.bitchord.ui.haptics.Haptic
@@ -1807,20 +1810,35 @@ private fun BottomGlyph(
     // costs no recomposition. Starts a full window in the past so the first tap
     // is never the one that gets swallowed.
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
+    // Audiomix: the camera wears the same white pill as the lyrics button: under the finger,
+    // for a moment after every tap, while the video loads and while it is on. Timed rather
+    // than animated, so it shows with the phone's animations off too.
+    val camera = icon == BitChordIcons.VideoCamera
+    var tapped by remember { mutableIntStateOf(0) }
+    var justTapped by remember { mutableStateOf(false) }
+    LaunchedEffect(tapped) {
+        if (tapped == 0) return@LaunchedEffect
+        justTapped = true
+        kotlinx.coroutines.delay(700)
+        justTapped = false
+    }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
             // Audiomix: lit, as a soft see-through rounded tile behind the glyph.
-            .softActive(highlighted)
+            .softActive(highlighted || camera && (pressed || justTapped || VideoBusy.spinning))
             .clickable(
                 enabled = !faded,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = press,
                 indication = null,
             ) {
                 val now = uptimeMillis()
                 if (now - lastTap.longValue >= tapWindowMs) {
                     lastTap.longValue = now
                     haptics.play(haptic)
+                    if (camera) tapped++
                     onClick()
                 }
             }
@@ -1840,7 +1858,7 @@ private fun BottomGlyph(
             else -> Modifier.additiveChrome(chrome)
         }
         if (icon != null) {
-            if (icon == BitChordIcons.VideoCamera && VideoBusy.on) {
+            if (icon == BitChordIcons.VideoCamera && VideoBusy.spinning) {
                 // Audiomix: the video is being found; only this button shows it.
                 CircularProgressIndicator(Modifier.size(iconSize), color = tint, strokeWidth = 2.dp)
             } else {
@@ -2495,15 +2513,39 @@ private fun Modifier.softActive(on: Boolean): Modifier = if (!on) this else draw
     )
 }
 
+/** Audiomix: lights a tap glow and lets it fade. */
+internal suspend fun androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>.flash() {
+    snapTo(1f)
+    animateTo(0f, androidx.compose.animation.core.tween(650, delayMillis = 120))
+}
+
+/** Audiomix: the soft white pill that shows a button was tapped. */
+internal fun Modifier.tapGlow(
+    glow: androidx.compose.animation.core.Animatable<Float, androidx.compose.animation.core.AnimationVector1D>,
+): Modifier = drawBehind {
+    if (glow.value <= 0f) return@drawBehind
+    val h = minOf(size.height, 46.dp.toPx())
+    val w = minOf(size.width + 6.dp.toPx(), 56.dp.toPx())
+    drawRoundRect(
+        color = Color.White.copy(alpha = 0.32f * glow.value),
+        topLeft = Offset((size.width - w) / 2f, (size.height - h) / 2f),
+        size = Size(w, h),
+        cornerRadius = CornerRadius(h / 2f, h / 2f),
+    )
+}
+
 /** Audiomix: true while the music video is being looked up, so its button can spin. */
 object VideoBusy {
     var on by mutableStateOf(false)
+    /** The picture is on its way to the screen. */
+    var loading by mutableStateOf(false)
+    val spinning: Boolean get() = on || loading
 }
 
 /** An icon of the player's bottom row; the camera spins while its video is being found. */
 @Composable
 internal fun BusyIcon(icon: ImageVector, label: String?, tint: Color, size: Dp) {
-    if (icon == BitChordIcons.VideoCamera && VideoBusy.on) {
+    if (icon == BitChordIcons.VideoCamera && VideoBusy.spinning) {
         CircularProgressIndicator(Modifier.size(size), color = tint, strokeWidth = 2.dp)
     } else {
         Icon(icon, label, tint = tint, modifier = Modifier.size(size))

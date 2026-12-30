@@ -129,7 +129,7 @@ enum class DownloadQuality(
 }
 
 enum class ThemeMode(val label: String) {
-    SYSTEM("System"), LIGHT("Light"), DARK("Dark")
+    SYSTEM("System"), LIGHT("Light"), DARK("Dark"), BLACK("Black")
 }
 
 /**
@@ -277,6 +277,9 @@ object AppSettings {
      * [com.music.bitchord.download.PlaylistSync].
      */
     val downloadLikedSongs = MutableStateFlow(false)
+
+    /** Audiomix: on mobile data, stream at the lowest quality whatever else is chosen. On by default. */
+    val mobileDataSaver = MutableStateFlow(true)
 
     /** Whether the active network charges for data. `null` while offline. */
     val meteredConnection = MutableStateFlow<Boolean?>(null)
@@ -490,7 +493,8 @@ object AppSettings {
      * through. Absent rather than true for anyone updating from a build that
      * had no onboarding, so they get it once too — they have no party name yet.
      */
-    val onboardingComplete = MutableStateFlow(false)
+    // Audiomix: no welcome or artist picking; a first opening goes straight to Home.
+    val onboardingComplete = MutableStateFlow(true)
 
     /** Requests a sustained high-refresh UI. Off keeps Android's automatic policy. */
     val highPerformanceMode = MutableStateFlow(false)
@@ -989,7 +993,8 @@ object AppSettings {
         metered: Boolean?,
         override: AudioQuality?,
     ): AudioQuality {
-        val chosen = if (metered == true) cellular else wifi
+        val mobile = if (mobileDataSaver.value) AudioQuality.LOW else cellular
+        val chosen = if (metered == true) mobile else wifi
         val cap = override ?: return chosen
         return if (chosen.ordinal > cap.ordinal) cap else chosen
     }
@@ -1096,6 +1101,7 @@ object AppSettings {
         migrateSingleQuality()
         audioQualityWifi.value = readQuality(KEY_QUALITY_WIFI)
         audioQualityCellular.value = readQuality(KEY_QUALITY_CELLULAR)
+        mobileDataSaver.value = prefs.getBoolean(KEY_MOBILE_DATA_SAVER, true)
         upgradeLengthSlackSeconds.value = prefs.getInt(
             KEY_UPGRADE_LENGTH_SLACK_SECONDS,
             DEFAULT_UPGRADE_LENGTH_SLACK_SECONDS,
@@ -1167,7 +1173,7 @@ object AppSettings {
         // Audiomix: Listen Together and Discord were taken out of the app.
         showListenTogetherButton.value = false
         reduceAnimation.value = prefs.getBoolean(KEY_REDUCE_ANIMATION, false)
-        onboardingComplete.value = prefs.getBoolean(KEY_ONBOARDING_COMPLETE, false)
+        onboardingComplete.value = true
         // Audiomix: once, the screen's fastest speed, for smooth scrolling.
         if (!prefs.getBoolean("smooth_v1", false)) {
             prefs.edit().putBoolean(KEY_HIGH_PERFORMANCE_MODE, true).putBoolean("smooth_v1", true).apply()
@@ -1346,6 +1352,10 @@ object AppSettings {
         lyricsSources.value = readLyricsSources()
         lyricsSourceOrder.value = readLyricsSourceOrder()
         prioritizeSyllableSync.value = prefs.getBoolean(KEY_PRIORITIZE_SYLLABLE_SYNC, false)
+        // Audiomix: once, to give space back; it can be raised again in Settings.
+        if (!prefs.getBoolean("cache_trimmed", false)) {
+            prefs.edit().remove(KEY_CACHE_LIMIT).putBoolean("cache_trimmed", true).apply()
+        }
         audioCacheLimitBytes.value = clampCacheLimit(prefs.getLong(KEY_CACHE_LIMIT, DEFAULT_CACHE_LIMIT_BYTES))
         showCacheFolder.value = prefs.getBoolean(KEY_SHOW_CACHE_FOLDER, false)
         lastfmEnabled.value = prefs.getBoolean(KEY_LASTFM_ENABLED, false)
@@ -1552,6 +1562,11 @@ object AppSettings {
     fun setAudioQualityWifi(value: AudioQuality) {
         audioQualityWifi.value = value
         prefs.edit().putString(KEY_QUALITY_WIFI, value.name).apply()
+    }
+
+    fun setMobileDataSaver(value: Boolean) {
+        mobileDataSaver.value = value
+        prefs.edit().putBoolean(KEY_MOBILE_DATA_SAVER, value).apply()
     }
 
     fun setAudioQualityCellular(value: AudioQuality) {
@@ -2773,6 +2788,7 @@ object AppSettings {
         setOf(
             KEY_QUALITY_WIFI,
             KEY_QUALITY_CELLULAR,
+            KEY_MOBILE_DATA_SAVER,
             KEY_UPGRADE_LENGTH_SLACK_SECONDS,
             KEY_QUALITY_DOWNLOAD,
             KEY_WIFI_ONLY_DOWNLOADS,
@@ -2963,6 +2979,7 @@ object AppSettings {
     private const val KEY_QUALITY_LEGACY = "audio_quality"
     private const val KEY_QUALITY_WIFI = "audio_quality_wifi"
     private const val KEY_QUALITY_CELLULAR = "audio_quality_cellular"
+    private const val KEY_MOBILE_DATA_SAVER = "mobile_data_saver"
     private const val KEY_UPGRADE_LENGTH_SLACK_SECONDS = "upgrade_length_slack_seconds"
     private const val KEY_QUALITY_DOWNLOAD = "audio_quality_download"
     private const val KEY_WIFI_ONLY_DOWNLOADS = "wifi_only_downloads"

@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.player
 
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.glassPane
 import com.music.bitchord.ui.components.onHold
 import androidx.compose.runtime.setValue
@@ -138,7 +139,13 @@ internal fun DesignActionRow(
 @Composable
 private fun Modifier.tap(haptic: Haptic, onClick: () -> Unit): Modifier {
     val haptics = rememberHaptics()
-    return clickable(remember { MutableInteractionSource() }, null) { haptics.play(haptic); onClick() }
+    val glow = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return tapGlow(glow).clickable(remember { MutableInteractionSource() }, null) {
+        haptics.play(haptic)
+        scope.launch { glow.flash() }
+        onClick()
+    }
 }
 
 @Composable
@@ -191,7 +198,7 @@ private fun Half(icon: ImageVector, label: String, ink: Color, onClick: () -> Un
 @Composable
 private fun Word(label: String, ink: Color, underline: Color?, onClick: () -> Unit, haptic: Haptic = Haptic.Tap) {
     Column(Modifier.tap(haptic, onClick).padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(if (label == "Video" && VideoBusy.on) "Finding…" else label, color = ink, fontSize = 15.sp, fontWeight = if (underline != null) FontWeight.SemiBold else FontWeight.Medium)
+        Text(if (label == "Video" && VideoBusy.spinning) "Loading…" else label, color = ink, fontSize = 15.sp, fontWeight = if (underline != null) FontWeight.SemiBold else FontWeight.Medium)
         Box(Modifier.padding(top = 4.dp).width(28.dp).height(2.dp).background(underline ?: Color.Transparent, CircleShape))
     }
 }

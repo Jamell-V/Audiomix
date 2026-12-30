@@ -474,7 +474,9 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
             state = state.copy(
                 song = item?.toSong(),
                 isPlaying = playing,
-                durationMs = player.duration.coerceAtLeast(0L),
+                // Audiomix: until the file says how long it is, the listing does.
+                durationMs = player.duration.takeIf { it > 0 }
+                    ?: (TrackMatcher.secondsOf(item?.toSong()?.durationText)?.times(1000L) ?: 0L),
                 error = error,
                 isLoading = player.playbackState == Player.STATE_BUFFERING,
                 repeatMode = player.repeatMode,
@@ -559,7 +561,8 @@ fun rememberPlayerState(controller: MediaController?): PlayerState {
     LaunchedEffect(controller, state.isPlaying, foreground) {
         while (controller != null && state.isPlaying && foreground) {
             position.report(controller.currentPosition.coerceAtLeast(0L), isPlaying = controller.isPlaying)
-            val duration = controller.duration.coerceAtLeast(0L)
+            val duration = controller.duration.takeIf { it > 0 }
+                ?: (TrackMatcher.secondsOf(state.song?.durationText)?.times(1000L) ?: 0L)
             if (duration != state.durationMs) state = state.copy(durationMs = duration)
             delay(500)
         }

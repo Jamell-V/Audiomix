@@ -121,9 +121,10 @@ internal fun RadioSongPage() {
     fun play(songs: List<Song>, index: Int) {
         PodcastNav.start(songs, index)
         close()
-        BetaNav.radio = false
+        RadioNav.open = false
     }
-    Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+    androidx.activity.compose.BackHandler { close() }
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         val cs = MaterialTheme.colorScheme
         Surface(Modifier.fillMaxSize(), color = cs.background) {
             LazyVerticalGrid(

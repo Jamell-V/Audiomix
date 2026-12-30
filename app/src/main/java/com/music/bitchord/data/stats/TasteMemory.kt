@@ -56,8 +56,6 @@ object TasteMemory {
     fun savedIds(): Set<String> = prefs?.getStringSet(SAVED_IDS, null).orEmpty()
     fun savedKeys(): Set<String> = prefs?.getStringSet(SAVED_KEYS, null).orEmpty()
 
-    fun skipCounts(): Map<String, Int> = synchronized(lock) { HashMap(skips) }
-
     /** Turned away within its first half minute. */
     fun skipped(song: Song) = synchronized(lock) {
         skips.merge(song.videoId, 1, Int::plus)
@@ -81,6 +79,8 @@ object TasteMemory {
             map[key] = n - 1
         }
     }
+
+    fun skipCounts(): Map<String, Int> = synchronized(lock) { HashMap(skips) }
 
     /** Every song this device has finished or skipped: songs the listener already knows. */
     fun knownIds(): Set<String> = synchronized(lock) { skips.keys + done.keys }

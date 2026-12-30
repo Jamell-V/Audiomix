@@ -74,6 +74,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.music.bitchord.ui.appear
+import com.music.bitchord.ui.prismPage
 
 /** What a long press has picked: a place in one paragraph, and where on the screen it was. */
 private data class Picked(val block: Block, val at: Int, val x: Int, val y: Int)
@@ -97,8 +98,31 @@ private fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
     return from to to.coerceAtLeast((from + 1).coerceAtMost(text.length))
 }
 
+/**
+ * The phone's own "bold text" setting thickens every letter, which made Normal look like
+ * Bold. An article read as Normal is drawn at its true weight.
+ */
+@Composable
+private fun TrueWeight(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val resolver = remember(context) {
+        if (android.os.Build.VERSION.SDK_INT < 31) null else androidx.compose.ui.text.font.createFontFamilyResolver(
+            context.createConfigurationContext(
+                android.content.res.Configuration(context.resources.configuration).apply { fontWeightAdjustment = 0 },
+            ),
+        )
+    }
+    if (resolver == null || NewsLook.bold) content()
+    else CompositionLocalProvider(androidx.compose.ui.platform.LocalFontFamilyResolver provides resolver, content = content)
+}
+
 @Composable
 internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onAgency: () -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
+    TrueWeight { ReaderPage(story, list, onOpen, onAgency, onHighlights, onLook, onBack) }
+}
+
+@Composable
+private fun ReaderPage(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onAgency: () -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var article by remember(story.link) { mutableStateOf(News.ready(story)) }
@@ -125,8 +149,9 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
         if (got.blocks.any { it.picture == null }) article = got
         loading = false
     }
+    val page = newsPage(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
         // One centred column with even margins, its lines ragged on the right.
         LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
@@ -149,15 +174,20 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                     ago(story.at).takeIf { it.isNotEmpty() }?.let { Text(" · $it", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            article.writer.takeIf { name -> name.isNotBlank() && article.blocks.none { ArticlePage.signature.matches(it.text) && name in it.text } }?.let {
+                item { Text("By $it", color = cs.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = slant) }
+            }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
+                if (article.caption.isNotBlank()) item { Text(article.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant) }
+                if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
             }
             items(article.blocks) { block ->
                 Box(Modifier.appear()) {
                     if (block.picture != null) {
                         Column {
                             Picture(block.picture, Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)), androidx.compose.ui.layout.ContentScale.FillWidth)
-                            if (block.caption.isNotBlank()) Text(block.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontStyle = FontStyle.Italic, modifier = Modifier.padding(top = 6.dp))
+                            if (block.caption.isNotBlank()) Text(block.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant, modifier = Modifier.padding(top = 6.dp))
                         }
                     } else {
                         val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, kind) }
@@ -199,6 +229,9 @@ private fun Choose(label: String, icon: ImageVector, on: Boolean, onClick: () ->
     }
 }
 
+/** A gentle lean, softer than a true italic. */
+private val slant = TextStyle(textGeometricTransform = androidx.compose.ui.text.style.TextGeometricTransform(skewX = -0.12f))
+
 /** A paragraph drawn the way its publisher wrote it, with the reader's highlights over it. */
 @Composable
 private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, Int>?, onLink: (String) -> Unit, onHold: (Int, Int, Int) -> Unit) {
@@ -210,12 +243,13 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
         append(block.text)
         block.spans.forEach {
             val look = when (it.style) {
-                'a' -> SpanStyle(color = red, fontWeight = FontWeight.SemiBold)
-                'b' -> SpanStyle(fontWeight = FontWeight.Bold)
+                'a' -> SpanStyle(color = red)
+                'b' -> SpanStyle(fontWeight = if (it.end - it.start > 90 && block.kind != "h") FontWeight.Normal else FontWeight.Bold)
                 else -> SpanStyle(fontStyle = FontStyle.Italic)
             }
             addStyle(look, it.start, it.end)
         }
+        if (ArticlePage.signature.matches(block.text)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, textGeometricTransform = slant.textGeometricTransform), 0, length)
         picking?.let { addStyle(SpanStyle(background = cs.primary.copy(alpha = 0.28f)), it.first, it.second) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -234,7 +268,7 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
             onHold(at, screen.x.toInt(), screen.y.toInt())
         })
     }
-    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.6f).sp, lineBreak = LineBreak.Paragraph, textAlign = TextAlign.Start, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Normal)
+    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.6f).sp, lineBreak = LineBreak.Paragraph, textAlign = TextAlign.Start, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = if (NewsLook.bold) FontWeight.Bold else FontWeight.Normal)
     @Composable
     fun body(style: TextStyle, modifier: Modifier = Modifier) {
         val strength = if (cs.background.luminance() > 0.5f) 0.55f else 0.34f
@@ -388,7 +422,7 @@ internal fun Highlights(onOpen: (Story) -> Unit, onBack: () -> Unit) {
     var only by remember { mutableStateOf<Int?>(null) }
     val shown = Marks.all.filter { only == null || it.color == only }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)

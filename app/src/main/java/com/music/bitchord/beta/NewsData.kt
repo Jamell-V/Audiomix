@@ -444,6 +444,14 @@ object News {
     }
 
     /** Clears saved articles and pictures older than three days. */
+    fun clear(context: Context) {
+        warming?.cancel()
+        saving?.cancel()
+        ready.clear(); checked.clear(); longer.clear()
+        val app = context.applicationContext
+        background.launch { File(app.cacheDir, "news").deleteRecursively() }
+    }
+
     fun tidy(context: Context) {
         val app = context.applicationContext
         background.launch {

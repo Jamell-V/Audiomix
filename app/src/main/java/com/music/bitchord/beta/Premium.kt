@@ -66,7 +66,7 @@ internal fun PillButton(text: String, onClick: () -> Unit) {
     ) { Text(text, color = cs.onPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp) }
 }
 
-/** The top of a page: the name in the middle, buttons to each side. */
+/** The top of a page: buttons to each side, and between them the name, or with no name just [under]. */
 @Composable
 internal fun Masthead(title: String, under: String, left: @Composable RowScope.() -> Unit, right: @Composable RowScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
@@ -75,9 +75,9 @@ internal fun Masthead(title: String, under: String, left: @Composable RowScope.(
     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 52.dp)) {
         Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(8.dp), content = left)
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, fontFamily = nameFace, fontSize = size, color = cs.onBackground, maxLines = 1, softWrap = false)
-            Box(Modifier.padding(top = 2.dp).size(width = 28.dp, height = 2.dp).clip(CircleShape).background(cs.primary))
-            if (under.isNotEmpty()) Text(under, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+            if (title.isNotEmpty()) Text(title, fontFamily = nameFace, fontSize = size, color = cs.onBackground, maxLines = 1, softWrap = false)
+            // Kept clear of the two buttons on each side; a long line wraps.
+            if (under.isNotEmpty()) Text(under, fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 100.dp))
         }
         Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), content = right)
     }

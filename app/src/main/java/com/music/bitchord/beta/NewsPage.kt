@@ -249,7 +249,7 @@ internal fun NewsScreen() {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Masthead(
-                                title = if (showRead) "Read" else "News",
+                                title = if (showRead) "Read" else "",
                                 under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
                                     topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 }?.let { "Updated $it" },
                                 ).joinToString(" · "),

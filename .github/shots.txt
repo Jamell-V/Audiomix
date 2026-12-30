@@ -1,5 +1,4 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-whitehome; wait 100
-whitehome; wait 45; shot
-white; wait 10; shot; taptext =Light; wait 4; shot; taptext =System; wait 4; shot
+news; wait 100
+news; wait 45; shot

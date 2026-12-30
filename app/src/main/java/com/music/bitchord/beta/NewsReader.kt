@@ -151,6 +151,9 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                     ago(story.at).takeIf { it.isNotEmpty() }?.let { Text(" · $it", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                 }
             }
+            article.writer.takeIf { name -> name.isNotBlank() && article.blocks.none { ArticlePage.signature.matches(it.text) && name in it.text } }?.let {
+                item { Text("By $it", color = cs.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic) }
+            }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
                 if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
@@ -219,6 +222,7 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
             }
             addStyle(look, it.start, it.end)
         }
+        if (ArticlePage.signature.matches(block.text)) addStyle(SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic), 0, length)
         picking?.let { addStyle(SpanStyle(background = cs.primary.copy(alpha = 0.28f)), it.first, it.second) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }

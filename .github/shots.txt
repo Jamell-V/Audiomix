@@ -1,4 +1,3 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-newssettings; wait 20; shot; scroll; shot; scroll
-newswhite; wait 20; shot; tap 50 55; wait 12
+home; wait 30; shot; scroll; wait 6; shot; scroll; wait 6

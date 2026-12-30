@@ -110,6 +110,11 @@ object PrismDirect {
         )
     }
 
+    /** How often [videoId] has been watched, for a row that did not say. Blocking: call off the main thread. */
+    fun views(videoId: String): Long? = runCatching {
+        (answers[videoId]?.first ?: ask(videoId)).obj("videoDetails")?.text("viewCount")?.toLongOrNull()
+    }.getOrNull()
+
     private fun player(videoId: String): JsonObject? {
         val now = System.currentTimeMillis()
         if (videoId in refused || now < offUntil) return null

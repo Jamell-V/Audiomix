@@ -1,0 +1,11 @@
+name: Test play counts
+on:
+  push:
+    branches: [test-plays]
+jobs:
+  shots:
+    uses: ./.github/workflows/shots.yml
+    permissions:
+      contents: write
+    with:
+      list: .github/artist.txt

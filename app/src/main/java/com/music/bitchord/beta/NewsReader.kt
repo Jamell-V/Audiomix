@@ -1,5 +1,10 @@
 package com.music.bitchord.beta
 
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.material.icons.rounded.ThumbDown
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.outlined.ThumbDown
+import androidx.compose.material.icons.outlined.ThumbUp
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -93,7 +98,7 @@ private fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
 }
 
 @Composable
-internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
+internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onAgency: () -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var article by remember(story.link) { mutableStateOf(News.ready(story)) }
@@ -134,7 +139,16 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                 }
             }
             item { Text(story.title, fontSize = (27 * NewsLook.scale).sp, lineHeight = (34 * NewsLook.scale).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline(), color = cs.onBackground) }
-            item { Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Underlined: it opens the agency's own page.
+                    Text(
+                        story.source, color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline,
+                        modifier = Modifier.weight(1f, fill = false).clickable(onClick = onAgency).padding(vertical = 6.dp),
+                    )
+                    ago(story.at).takeIf { it.isNotEmpty() }?.let { Text(" · $it", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                }
+            }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
             }
@@ -157,11 +171,32 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
                     Text("Loading the full story\u2026", Modifier.padding(start = 12.dp), color = cs.onSurfaceVariant)
                 } else Text("The full story couldn't load. Check your internet and open it again.", color = cs.onSurfaceVariant)
             }
+            if (article.blocks.any { it.picture == null }) item {
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                    val vote = NewsLook.vote(story.link)
+                    Choose("Like", if (vote == 1) Icons.Rounded.ThumbUp else Icons.Outlined.ThumbUp, vote == 1) { NewsLook.setVote(context, story, 1) }
+                    Choose("Dislike", if (vote == -1) Icons.Rounded.ThumbDown else Icons.Outlined.ThumbDown, vote == -1) { NewsLook.setVote(context, story, -1) }
+                }
+            }
         }
+        TopArrow(list, Modifier.align(Alignment.BottomEnd))
         if (following) CircularProgressIndicator(Modifier.align(Alignment.Center).size(34.dp), color = cs.primary, strokeWidth = 3.dp)
         }
     }
     picked?.let { p -> Tools(story, p, kind, { kind = it }) { picked = null } }
+}
+
+@Composable
+private fun Choose(label: String, icon: ImageVector, on: Boolean, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Row(
+        Modifier.height(44.dp).clip(CircleShape).background(if (on) cs.primary.copy(alpha = 0.2f) else cs.onBackground.copy(alpha = 0.06f))
+            .clickable(onClick = onClick).padding(horizontal = 20.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Icon(icon, null, tint = cs.onBackground, modifier = Modifier.size(18.dp))
+        Text(label, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground)
+    }
 }
 
 /** A paragraph drawn the way its publisher wrote it, with the reader's highlights over it. */

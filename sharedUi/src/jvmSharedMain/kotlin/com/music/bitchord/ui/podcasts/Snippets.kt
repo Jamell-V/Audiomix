@@ -75,7 +75,7 @@ internal fun openShowSnippets(show: PodcastShow, episodes: List<PodcastEpisode>)
 }
 
 /** A podcast subject's snippets, from its chart. */
-internal fun openPodcastSnippets(title: String, genre: Int?) = DiscoverEntry.openList(title) { add ->
+fun openPodcastSnippets(title: String, genre: Int?) = DiscoverEntry.openList(title) { add ->
     newestOf(Podcasts.top(genre).take(40).shuffled().take(14), add)
 }
 

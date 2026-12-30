@@ -1,4 +1,3 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-news; wait 100
-news; wait 45; shot
+snippetspop; wait 40; tap 92 80; wait 3

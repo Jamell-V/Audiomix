@@ -617,6 +617,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _lyricsChecked.value = true
     }
 
+    /** Audiomix: the name and photo last fetched, so the settings row is never left blank. */
+    private val accountMemory by lazy {
+        getApplication<Application>().getSharedPreferences("amx_account", android.content.Context.MODE_PRIVATE)
+    }
+    private var accountJob: Job? = null
+
     private val _account = MutableStateFlow<Account?>(null)
     val account: StateFlow<Account?> = _account.asStateFlow()
 
@@ -1716,13 +1722,49 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun onHomeShown() {
         // Audiomix: tapping Home never changes the page; only a pull does.
         homeStale = false
+        if (_signedIn.value && _account.value == null && accountJob?.isActive != true) loadAccount()
+    }
+
+    private fun savedAccount(): Account? {
+        val key = listenerKey() ?: "single"
+        accountMemory.getString("$key.name", null)?.let {
+            return Account(
+                name = it,
+                email = accountMemory.getString("$key.email", "").orEmpty(),
+                thumbnailUrl = accountMemory.getString("$key.photo", null),
+            )
+        }
+        val session = authStore.activeSession ?: return null
+        val profile = session.profiles.firstOrNull { it.profileId == authStore.activeProfileId }
+        val name = listOfNotNull(profile?.name, session.name).firstOrNull { it.isNotBlank() && it != "Personal" } ?: return null
+        return Account(name = name, email = session.email.orEmpty(), thumbnailUrl = profile?.avatar)
+    }
+
+    private fun rememberAccount(account: Account) {
+        val key = listenerKey() ?: "single"
+        accountMemory.edit()
+            .putString("$key.name", account.name)
+            .putString("$key.email", account.email)
+            .putString("$key.photo", account.thumbnailUrl)
+            .apply()
     }
 
     private fun loadAccount() {
         val identity = listenerKey()
-        viewModelScope.launch {
-            val account = YtMusicRepository.account().getOrNull()
+        if (_account.value == null) _account.value = savedAccount()
+        accountJob?.cancel()
+        accountJob = viewModelScope.launch {
+            // One failed request used to leave no name or photo until the app was restarted.
+            var fetched: Account? = null
+            for (pause in longArrayOf(0, 3_000, 8_000, 20_000, 60_000)) {
+                delay(pause)
+                if (identity != listenerKey() || !_signedIn.value) return@launch
+                fetched = YtMusicRepository.account().getOrNull()
+                if (fetched != null) break
+            }
             if (identity != listenerKey()) return@launch
+            val account = fetched ?: return@launch
+            rememberAccount(account)
             _account.value = account
             // A channel picked in the in-app browser arrives as ids and nothing
             // else — the page's `ytcfg` never says what the channel is called.
@@ -4241,6 +4283,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         viewModelScope.launch { runCatching { com.music.bitchord.data.listentogether.ListenTogether.leaveParty() } }
         authStore.signOut()
+        accountMemory.edit().clear().apply()
         listenerCache.clear()
         Innertube.cookie = null
         // The mirror image: verdicts reached with a session in hand say nothing

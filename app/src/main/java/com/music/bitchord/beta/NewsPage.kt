@@ -112,6 +112,8 @@ internal fun ago(at: Long): String {
 /** Whether News is up, and what the app needs to do to have it. */
 object NewsNav {
     var open by mutableStateOf(false)
+    /** A story to open straight into, from a card on Home. */
+    var first: Story? = null
     private val hosts = androidx.compose.runtime.mutableStateListOf<Any>()
 
     fun init(app: android.content.Context) {
@@ -142,7 +144,7 @@ object NewsNav {
 internal fun NewsScreen() {
     val context = LocalContext.current
     remember { NewsLook.load(context); Marks.load(context); News.tidy(context); News.turn++; true }
-    val pages = remember { mutableStateListOf<Any>() }
+    val pages = remember { mutableStateListOf<Any>().also { list -> NewsNav.first?.let { list.add(it); NewsLook.markRead(context, it); NewsNav.first = null } } }
     // 0 nothing, 1 subjects, 2 the reading look.
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }

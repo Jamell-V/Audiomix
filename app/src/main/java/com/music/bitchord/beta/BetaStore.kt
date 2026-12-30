@@ -42,6 +42,8 @@ object BetaStore {
         com.music.bitchord.ui.podcasts.ShowExtras.row = { ShowRow(it) }
         com.music.bitchord.ui.podcasts.ShowExtras.pdf = { PdfButton(it) }
         com.music.bitchord.ui.screens.NewsEntry.open = { NewsNav.open = true }
+        com.music.bitchord.ui.screens.HomeSlots.radio = { slot, round -> HomeRadioCard(slot, round) }
+        com.music.bitchord.ui.screens.HomeSlots.news = { slot, round -> HomeNewsCard(slot, round) }
         com.music.bitchord.ui.screens.RadioEntry.open = { BetaNav.radio = true }
         // The News and Live Radio cards carry real pictures.
         com.music.bitchord.ui.screens.NewsEntry.picture = {

@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.ExperimentalTextApi
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import com.music.bitchord.R
@@ -21,7 +22,13 @@ internal object NewsLook {
     const val SMALLEST = 0.85f
     const val LARGEST = 1.6f
     val fonts = listOf("App" to 0, "Manrope" to R.font.prism_manrope, "Serif" to R.font.prism_fraunces,
-        "Easy read" to R.font.prism_atkinson_hyperlegible_next, "Rounded" to R.font.prism_nunito, "Outfit" to R.font.prism_outfit)
+        "Easy read" to R.font.prism_atkinson_hyperlegible_next, "Rounded" to R.font.prism_nunito, "Outfit" to R.font.prism_outfit,
+        "Times" to R.font.news_gelasio, "BBC style" to R.font.news_source_sans, "Bitter" to R.font.news_bitter)
+    private const val TIMES = 6
+    private val slanted = mapOf(
+        R.font.news_gelasio to R.font.news_gelasio_italic, R.font.news_source_sans to R.font.news_source_sans_italic,
+        R.font.news_bitter to R.font.news_bitter_italic,
+    )
     val papers = listOf("Same as app", "Light", "Dim", "Black", "White")
 
     var layout by mutableStateOf(0)
@@ -50,7 +57,7 @@ internal object NewsLook {
         layout = p.getInt("layout", 0).coerceIn(layouts.indices)
         // Sizes chosen before the slider carry over.
         scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
-        font = p.getInt("font", 0).coerceIn(fonts.indices)
+        font = p.getInt("font", TIMES).coerceIn(fonts.indices)
         paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
             val rows = JSONArray(readFile(context).readText())
@@ -90,6 +97,12 @@ internal object NewsLook {
 
     @OptIn(ExperimentalTextApi::class)
     fun family(i: Int): FontFamily? = fonts[i].second.takeIf { it != 0 }?.let { res ->
-        FontFamily(listOf(400, 500, 600, 700, 800).map { Font(res, FontWeight(it), variationSettings = FontVariation.Settings(FontVariation.weight(it))) })
+        fun cuts(from: Int, style: FontStyle) = listOf(400, 500, 600, 700, 800).map {
+            Font(from, FontWeight(it), style, variationSettings = FontVariation.Settings(FontVariation.weight(it)))
+        }
+        FontFamily(cuts(res, FontStyle.Normal) + slanted[res]?.let { cuts(it, FontStyle.Italic) }.orEmpty())
     }
+
+    /** Headlines: the Times look sets them in a newspaper face of their own. */
+    fun headline(): FontFamily? = if (font == TIMES) FontFamily(Font(R.font.news_schola_bold, FontWeight.Bold), Font(R.font.news_schola_bold, FontWeight.ExtraBold)) else family(font)
 }

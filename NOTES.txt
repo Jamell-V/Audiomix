@@ -1,2 +1,3 @@
-Pictures spread through stories, never stacked or repeated
-Captions under pictures
+Article text is normal again, with a Bold switch under Aa
+No more dark strips by the status bar
+Gentler italics on captions

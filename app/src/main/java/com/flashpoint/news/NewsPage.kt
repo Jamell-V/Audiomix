@@ -126,7 +126,7 @@ internal fun NewsScreen() {
             Surface(Modifier.fillMaxSize(), color = cs.background) {
                 // Black is left plain so it stays truly black.
                 val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
-                Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
+                Box(Modifier.fillMaxSize().then(page)) {
                     FindHome()
                     var topic by remember { mutableStateOf(News.regions.first()) }
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
@@ -176,7 +176,7 @@ internal fun NewsScreen() {
                                 pulled = true; forced = true; asked++
                             }
                         },
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding(),
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
@@ -277,7 +277,7 @@ private fun Agency(source: String, list: LazyListState, start: String, onChoose:
     val shown = found?.let { (stories, under) -> stories.filter { News.whole(it) && (filter == "All" || under[filter]?.contains(it.link) == true) } }
     val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        Box(Modifier.fillMaxSize().then(page)) {
+        Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                 item {
                     Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -445,7 +445,8 @@ private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, co
         Column(
             Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface).glassPane(shape)
                 // Taps on the panel stay on the panel.
-                .clickable(interactionSource = null, indication = null) {},
+                .clickable(interactionSource = null, indication = null) {}
+                .navigationBarsPadding(),
         ) {
             // The handle and title can be dragged down to put the panel away.
             Column(
@@ -534,6 +535,14 @@ internal fun ReadingLook() {
         )
         Choice(false, Modifier.size(42.dp), { NewsLook.setScale(context, NewsLook.scale + 0.05f) }) {
             Text("A", color = cs.onSurface, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+    Heading("Article text")
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(false to "Normal", true to "Bold").forEach { (on, name) ->
+            Choice(NewsLook.bold == on, Modifier.weight(1f).height(44.dp), { NewsLook.setBold(context, on) }) {
+                Text(name, color = cs.onSurface, fontSize = 13.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
+            }
         }
     }
     Heading("Font")

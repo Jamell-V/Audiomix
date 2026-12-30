@@ -261,6 +261,7 @@ fun SettingsScreen(
     onSignOut: () -> Unit,
     onSwitchAccount: () -> Unit = {},
     onAccountScrobbling: () -> Unit,
+    onListenTogether: () -> Unit = {},
     onEqualizer: () -> Unit,
     onOpenReplay: () -> Unit,
     onLyricsSources: () -> Unit,
@@ -687,6 +688,22 @@ fun SettingsScreen(
             // when their rows answer here instead (below).
             if (section == null && !searching) {
                 SettingsAccount(signedIn, account, onSignIn, onSwitchAccount, onSignOut)
+                val fireContext = androidx.compose.ui.platform.LocalContext.current
+                val fireOn = com.music.bitchord.ui.components.FireEffect.on(fireContext)
+                SettingsGroup(topSpacing = 12.dp) {
+                    SettingsRow(
+                        icon = com.music.bitchord.ui.icons.SfIcons.Person,
+                        title = stringResource(R.string.listen_together),
+                        onClick = onListenTogether,
+                    )
+                    SettingsRow(
+                        icon = com.music.bitchord.ui.icons.AmxMenuIcons.Fire,
+                        title = "Fire effect",
+                        subtitle = "Flames when you tap the fire button",
+                        trailing = { IosSwitch(checked = fireOn, onCheckedChange = { com.music.bitchord.ui.components.FireEffect.set(fireContext, it) }) },
+                        onClick = { com.music.bitchord.ui.components.FireEffect.set(fireContext, !fireOn) },
+                    )
+                }
                 SettingsMainList(onOpen = onOpenSection)
             }
             if (section == SettingsCategory.PLAYBACK) {

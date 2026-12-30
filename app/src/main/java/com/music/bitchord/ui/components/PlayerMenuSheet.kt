@@ -229,13 +229,10 @@ fun PlayerMenuSheet(
                                 )
                             }
                             Spacer(Modifier.width(10.dp))
-                            MenuCircleButton(
-                                icon = if (liked) SfIcons.HeartFill else SfIcons.Heart,
-                                active = liked,
-                            ) { onToggleLike(s) }
+                            FireButton(liked) { onToggleLike(s) }
                             if (onShare != null) {
                                 Spacer(Modifier.width(8.dp))
-                                MenuCircleButton(icon = SfIcons.Share) { onShare(s) }
+                                MenuCircleButton(icon = com.music.bitchord.ui.icons.AmxMenuIcons.Send) { onShare(s) }
                             }
                         }
                     }

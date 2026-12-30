@@ -1,4 +1,4 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-iconpage; wait 90
-iconpage; wait 15; shot
+settings; wait 90
+settings; wait 15; shot

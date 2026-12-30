@@ -9,6 +9,8 @@ import androidx.compose.ui.layout.ContentScale
 import com.music.bitchord.R
 
 import android.net.Uri
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.foundation.layout.heightIn
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -489,39 +491,14 @@ fun SongActionsMenu(
                     )
                     Toast.makeText(context, R.string.menu_report_copied, Toast.LENGTH_SHORT).show()
                 }
-                GroupedMenuQuickCircles {
-                    GroupedMenuQuickCircle(
-                        icon = if (RadioButton.on == song.videoId) SfIcons.Check else SfIcons.Radio,
-                        label = when (song.videoId) {
-                            RadioButton.loading -> "Finding"
-                            RadioButton.on -> "Radio on"
-                            else -> stringResource(R.string.menu_radio)
-                        },
-                        ring = if (RadioButton.loading == song.videoId) 0f else null,
-                        on = RadioButton.on == song.videoId,
-                    ) { radio() }
-                    DownloadCircle(song, isOffline, onDownload)
-                    GroupedMenuQuickCircle(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist), opens = true) { onAddToPlaylist() }
-                    if (showSleepTimer) {
-                        GroupedMenuQuickCircle(SfIcons.SleepTimer, stringResource(R.string.menu_sleep), opens = true) { pickingSleepTimer = true }
-                    }
-                }
-
                 var hidden by remember { mutableStateOf(MenuHidden.hidden(context)) }
-                var tagging by remember(song.videoId) { mutableStateOf(false) }
                 var editing by remember { mutableStateOf(false) }
-                val tags = remember(song.videoId, tagging) { SongTags.of(context, song.videoId) }
-                if (tagging) TagDialog(song, onPlayTagged) { tagging = false }
 
                 val songRows = buildList {
-                    add(PlayerRow("tags", stringResource(R.string.menu_add_tag), SfIcons.Label, value = tags.joinToString().ifEmpty { null }) { tagging = true })
-                    song.albumId?.let { id -> add(PlayerRow("album", stringResource(R.string.menu_go_to_album), SfIcons.Album) { onOpenAlbum(id) }) }
-                    song.artistId?.let { id ->
-                        val label = if (song.artist.isNotBlank()) stringResource(R.string.menu_go_to, song.artist) else stringResource(R.string.menu_go_to_artist, "")
-                        add(PlayerRow("artist", label, SfIcons.Person) { onOpenArtist(id) })
-                    }
-                    add(PlayerRow("dislike", stringResource(R.string.menu_not_for_me), BrokenHeart.Outline, active = disliked, onClick = onToggleDislike))
+                    song.artistId?.let { id -> add(PlayerRow("artist", "Go to artist", SfIcons.Person) { onOpenArtist(id) }) }
+                    song.albumId?.let { id -> add(PlayerRow("album", "Go to album", SfIcons.Album) { onOpenAlbum(id) }) }
                     add(PlayerRow("details", stringResource(R.string.menu_song_details), SfIcons.Info) { showingSongInfo = true })
+                    add(PlayerRow("dislike", "Skip this", com.music.bitchord.ui.icons.AmxMenuIcons.Skip, active = disliked, onClick = onToggleDislike))
                     if (!fromQueue) {
                         add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) SfIcons.Check else SfIcons.PlayNext, onClick = next))
                         add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) SfIcons.Check else SfIcons.PlayLast, onClick = queue))
@@ -529,14 +506,13 @@ fun SongActionsMenu(
                 }
                 val level = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value
                 val lyricRows = buildList {
-                    onSing?.let { add(PlayerRow("sing", stringResource(R.string.menu_sing), SfIcons.Artist, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
+                    onSing?.let { add(PlayerRow("sing", "Sing", SfIcons.Artist, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
+                    onOutput?.let { add(PlayerRow("output", "Connect", com.music.bitchord.ui.icons.AmxMenuIcons.Connect, onClick = it)) }
                     onLyricsSource?.let { add(PlayerRow("source", stringResource(R.string.menu_lyrics_source), SfIcons.Notes, onClick = it)) }
                     onLyricsOffset?.let { add(PlayerRow("timing", stringResource(R.string.menu_lyrics_timing), SfIcons.Clock, onClick = it)) }
                 }
                 val playingRows = buildList {
-                    onOutput?.let { add(PlayerRow("output", "Play on a speaker or TV", SfIcons.SurroundSound, onClick = it)) }
                     onImmersive?.let { add(PlayerRow("immersive", "Immersive mode", SfIcons.Fullscreen, onClick = it)) }
-                    onListenTogether?.let { add(PlayerRow("together", stringResource(R.string.listen_together), SfIcons.Person, onClick = it)) }
                 }
                 val groups = listOf(
                     stringResource(R.string.menu_this_song) to songRows,
@@ -544,22 +520,52 @@ fun SongActionsMenu(
                     "Playing" to playingRows,
                 )
 
-                @Composable
-                fun draw(row: PlayerRow) = ActionRow(
-                    icon = row.icon, label = row.label, value = row.value,
-                    tint = if (row.active) palette.accent else null, accent = palette.accent, onClick = row.onClick,
-                )
+                // Four tiles first, two by two.
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MenuTile(
+                            if (RadioButton.on == song.videoId) SfIcons.Check else SfIcons.Radio,
+                            when (song.videoId) {
+                                RadioButton.loading -> "Finding"
+                                RadioButton.on -> "Radio on"
+                                else -> stringResource(R.string.menu_radio)
+                            },
+                            busy = RadioButton.loading == song.videoId,
+                        ) { radio() }
+                        DownloadTile(song, isOffline, onDownload)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        MenuTile(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
+                        if (showSleepTimer) {
+                            MenuTile(com.music.bitchord.ui.icons.AmxMenuIcons.Timer, "Timer", value = sleepTimerStatus()) { pickingSleepTimer = true }
+                        } else {
+                            Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
                 groups.forEach { (title, rows) ->
                     val shown = rows.filter { it.key !in hidden }
                     if (shown.isNotEmpty()) {
                         GroupedMenuSectionLabel(title)
-                        GroupedMenuCard { shown.forEach { draw(it) } }
+                        GroupedMenuCard {
+                            shown.chunked(2).forEach { pair ->
+                                Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+                                    pair.forEach { MenuCell(it.icon, it.label, it.value, it.active, it.onClick) }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
+                        }
                     }
                 }
-                GroupedMenuSectionLabel("")
-                GroupedMenuCard {
-                    onPlayerSettings?.let { ActionRow(icon = SfIcons.Sliders, label = "Player settings", accent = palette.accent, onClick = it) }
-                    ActionRow(icon = SfIcons.Pencil, label = "Edit this menu", accent = palette.accent) { editing = true }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 18.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    onPlayerSettings?.let { MenuPill(com.music.bitchord.ui.icons.AmxMenuIcons.Settings, "Settings", it) }
+                    MenuPill(com.music.bitchord.ui.icons.AmxMenuIcons.Menu, "Menu") { editing = true }
                 }
                 if (editing) EditMenuDialog(
                     groups.flatMap { it.second }.map { it.key to it.label }, hidden,
@@ -1213,4 +1219,103 @@ private const val SHOW_PLAYER_EXTRAS = false
 object RadioButton {
     var loading by androidx.compose.runtime.mutableStateOf<String?>(null)
     var on by androidx.compose.runtime.mutableStateOf<String?>(null)
+}
+
+/** The menu's icon colours: the chosen Material colour, on a tint of itself. */
+@Composable
+private fun menuTones(): Pair<Color, Color> {
+    val tone = accentNow
+    val dark = iosMenuColors().dark
+    val accent = if (dark) androidx.compose.ui.graphics.lerp(tone, Color.White, 0.5f) else tone
+    val rest = androidx.compose.ui.graphics.lerp(MaterialTheme.colorScheme.background, tone, if (dark) 0.45f else 0.16f)
+    return accent to rest
+}
+
+@Composable
+private fun MenuChip(icon: ImageVector, size: Int, active: Boolean = false, busy: Boolean = false) {
+    val (accent, rest) = menuTones()
+    val glyph = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White
+    androidx.compose.foundation.layout.Box(
+        Modifier.size(size.dp).clip(RoundedCornerShape((size * 0.34f).dp)).background(if (active) accent else rest),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (busy) CircularProgressIndicator(Modifier.size((size - 8).dp), color = accent, strokeWidth = 2.dp)
+        Icon(icon, contentDescription = null, tint = glyph, modifier = Modifier.size((size * 0.55f).dp))
+    }
+}
+
+/** One of the four tiles across the top of the player's menu. */
+@Composable
+private fun RowScope.MenuTile(icon: ImageVector, label: String, value: String? = null, busy: Boolean = false, onClick: () -> Unit) {
+    val g = LocalGroupedMenu.current ?: return
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier.weight(1f).height(62.dp).clip(shape).background(g.card).clickable(onClick = onClick).padding(horizontal = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MenuChip(icon, 40, busy = busy)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = iosMenuColors().label, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (value != null) Text(value, color = menuTones().first, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.DownloadTile(song: Song, isOffline: Boolean, onDownload: () -> Unit) {
+    val active by Downloads.active.collectAsStateWithLifecycle()
+    val saved by Downloads.saved.collectAsStateWithLifecycle()
+    val state = active[song.videoId]
+    val done = state == null && (isOffline || saved[song.videoId] != null)
+    MenuTile(
+        icon = when {
+            done -> SfIcons.Downloaded
+            state is DownloadState.Queued || state is DownloadState.Running -> androidx.compose.material.icons.Icons.Rounded.Close
+            state is DownloadState.Failed -> SfIcons.ErrorOutline
+            else -> SfIcons.Download
+        },
+        label = when (state) {
+            is DownloadState.Running -> if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else "Starting"
+            DownloadState.Queued -> "Waiting"
+            is DownloadState.Failed -> stringResource(R.string.retry)
+            null -> if (done) "Saved" else stringResource(R.string.menu_download)
+        },
+        busy = state is DownloadState.Queued || state is DownloadState.Running,
+    ) {
+        when {
+            state is DownloadState.Queued || state is DownloadState.Running -> Downloads.cancel(song.videoId)
+            !done -> onDownload()
+        }
+    }
+}
+
+/** Half a row of a menu card: a small icon tile and its name. */
+@Composable
+private fun RowScope.MenuCell(icon: ImageVector, label: String, value: String?, active: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.weight(1f).heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).clickable(onClick = onClick).padding(horizontal = 6.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MenuChip(icon, 34, active)
+        Spacer(Modifier.width(9.dp))
+        Column(Modifier.weight(1f)) {
+            Text(label, color = iosMenuColors().label, fontSize = 13.5.sp, lineHeight = 16.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (value != null) Text(value, color = menuTones().first, fontSize = 12.sp, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun RowScope.MenuPill(icon: ImageVector, label: String, onClick: () -> Unit) {
+    val g = LocalGroupedMenu.current ?: return
+    Row(
+        Modifier.weight(1f).height(52.dp).clip(androidx.compose.foundation.shape.CircleShape).background(g.card).clickable(onClick = onClick),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = menuTones().first, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(9.dp))
+        Text(label, color = iosMenuColors().label, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+    }
 }

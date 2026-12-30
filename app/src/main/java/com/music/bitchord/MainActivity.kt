@@ -3777,6 +3777,7 @@ private fun BitChordApp(
                                 onSignOut = { com.music.bitchord.ui.components.AccountPages.open = com.music.bitchord.ui.components.AccountPages.SIGN_OUT },
                                 onSwitchAccount = { com.music.bitchord.ui.components.AccountPages.open = com.music.bitchord.ui.components.AccountPages.SWITCH },
                                 onAccountScrobbling = { navigator.push(AppRoute.AccountScrobbling) },
+                                onListenTogether = { navigator.push(AppRoute.ListenTogether) },
                                 onEqualizer = { navigator.push(AppRoute.Equalizer) },
                                 onOpenReplay = {
                                     replayLandingPage = ReplayStoryPage.INTRO

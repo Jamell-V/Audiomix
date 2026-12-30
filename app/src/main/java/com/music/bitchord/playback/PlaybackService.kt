@@ -1212,6 +1212,7 @@ class PlaybackService : MediaLibraryService() {
             // The player this fired on, which is by definition the one the
             // session is currently pointed at.
             val exoPlayer = player ?: return
+            if (state == Player.STATE_BUFFERING) watchStart(exoPlayer)
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
                 // The queue ran dry, so no transition will ever close the last
@@ -1947,7 +1948,13 @@ class PlaybackService : MediaLibraryService() {
         // cannot open at all. A DSD file leaves the extractor as float PCM.
         mediaSourceFactory = DefaultMediaSourceFactory(
             MusicOnlyPlayback.holdingFactory(AudioCache.playbackFactory(defaultDataSourceFactory)),
-            DsdExtractorsFactory(),
+            // Audiomix: a podcast's MP3 often carries no seek table; read it as
+            // constant bitrate so it has a length and can be moved through.
+            DsdExtractorsFactory(
+                androidx.media3.extractor.DefaultExtractorsFactory()
+                    .setConstantBitrateSeekingEnabled(true)
+                    .setConstantBitrateSeekingAlwaysEnabled(true),
+            ),
         )
             .setLoadErrorHandlingPolicy(PermanentAwareLoadErrorPolicy())
         // The watch, when it is the speaker, reads tracks through this same chain.
@@ -4450,6 +4457,30 @@ class PlaybackService : MediaLibraryService() {
      * @param alreadyAudible whether the track was already sounding when it
      *   became current, which is only true of a crossfade handoff.
      */
+    private var startWatch: kotlinx.coroutines.Job? = null
+    private var startRetried: String? = null
+
+    /**
+     * Audiomix: a song still not started after a few seconds is asked for again,
+     * once, so it never needs a second tap.
+     */
+    private fun watchStart(exoPlayer: ExoPlayer) {
+        val id = exoPlayer.currentMediaItem?.mediaId ?: return
+        if (exoPlayer.currentPosition > 1_000 || id == startRetried) return
+        startWatch?.cancel()
+        startWatch = scope.launch {
+            kotlinx.coroutines.delay(START_RETRY_MS)
+            val live = player ?: return@launch
+            if (live !== exoPlayer || live.currentMediaItem?.mediaId != id || !live.playWhenReady) return@launch
+            if (live.playbackState != Player.STATE_BUFFERING || live.currentPosition > 1_000) return@launch
+            if (crossfade?.isTransitioning() == true) return@launch
+            startRetried = id
+            live.stop()
+            live.prepare()
+            live.play()
+        }
+    }
+
     private fun onTrackBecameCurrent(
         mediaItem: MediaItem?,
         previousEnded: Boolean,
@@ -10992,6 +11023,7 @@ class PlaybackService : MediaLibraryService() {
          * long as the song plays. The web player's watchdog does the same.
          */
         const val AUTOPLAY_WATCHDOG_MS = 15_000L
+        const val START_RETRY_MS = 7_000L
 
         /**
          * How long AutoPlay waits for the party to echo back the tracks it just

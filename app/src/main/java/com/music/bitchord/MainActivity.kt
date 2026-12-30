@@ -981,6 +981,11 @@ private fun BitChordApp(
     val selectedMoodGenre by viewModel.selectedMoodGenre.collectAsStateWithLifecycle()
     val moodGenreShelves by viewModel.moodGenreShelves.collectAsStateWithLifecycle()
     val libraryState by viewModel.library.collectAsStateWithLifecycle()
+    // Browse and Search are filled once, shortly after the app opens, not when first visited.
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(2_000)
+        viewModel.onExploreShown()
+    }
     // Artist and playlist pages from your library and Home are saved before they are tapped.
     val homeForPages by viewModel.home.collectAsStateWithLifecycle()
     LaunchedEffect(libraryState, homeForPages) {
@@ -1263,6 +1268,8 @@ private fun BitChordApp(
         }
     }
     val controller = rememberMediaController()
+    // Audiomix: a song tapped before the player is connected waits for it.
+    val latestController = androidx.compose.runtime.rememberUpdatedState(controller)
     val player = rememberPlayerState(controller)
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
@@ -1780,7 +1787,10 @@ private fun BitChordApp(
         activeRadioSeed = null
         scope.launch {
             if (refusedByHost()) return@launch
-            val c = controller ?: return@launch
+            val c = kotlinx.coroutines.withTimeoutOrNull(8_000) {
+                while (latestController.value == null) kotlinx.coroutines.delay(50)
+                latestController.value
+            } ?: return@launch
             val currentTimeline = player.queue.takeIf { it.size == c.mediaItemCount }
                 ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
             val currentIndex = c.currentMediaItemIndex
@@ -3098,21 +3108,9 @@ private fun BitChordApp(
             currentPlaybackSong = { controller?.currentMediaItem?.toSong() },
             onBlockedControl = showHostOnlyNotice,
             onSeekFraction = { fraction ->
-                controller?.let { player ->
-                    // Read at the moment of the seek, not from the
-                    // polled snapshot the screen draws with: a track
-                    // change updates the current item before it updates
-                    // the duration, so a fraction dropped seconds after
-                    // a transition would otherwise be scaled by the
-                    // previous song's length.
-                    val duration = player.duration
-                    if (duration > 0) {
-                        player.seekTo(
-                            (fraction * duration).toLong()
-                                .coerceIn(0L, (duration - SEEK_END_GUARD_MS).coerceAtLeast(0L)),
-                        )
-                    }
-                }
+                // Read at the moment of the seek, not from the polled snapshot the
+                // screen draws with: a track change updates the current item first.
+                controller?.seekToFraction(fraction)
             },
             onSeek = { target ->
                 controller?.let { player ->
@@ -7384,6 +7382,9 @@ private suspend fun findArtistId(name: String, videoId: String?): String? {
 
 /** Moves to a place along the song, read from the player so it matches the track playing now. */
 private fun androidx.media3.common.Player.seekToFraction(fraction: Float) {
-    val length = duration
+    // Audiomix: a podcast whose file does not say its length uses the listing's.
+    val length = duration.takeIf { it > 0 }
+        ?: currentMediaItem?.toSong()?.durationText?.let { com.music.bitchord.data.sources.TrackMatcher.secondsOf(it) }?.times(1000L)
+        ?: 0L
     if (length > 0) seekTo((fraction * length).toLong().coerceIn(0L, (length - SEEK_END_GUARD_MS).coerceAtLeast(0L)))
 }

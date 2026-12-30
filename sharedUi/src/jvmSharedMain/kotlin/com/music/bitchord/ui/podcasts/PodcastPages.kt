@@ -882,13 +882,16 @@ internal suspend fun preloadPodcasts() {
 fun SpokenSearch(query: String, books: Boolean, modifier: Modifier, bottom: androidx.compose.ui.unit.Dp) {
     var shows by androidx.compose.runtime.remember(books) { androidx.compose.runtime.mutableStateOf<List<PodcastShow>?>(null) }
     var readings by androidx.compose.runtime.remember(books) { androidx.compose.runtime.mutableStateOf<List<Song>?>(null) }
+    var busy by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     androidx.compose.runtime.LaunchedEffect(query, books) {
+        busy = query.isNotEmpty()
         // What is on screen stays until the new answer is here, so nothing flashes.
         if (books) {
             if (query.isEmpty()) { readings = emptyList(); return@LaunchedEffect }
             readings = null
             kotlinx.coroutines.delay(200)
             com.music.bitchord.data.LongForm.quick("$query audiobook") { songs -> readings = songs }
+            busy = false
         } else {
             if (query.isEmpty()) {
                 shows = runCatching { Podcasts.top(null) }.getOrDefault(emptyList()).take(40)
@@ -898,8 +901,11 @@ fun SpokenSearch(query: String, books: Boolean, modifier: Modifier, bottom: andr
             kotlinx.coroutines.delay(200)
             val answer = runCatching { Podcasts.quick(query) }.getOrDefault(emptyList())
             if (answer.isNotEmpty() || shows == null) shows = answer
+            busy = false
         }
     }
+    // The covers are asked for with the names, so no square sits empty.
+    androidx.compose.runtime.LaunchedEffect(shows) { shows?.let { list -> com.music.bitchord.ui.components.CoverWarm.warm(list.take(20).map { it.art }) } }
     val known = androidx.compose.runtime.remember(query, books) {
         if (!books) emptyList()
         else if (query.isEmpty()) famousBooks("All audiobooks")
@@ -907,11 +913,12 @@ fun SpokenSearch(query: String, books: Boolean, modifier: Modifier, bottom: andr
             .filter { it.title.contains(query, true) || it.author.contains(query, true) }
     }
     androidx.compose.foundation.lazy.LazyColumn(modifier, contentPadding = PaddingValues(bottom = bottom)) {
+        if (busy) item(key = "spinner") { com.music.bitchord.ui.components.SoftSpinnerLine() }
         if (books) {
             if (query.isEmpty()) item { Head("Popular audiobooks") }
             items(known, key = { "k:" + it.title }) { BookLine(it) }
             val songs = readings
-            if (songs == null) item { Note("Searching\u2026") }
+            if (songs == null) Unit
             else if (songs.isNotEmpty()) {
                 item { Head("Full recordings") }
                 items(songs, key = { "r:" + it.videoId }) { song ->
@@ -922,11 +929,11 @@ fun SpokenSearch(query: String, books: Boolean, modifier: Modifier, bottom: andr
         } else {
             val found = shows
             if (query.isEmpty()) item { Head("Popular podcasts") }
-            if (found == null) item { Note("Searching\u2026") }
+            if (found == null) { if (!busy) item(key = "spinner-top") { com.music.bitchord.ui.components.SoftSpinnerLine() } }
             else if (found.isEmpty()) item { Note("No podcasts found.") }
             else items(found, key = { "p:" + it.id }) { show ->
                 Row(Modifier.fillMaxWidth().clickable { PodcastNav.open(PodcastPage.Show(show)) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FramedCover(show.art, null, Modifier.size(56.dp), 226, 4.dp)
+                    FramedCover(show.art, null, Modifier.size(56.dp), 544, 4.dp)
                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
                         Text(show.title, color = ink(), fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text("Podcast \u2022 ${show.author}", color = soft(), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)

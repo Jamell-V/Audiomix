@@ -3170,6 +3170,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             songs = UiState.Loading,
             type = resolved,
         )
+        // Kept so the page is finished and saved even if it is closed while still loading.
+        val pushed = _detailStack.value.last()
         viewModelScope.launch {
             var sections = emptyList<HomeShelf>()
             // Callers that open an artist from a track — the player, the
@@ -3331,6 +3333,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val byName = runCatching { YtMusicRepository.songsBy(title) }.getOrNull().orEmpty()
                 if (byName.isNotEmpty()) state = UiState.Success(byName)
             }
+            fun DetailPage.filled() = copy(
+                songs = state,
+                sections = sections,
+                thumbnailUrl = artwork ?: this.thumbnailUrl,
+                title = name ?: this.title,
+                subtitle = credit ?: this.subtitle,
+                suggestedSongs = suggested,
+                continuation = more,
+                library = library,
+                description = description,
+                subscriberCountText = subscriberCountText,
+                monthlyListenerCount = monthlyListenerCount,
+                subscription = subscription,
+            )
             // Update by id — the user may have pushed another page meanwhile.
             // A page showing its downloaded copy takes only a real listing: a
             // failed or empty fetch leaves the downloaded tracks up.
@@ -3339,30 +3355,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     (it.songs is UiState.Loading || (early != null && it.songs === early && state is UiState.Success) ||
                         ((onDevice.isNotEmpty() || (seen != null && it.songs === seen.songs)) && state is UiState.Success))
                 ) {
-                    it.copy(
-                        songs = state,
-                        sections = sections,
-                        thumbnailUrl = artwork ?: it.thumbnailUrl,
-                        title = name ?: it.title,
-                        subtitle = credit ?: it.subtitle,
-                        suggestedSongs = suggested,
-                        continuation = more,
-                        library = library,
-                        description = description,
-                        subscriberCountText = subscriberCountText,
-                        monthlyListenerCount = monthlyListenerCount,
-                        subscription = subscription,
-                    )
+                    it.filled()
                 } else {
                     it
                 }
             }
-            if (state is UiState.Success) {
-                _detailStack.value.lastOrNull { it.browseId == browseId }?.let {
-                    seenPages[browseId] = it
-                    if (!browseId.startsWith("local:") && browseId.removePrefix("VL") != "LM") {
-                        viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.PageStore.save(getApplication(), it) }
-                    }
+            val got = state
+            if (got is UiState.Success) {
+                val done = _detailStack.value.lastOrNull { it.browseId == browseId } ?: pushed.filled()
+                seenPages[browseId] = done
+                com.music.bitchord.ui.components.CoverWarm.warm(
+                    listOf(done.thumbnailUrl) + got.data.take(12).map { it.thumbnailUrl } +
+                        done.sections.flatMap { it.items.take(6) }.map { it.thumbnailUrl },
+                )
+                if (!browseId.startsWith("local:") && browseId.removePrefix("VL") != "LM") {
+                    viewModelScope.launch(Dispatchers.IO) { com.music.bitchord.data.PageStore.save(getApplication(), done) }
                 }
             }
             // Only once the first page is on screen: [fillIn] appends to it,

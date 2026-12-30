@@ -44,8 +44,8 @@ object MusicOnlyPlayback {
     /** How long a row waits for its audio version before playing the video's own audio. */
     const val ANSWER_TIMEOUT_MS = 15_000L
 
-    /** The hold's own limit, past [ANSWER_TIMEOUT_MS]: nothing may wait on the service forever. */
-    private const val HOLD_LIMIT_MS = ANSWER_TIMEOUT_MS + 5_000L
+    /** Audiomix: a tapped song plays at once; it waits only this long for its audio version. */
+    private const val HOLD_LIMIT_MS = 2_000L
 
     /** Videos the listener switched to by hand from the player, which stay videos. */
     private val kept = MutableStateFlow<Set<String>>(emptySet())
@@ -103,7 +103,7 @@ object MusicOnlyPlayback {
     }
 
     private suspend fun awaitAnswer(videoId: String) {
-        withTimeoutOrNull(HOLD_LIMIT_MS) {
+        val answered = withTimeoutOrNull(HOLD_LIMIT_MS) {
             combine(
                 AppSettings.preferMusicOnly,
                 ListenTogether.state,
@@ -113,6 +113,8 @@ object MusicOnlyPlayback {
                 !on || party.inParty || videoId in keptNow || videoId in settledNow
             }.first { it }
         }
+        // Too slow: the video's own audio plays, and is not swapped mid-song.
+        if (answered == null) settle(videoId)
     }
 
     /** [upstream], except that a music video owed its answer does not open until it has one. */

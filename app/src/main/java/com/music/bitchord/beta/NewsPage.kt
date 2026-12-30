@@ -454,7 +454,7 @@ private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Un
 @Composable
 private fun Message(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
 
-/** Five little circles that fill one after another, with a small lift as each fills. */
+/** Five little circles with one smooth wave rolling through them. */
 @Composable
 private fun Loading() {
     val colour = MaterialTheme.colorScheme.primary
@@ -467,17 +467,14 @@ private fun Loading() {
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Canvas(Modifier.size(width = 92.dp, height = 22.dp)) {
-            val radius = 5.dp.toPx()
+            val radius = 4.6.dp.toPx()
             val gap = size.width / 5
-            // All five empty together at the end of each round.
-            val leaving = ((1f - turn) / 0.18f).coerceIn(0f, 1f)
+            // One wave rolls through the row without a break: each dot swells, rises and settles.
             repeat(5) { i ->
-                val at = (turn * 7f - i).coerceIn(0f, 1f)
-                val fill = at * at * (3f - 2f * at) * leaving
-                val lift = sin(at * PI).toFloat()
-                val centre = Offset(gap * i + gap / 2, size.height / 2 - 4.dp.toPx() * lift)
-                drawCircle(colour.copy(alpha = 0.22f), radius, centre)
-                drawCircle(colour, radius * fill * (1f + 0.25f * lift), centre)
+                val wave = (0.5f + 0.5f * sin(2 * PI * (turn - i * 0.13f) - PI / 2).toFloat())
+                val soft = wave * wave * (3f - 2f * wave)
+                val centre = Offset(gap * i + gap / 2, size.height / 2 + 3.dp.toPx() - 6.dp.toPx() * soft)
+                drawCircle(colour.copy(alpha = 0.3f + 0.7f * soft), radius * (0.7f + 0.45f * soft), centre)
             }
         }
         Text("Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)

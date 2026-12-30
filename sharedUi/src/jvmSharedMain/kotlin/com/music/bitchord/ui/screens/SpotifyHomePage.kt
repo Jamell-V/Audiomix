@@ -1313,6 +1313,9 @@ internal fun SpotifyHomePage(
     val show = ready && shownFor == round
     if (show) SideEffect { onScreen = next; onScreenTab = chosen; HomeShown.ready = true; savePage() }
     val page = if (show) next else if (onScreenTab == chosen) onScreen else emptyList()
+    // Every cover on Home is fetched at once, not as its card is scrolled to.
+    val every = music.flatMap { row -> row.second.take(12).mapNotNull { it.art } }
+    LaunchedEffect(every) { com.music.bitchord.ui.components.CoverWarm.warm(every) }
     // A new deal is shown only once its songs, lists and covers are all in.
     val arts = androidx.compose.runtime.rememberUpdatedState(music.take(10).flatMap { row -> row.second.take(3).mapNotNull { it.art } })
     val context = coil3.compose.LocalPlatformContext.current
@@ -1341,7 +1344,7 @@ internal fun SpotifyHomePage(
     Column(Modifier.fillMaxSize()) {
         ChipsBar(chosen, avatarUrl, onProfile)
         if (refreshing || (!show && page.isNotEmpty())) Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-            androidx.compose.material3.CircularProgressIndicator(Modifier.size(26.dp), color = Green, strokeWidth = 2.5.dp)
+            com.music.bitchord.ui.components.SoftSpinner(28.dp)
         }
         LazyColumn(state = listState, modifier = Modifier.fillMaxSize().softTop(listState), contentPadding = PaddingValues(top = 6.dp, bottom = bottomPadding)) {
             item(key = "extra") { headerExtra() }

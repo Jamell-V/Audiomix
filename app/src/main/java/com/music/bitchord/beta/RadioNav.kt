@@ -15,6 +15,12 @@ object RadioNav {
 
     fun init(app: android.content.Context) {
         com.music.bitchord.ui.screens.RadioEntry.open = { open = true }
+        // The Live Radio card carries a real station's picture.
+        com.music.bitchord.ui.screens.RadioEntry.picture = {
+            Radio.stations(app, Radio.trending, false).filter { it.logo != null }.take(8).firstNotNullOfOrNull { station ->
+                RadioArt.cover(app, station).takeIf { "-logo" in it.name }?.let { android.net.Uri.fromFile(it).toString() }
+            }
+        }
         com.music.bitchord.ui.LiveRadio.openLiked = {
             Radio.openOnLiked = true
             open = true

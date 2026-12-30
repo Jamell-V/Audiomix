@@ -18,6 +18,8 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.rounded.BusinessCenter
+import androidx.compose.material.icons.rounded.Biotech
+import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.MonitorHeart
@@ -105,6 +107,11 @@ object NewsNav {
 
     fun init(app: android.content.Context) {
         com.music.bitchord.ui.screens.NewsEntry.open = { open = true }
+        // The News card carries a photograph from a headline.
+        com.music.bitchord.ui.screens.NewsEntry.picture = {
+            val world = News.regions.first()
+            News.saved(app, world).ifEmpty { News.stories(app, world, false) }.firstNotNullOfOrNull { it.image }
+        }
         News.warm(app)
     }
 
@@ -125,7 +132,7 @@ object NewsNav {
 @Composable
 internal fun NewsScreen() {
     val context = LocalContext.current
-    remember { NewsLook.load(context); Marks.load(context); News.tidy(context); true }
+    remember { NewsLook.load(context); Marks.load(context); News.tidy(context); News.turn++; true }
     var story by remember { mutableStateOf<Story?>(null) }
     // 0 nothing, 1 subjects, 2 the reading look.
     var sheet by remember { mutableIntStateOf(0) }
@@ -174,7 +181,10 @@ internal fun NewsScreen() {
                         }
                     }
                     val all = stories
-                    val shown = if (showRead) NewsLook.read.toList() else all?.filter { !NewsLook.isRead(it.link) && News.whole(it) }
+                    val shown = if (showRead) NewsLook.read.toList()
+                    else all?.filter { !NewsLook.isRead(it.link) && News.whole(it) && (!topic.long || News.isLong(it)) }
+                        // Long reads come four at a time; a swipe down brings the next four.
+                        ?.let { if (topic.long) it.take(4) else it }
                     val pull = rememberPullToRefreshState()
                     PullToRefreshBox(
                         state = pull,
@@ -400,6 +410,7 @@ private val subjectIcons = mapOf(
     "Football" to Icons.Rounded.SportsSoccer, "Sports" to Icons.Rounded.EmojiEvents, "Music" to Icons.Rounded.MusicNote,
     "Film" to Icons.Rounded.Movie, "Business" to Icons.Rounded.BusinessCenter, "Technology" to Icons.Rounded.Devices,
     "Health" to Icons.Rounded.MonitorHeart, "Science" to Icons.Rounded.Science,
+    "Research" to Icons.Rounded.Biotech, "Blogs & Ideas" to Icons.Rounded.Lightbulb,
 )
 
 /** A small heading inside a panel. */

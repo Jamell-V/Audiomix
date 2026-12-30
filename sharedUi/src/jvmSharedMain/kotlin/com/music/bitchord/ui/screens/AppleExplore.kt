@@ -48,6 +48,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.Radio
+import kotlinx.coroutines.launch
 import com.music.bitchord.ui.podcasts.PodcastCategory
 import com.music.bitchord.ui.podcasts.PodcastNav
 import com.music.bitchord.ui.podcasts.PodcastPage
@@ -187,6 +200,55 @@ internal object ExploreCovers {
     }
 }
 
+/**
+ * One picture for each Browse card, fetched once and kept as a file, so the cards are
+ * full the moment they are seen and never wait on the network again.
+ */
+internal object TileArt {
+    private val gate = Semaphore(3)
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
+    private val kept = androidx.compose.runtime.mutableStateMapOf<String, java.io.File>()
+    private val folder by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_tiles").apply { mkdirs() } }
+    private fun file(t: ExploreTile) = java.io.File(folder, Integer.toHexString(t.query.hashCode()))
+
+    fun of(t: ExploreTile): java.io.File? = kept[t.query] ?: file(t).takeIf { it.length() > 0 }
+
+    /** Fetches every picture still missing, trying again for any that fail. */
+    fun fill(tiles: List<ExploreTile>) {
+        scope.launch {
+            repeat(4) { round ->
+                kotlinx.coroutines.coroutineScope {
+                    tiles.filter { of(it) == null }.forEach { t -> launch { gate.withPermit { keep(t) } } }
+                }
+                if (tiles.all { of(it) != null }) return@launch
+                kotlinx.coroutines.delay(15_000L * (round + 1))
+            }
+        }
+    }
+
+    suspend fun keep(t: ExploreTile) = withContext(Dispatchers.IO) {
+        if (of(t) != null) return@withContext
+        runCatching {
+            val from = when (t.query) {
+                "news" -> NewsEntry.picture?.invoke()
+                "liveradio" -> RadioEntry.picture?.invoke()
+                else -> ExploreCovers.pick(t) ?: YtMusicRepository.search(t.query, SearchFilter.SONGS).getOrNull().orEmpty()
+                    .let { com.music.bitchord.data.ContentFilter.results(it) }
+                    .filterIsInstance<SearchResult.Track>().firstNotNullOfOrNull { it.song.thumbnailUrl.artworkAt(544) }
+            } ?: return@runCatching
+            val connection = (if (from.startsWith("file:")) java.net.URI(from).toURL() else java.net.URL(from)).openConnection()
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 20_000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Audiomix")
+            val to = file(t)
+            val part = java.io.File(to.path + ".part")
+            connection.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            if (part.length() > 0 && part.renameTo(to)) kept[t.query] = to
+        }
+        Unit
+    }
+}
+
 /** Adds Discover and the Browse sections to Explore's list. */
 internal fun LazyListScope.appleExplore(
     categories: List<MoodGenre>,
@@ -230,9 +292,8 @@ private fun TileRow(row: List<ExploreTile>, columns: Int, tick: Int, onClick: (E
  */
 @Composable
 private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifier, onClick: () -> Unit) {
-    // Today's cover: shown at once when it is already kept, else found and kept for the day.
-    var cover by remember(t.query) { mutableStateOf(ExploreCovers.cached(t)) }
-    LaunchedEffect(t.query) { if (cover == null && t.query != "news" && t.query != "liveradio") cover = ExploreCovers.pick(t) }
+    val picture = TileArt.of(t)
+    LaunchedEffect(t.query) { TileArt.keep(t) }
     val color = Color(t.color)
     val small = columns >= 3
     Box(
@@ -260,23 +321,37 @@ private fun GenreTile(t: ExploreTile, columns: Int, tick: Int, modifier: Modifie
                 .clip(com.music.bitchord.ui.appCorner(8))
                 .background(Color.White.copy(alpha = 0.18f)).glassPane(com.music.bitchord.ui.appCorner(8)),
         ) {
-            if (t.query == "news") {
-                // A front page of its own, drawn here so the tile is never empty.
-                Column(Modifier.fillMaxSize().background(Color(0xFFF4EDE1)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("NEWS", color = Color(0xFF2A2226), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    listOf(1f, 0.8f, 0.95f, 0.65f).forEach { Box(Modifier.fillMaxWidth(it).height(4.dp).background(Color(0x552A2226))) }
-                }
-            } else if (t.query == "liveradio") {
-                // A little radio, drawn here so the tile is never empty.
-                Column(Modifier.fillMaxSize().background(Color(0xFFF4EDE1)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text("ON AIR", color = Color(0xFFB3261E), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-                    Box(Modifier.fillMaxWidth().weight(1f).background(Color(0x332A2226)))
-                    Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x882A2226)))
-                }
-            } else if (cover != null) {
-                AsyncImage(cover, t.title, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
+            // Never an empty square, even before the very first picture has arrived.
+            androidx.compose.material3.Icon(
+                when {
+                    t.query == "news" -> Icons.Rounded.Newspaper
+                    t.query == "liveradio" || t.query == "radio" -> Icons.Rounded.Radio
+                    t.query.startsWith("pod") -> Icons.Rounded.Mic
+                    t.query.endsWith("audiobook") -> Icons.Rounded.MenuBook
+                    else -> Icons.Rounded.MusicNote
+                },
+                null, tint = Color.White.copy(alpha = 0.85f), modifier = Modifier.align(Alignment.Center).fillMaxSize(0.55f),
+            )
+            if (picture != null) {
+                AsyncImage(picture, t.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
+        if (t.query == "liveradio") LiveMark(Modifier.align(Alignment.BottomStart).padding(12.dp))
+    }
+}
+
+/** A red LIVE that blinks, on the Live Radio card. */
+@Composable
+private fun LiveMark(modifier: Modifier) {
+    val blink by rememberInfiniteTransition(label = "live").animateFloat(
+        1f, 0.25f, infiniteRepeatable(tween(650), RepeatMode.Reverse), label = "blink",
+    )
+    Row(
+        modifier.clip(CircleShape).background(Color(0xFFD32F2F)).padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(7.dp).graphicsLayer { alpha = blink }.background(Color.White, CircleShape))
+        Text("LIVE", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.graphicsLayer { alpha = blink })
     }
 }
 
@@ -332,11 +407,13 @@ private fun BoxScope.DiscoverText() {
 /** The News tile, opened by the app. Without it there is no tile. */
 object NewsEntry {
     var open: (() -> Unit)? = null
+    var picture: (suspend () -> String?)? = null
 }
 
 /** The Live Radio tile, opened by the app. */
 object RadioEntry {
     var open: (() -> Unit)? = null
+    var picture: (suspend () -> String?)? = null
 }
 
 private fun browseTile(title: String, query: String, color: Long) = ExploreTile(title, query, color, emptyList())
@@ -415,6 +492,7 @@ internal fun preloadBrowse() {
     val cards = ExploreGenres.map { discoverTopic(it, true) } + DiscoverTalks.map { discoverTopic(it, false) }
     DiscoverEntry.topics.value = cards
     com.music.bitchord.ui.podcasts.Mixes.preload(TileMixes.values.toList() + cards.map { it.key })
+    TileArt.fill(BrowseSections.flatMap { it.second })
 }
 
 /** Where a Discover card's snippets come from. */

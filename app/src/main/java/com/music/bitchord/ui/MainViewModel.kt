@@ -2620,7 +2620,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 val exact = searchCache.get(key)
                 val cached = exact?.rows ?: prefixMatch(request.query, request.filter)
                     ?: typed?.takeIf { request.filter == SearchFilter.ALL && request.query.trim().startsWith(it.first, ignoreCase = true) }?.second
-                _results.value = cached?.let { UiState.Success(it) } ?: UiState.Loading
+                val songsToo = request.filter == SearchFilter.ALL || request.filter == SearchFilter.SONGS
+                val instant = cached?.let { if (songsToo) YtMusicRepository.byTitle(request.query, it) else it }
+                _results.value = instant?.let { UiState.Success(it) } ?: UiState.Loading
                 // An explicit submit still has to reach the server even when
                 // the same query is cached: that call is what records it in
                 // the account's history.
@@ -2646,7 +2648,24 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 // Signed in whenever there is an account: YouTube ranks a
                 // search by the listener's history, and an anonymous one is
                 // what filled results with songs the user never plays.
-                val result = YtMusicRepository.searchPage(request.query, request.filter, anonymous = false)
+                // A quick songs-only look runs beside it, so something is up while it works.
+                val result = coroutineScope {
+                    val named = async { if (songsToo) YtMusicRepository.songsNamed(request.query) else emptyList() }
+                    val full = async { YtMusicRepository.searchPage(request.query, request.filter, anonymous = false) }
+                    val early = launch {
+                        val quick = named.await()
+                        if (quick.isNotEmpty() && !full.isCompleted && request.requestId == newestRequestId.get()) {
+                            _results.value = UiState.Success(
+                                if (instant == null) quick else YtMusicRepository.withNamed(request.query, instant, quick),
+                            )
+                        }
+                    }
+                    val page = full.await()
+                    val quick = withTimeoutOrNull(800) { named.await() }.orEmpty()
+                    early.cancel()
+                    named.cancel()
+                    if (songsToo) page.map { it.copy(rows = YtMusicRepository.withNamed(request.query, it.rows, quick)) } else page
+                }
                 // A search that has been superseded shouldn't land on screen,
                 // whether it succeeded or failed.
                 if (request.requestId != newestRequestId.get()) return@collectLatest
@@ -2745,15 +2764,21 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }
-                val result = YtMusicRepository.searchTypeahead(input).getOrNull()
+                // The songs of that name are fetched as the words are typed, so pressing search is instant.
+                val (result, named) = coroutineScope {
+                    val cards = async { YtMusicRepository.searchTypeahead(input).getOrNull() }
+                    val songs = async { if (input.trim().length >= 3) YtMusicRepository.songsNamed(input) else emptyList() }
+                    cards.await() to songs.await()
+                }
                 // If the field moved on, drop the result silently.
                 if (_query.value != input) {
                     _typeaheadResults.value = emptyList()
                     return@collectLatest
                 }
                 // Cap results so the dropdown doesn't grow unbounded.
-                _typeaheadResults.value = result?.rows.orEmpty().take(TYPEAHEAD_MAX_RESULTS)
-                result?.rows?.takeIf { it.isNotEmpty() && input.trim().length >= 3 }?.let {
+                val rows = YtMusicRepository.withNamed(input, result?.rows.orEmpty(), named)
+                _typeaheadResults.value = rows.take(TYPEAHEAD_MAX_RESULTS)
+                rows.takeIf { it.isNotEmpty() && input.trim().length >= 3 }?.let {
                     typed = input.trim() to it
                     saveFoundAhead(it)
                 }

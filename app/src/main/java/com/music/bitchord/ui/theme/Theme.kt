@@ -144,6 +144,29 @@ val AlloFamily = FontFamily(
     },
 )
 
+/** Allo cut heavy: plain text draws Bold, and anything medium or above draws Black. */
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val AlloHeavyFamily = FontFamily(
+    (1..9).map { step ->
+        val asked = step * 100
+        val drawn = when {
+            asked <= 300 -> 600
+            asked == 400 -> 700
+            asked == 500 -> 800
+            else -> 900
+        }
+        Font(
+            R.font.allo_variable,
+            weight = FontWeight(asked),
+            variationSettings = androidx.compose.ui.text.font.FontVariation.Settings(
+                androidx.compose.ui.text.font.FontVariation.weight(drawn),
+                androidx.compose.ui.text.font.FontVariation.Setting("ROND", 50f),
+                androidx.compose.ui.text.font.FontVariation.Setting("opsz", 25f),
+            ),
+        )
+    },
+)
+
 // ── Audiomix: Prism's look ─────────────────────────────────────────────────
 // Ported from Prism (github.com/Yigder/Prism, GPL-3.0-or-later): its typefaces,
 // its type scale, its ink and its soft corners.
@@ -398,6 +421,7 @@ fun BitChordTheme(
             )
             AppFont.SERIF -> BitChordTypography.withFamily(FontFamily.Serif)
             AppFont.MONO -> BitChordTypography.withFamily(FontFamily.Monospace)
+            AppFont.ALLO_HEAVY -> LegacyTypography.withFamily(AlloHeavyFamily)
             else -> prismTypography(prismFontFamily(font))
         }).let { if (boldText == 1) it.bolder() else it },
         shapes = if (font.isPrism) PrismShapes else MaterialTheme.shapes,

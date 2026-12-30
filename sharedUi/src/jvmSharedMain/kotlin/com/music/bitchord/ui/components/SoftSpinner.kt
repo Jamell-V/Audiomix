@@ -18,33 +18,33 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** A cycling ring: a pink-to-orange arc with round ends that stretches and gathers as it turns. */
+/** The spinner's colour: the search field's shade of the chosen Material colour, deepened enough to see. */
+@Composable
+fun spinnerColor(): Color = lerp(MaterialTheme.colorScheme.surfaceVariant, MaterialTheme.colorScheme.primary, 0.35f)
+
+/** A cycling ring in the Material colour, with round ends, that stretches and gathers as it turns. */
 @Composable
 fun SoftSpinner(size: Dp = 30.dp, stroke: Dp = 3.dp) {
     val move = rememberInfiniteTransition(label = "spin")
     val turn by move.animateFloat(0f, 360f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "turn")
     val sweep by move.animateFloat(40f, 260f, infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sweep")
-    val pink = Color(0xFFE07A9A)
-    val orange = Color(0xFFE38B72)
+    val ink = spinnerColor()
     Canvas(Modifier.size(size)) {
         val w = stroke.toPx()
         val at = Offset(w / 2, w / 2)
         val across = Size(this.size.width - w, this.size.height - w)
-        drawArc(pink.copy(alpha = 0.14f), 0f, 360f, false, at, across, style = Stroke(w))
-        // The whole drawing turns, so the colours travel with the arc.
+        drawArc(ink.copy(alpha = 0.22f), 0f, 360f, false, at, across, style = Stroke(w))
         rotate(turn - sweep / 2) {
-            drawArc(
-                Brush.sweepGradient(0f to pink, sweep / 360f to orange, 1f to pink),
-                0f, sweep, false, at, across, style = Stroke(w, cap = StrokeCap.Round),
-            )
+            drawArc(ink, 0f, sweep, false, at, across, style = Stroke(w, cap = StrokeCap.Round))
         }
     }
 }

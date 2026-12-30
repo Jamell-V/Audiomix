@@ -537,9 +537,80 @@ object YtMusicRepository {
                         if (song?.isVideo == true) 1 else 0
                     }
                 }
+                if (!anonymous && !filterMore && (filter == SearchFilter.ALL || filter == SearchFilter.SONGS)) {
+                    rows = byTitle(query, rows)
+                }
                 SearchPage(rows.distinctBy { it.identityKey() }, page.continuation)
             }
         }
+
+    private fun SearchResult.songRow(): Song? = when (this) {
+        is SearchResult.TopTrack -> song
+        is SearchResult.Track -> song
+        is SearchResult.Browse -> null
+    }
+
+    /**
+     * Audiomix: how well [row] answers [query] by its title. 0 is the title itself, with or
+     * without the artist's name; 1 holds every word typed, some of them in the title; 2 is the rest.
+     */
+    private fun titleTier(typed: List<String>, row: SearchResult): Int {
+        val song = row.songRow() ?: return 2
+        val title = wordsOf(song.title.replace(Regex("[(\\[].*?[)\\]]|\\b(feat|ft)\\b.*", RegexOption.IGNORE_CASE), " "))
+        val artist = wordsOf(song.artist)
+        fun List<String>.holds(word: String) = any { it.startsWith(word) }
+        val named = title.isNotEmpty() &&
+            title.all { word -> word in typed || (typed.last().length >= 2 && word.startsWith(typed.last())) } &&
+            typed.all { word -> title.holds(word) || artist.holds(word) }
+        if (named) return 0
+        val words = wordsOf(song.title)
+        val all = typed.all { words.holds(it) || artist.holds(it) }
+        return if (all && typed.any { words.holds(it) && !artist.holds(it) }) 1 else 2
+    }
+
+    /** Audiomix: songs whose title is what was typed lead; everything else keeps its order. */
+    fun byTitle(query: String, rows: List<SearchResult>): List<SearchResult> {
+        val typed = wordsOf(query)
+        if (typed.isEmpty()) return rows
+        // An artist's name on its own is a search for the artist.
+        val artistAsked = rows.any {
+            (it is SearchResult.Browse && wordsOf(it.item.title) == typed) || it.songRow()?.let { s -> wordsOf(s.artist) == typed } == true
+        }
+        if (artistAsked) return rows
+        val tiers = rows.associate { it.identityKey() to titleTier(typed, it) }
+        val best = tiers.values.minOrNull() ?: return rows
+        if (best == 2) return rows
+        val (named, others) = rows.partition { tiers.getValue(it.identityKey()) < 2 }
+        val lead = named.sortedBy { tiers.getValue(it.identityKey()) * 2 + if (it.songRow()?.isVideo == true) 1 else 0 }
+        // The big "top result" card only stays if it is one of the best answers.
+        return (lead + others).map {
+            if (it is SearchResult.TopTrack && tiers.getValue(it.identityKey()) > best) SearchResult.Track(it.song) else it
+        }
+    }
+
+    /**
+     * Audiomix: the quick half of a search, songs only and without the account, so nothing
+     * typed is filed in its history. It answers first and finds songs by their title.
+     */
+    suspend fun songsNamed(query: String): List<SearchResult> =
+        if (ContentFilter.isCategory(query)) emptyList() else call("named:$query") {
+            byTitle(query, InnertubeParser.parseSearchPage(
+                Innertube.search(query, SearchFilter.SONGS.params, true),
+                includeVideos = false,
+            ).rows.distinctBy { it.identityKey() })
+        }.getOrNull().orEmpty()
+
+    /** Audiomix: [rows] with the songs of that name from [quick] added, title matches leading. */
+    fun withNamed(query: String, rows: List<SearchResult>, quick: List<SearchResult>): List<SearchResult> {
+        val typed = wordsOf(query)
+        if (typed.isEmpty()) return rows
+        val held = rows.mapNotNull { row -> row.songRow()?.let { wordsOf(it.title + " " + it.artist) } }.toSet()
+        val extra = quick.filter { row ->
+            val song = row.songRow() ?: return@filter false
+            titleTier(typed, row) < 2 && wordsOf(song.title + " " + song.artist) !in held
+        }.take(5)
+        return byTitle(query, (extra + rows).distinctBy { it.identityKey() })
+    }
 
     /**
      * Audiomix: "artist title" and "title artist" find the same song. When nothing found holds

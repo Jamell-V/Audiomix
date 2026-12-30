@@ -447,6 +447,10 @@ class MainActivity : AppCompatActivity() {
                 com.music.bitchord.data.ShotMode.request = it
                 if (it.startsWith("black")) AppSettings.setThemeMode(ThemeMode.BLACK)
                 if (it.startsWith("white")) AppSettings.setThemeMode(ThemeMode.SYSTEM)
+                if (it.startsWith("allo")) {
+                    AppSettings.setThemeMode(ThemeMode.LIGHT)
+                    AppSettings.setAppFont(com.music.bitchord.data.settings.AppFont.ALLO_HEAVY)
+                }
                 AppSettings.setOnboardingComplete()
                 if (it.startsWith("news") && !it.startsWith("snippets")) {
                     com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
@@ -1061,6 +1065,10 @@ private fun BitChordApp(
         }
         if (com.music.bitchord.data.ShotMode.request == "homesettings") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.HOME_SCREEN))
+            return@LaunchedEffect
+        }
+        if (com.music.bitchord.data.ShotMode.request == "textsettings") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.SIZE_TEXT))
             return@LaunchedEffect
         }
         if (com.music.bitchord.data.ShotMode.request == "replaypage") {

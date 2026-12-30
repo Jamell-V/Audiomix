@@ -11,6 +11,6 @@ import androidx.compose.ui.unit.dp
 
 /** Audiomix: the circle that turns wherever something is on its way. */
 @Composable
-internal fun Busy(size: Dp = 22.dp, color: Color = MaterialTheme.colorScheme.onBackground) {
+internal fun Busy(size: Dp = 22.dp, color: Color = spinnerColor()) {
     CircularProgressIndicator(Modifier.size(size), color = color, strokeWidth = 2.5.dp)
 }

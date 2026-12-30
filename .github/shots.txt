@@ -1,3 +1,5 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-snippetspop; wait 40; tap 92 80; wait 3
+textsettings; wait 100
+textsettings; wait 12; taptext =Font; wait 4; shot
+allo; wait 40; shot

@@ -140,7 +140,7 @@ enum class ThemeMode(val label: String) {
 enum class AppFont {
     ALLO, DEFAULT, LEGACY, ANDROID, CONDENSED, SERIF, MONO,
     // Audiomix: Prism's typefaces (Prism, GPL-3.0; the fonts SIL Open Font License 1.1).
-    PRISM, MANROPE, JAKARTA, URBANIST, NUNITO, FRAUNCES, GEIST, ATKINSON;
+    PRISM, ALLO_HEAVY, MANROPE, JAKARTA, URBANIST, NUNITO, FRAUNCES, GEIST, ATKINSON;
 
     /** One of Prism's, set in Prism's type scale. */
     val isPrism: Boolean get() = ordinal >= PRISM.ordinal

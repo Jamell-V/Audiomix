@@ -1527,6 +1527,7 @@ private fun AiMixShelf(
                 androidx.compose.material3.CircularProgressIndicator(
                     modifier = Modifier.size(20.dp),
                     strokeWidth = 2.dp,
+                    color = com.music.bitchord.ui.components.spinnerColor(),
                 )
             }
         }

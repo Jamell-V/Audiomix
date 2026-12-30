@@ -1777,20 +1777,6 @@ private fun BitChordApp(
         }
     }
 
-    // Test branch only: play a known song for the video check.
-    LaunchedEffect(Unit) {
-        val query = when (com.music.bitchord.data.ShotMode.request) {
-            "video1" -> "Rema Calm Down"
-            "video2" -> "Ayo Maff Dealer Fireboy DML"
-            "video3" -> "Ed Sheeran Shape of You"
-            else -> return@LaunchedEffect
-        }
-        delay(3_000)
-        val found = YtMusicRepository.search(query, com.music.bitchord.data.model.SearchFilter.SONGS).getOrNull()
-            ?.firstNotNullOfOrNull { (it as? com.music.bitchord.data.model.SearchResult.Track)?.song }
-        android.util.Log.i("AMXVIDEO", "test song: ${found?.title} ${found?.videoId}")
-        if (found != null) playFrom(listOf(found), 0, QueueSource("Test", PlaybackSourceType.BROWSE))
-    }
     LaunchedEffect(Unit) {
         MusicVideoEngine.fellBack.collect { why -> showQueueNotice("Trying YouTube's own page: $why") }
     }
@@ -1859,6 +1845,20 @@ private fun BitChordApp(
             }
             // Start playback in the mini-player; the user opens the full view by tapping it.
         }
+    }
+    // Test branch only: play a known song for the video check.
+    LaunchedEffect(Unit) {
+        val query = when (com.music.bitchord.data.ShotMode.request) {
+            "video1" -> "Rema Calm Down"
+            "video2" -> "Ayo Maff Dealer Fireboy DML"
+            "video3" -> "Ed Sheeran Shape of You"
+            else -> return@LaunchedEffect
+        }
+        delay(3_000)
+        val found = YtMusicRepository.search(query, com.music.bitchord.data.model.SearchFilter.SONGS).getOrNull()
+            ?.firstNotNullOfOrNull { (it as? com.music.bitchord.data.model.SearchResult.Track)?.song }
+        android.util.Log.i("AMXVIDEO", "test song: ${found?.title} ${found?.videoId}")
+        if (found != null) playFrom(listOf(found), 0, QueueSource("Test", PlaybackSourceType.BROWSE))
     }
     // Kept for entry points whose rows already carry their origin (notably a
     // collection action fetched before this callback). The explicit wrappers

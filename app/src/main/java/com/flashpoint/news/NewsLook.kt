@@ -61,6 +61,12 @@ internal object NewsLook {
         font = p.getInt("font", TIMES).coerceIn(fonts.indices)
         paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {
+            val rows = JSONArray(p.getString("votes", "[]"))
+            for (i in 0 until rows.length()) rows.getJSONObject(i).let { o ->
+                votes.add(Vote(o.getString("link"), o.getInt("value"), o.getString("source"), o.getString("words").split(' ').toSet()))
+            }
+        }
+        runCatching {
             val rows = JSONArray(readFile(context).readText())
             for (i in 0 until rows.length()) rows.getJSONObject(i).let { o ->
                 read.add(Story(o.getString("title"), o.getString("link"), o.getString("source"), o.optString("about"),
@@ -91,8 +97,47 @@ internal object NewsLook {
         runCatching { readFile(context).writeText(rows.toString()) }
     }
 
-    /** Stories not yet moved past come first, newest at the top. */
-    fun order(stories: List<Story>): List<Story> = stories.sortedWith(compareBy<Story> { passed[it.link] ?: 0 }.thenByDescending { it.at })
+    /** A liked (1) or disliked (-1) story: its agency and the telling words of its title. */
+    private class Vote(val link: String, val value: Int, val source: String, val words: Set<String>)
+
+    private val votes = mutableStateListOf<Vote>()
+    private val dull = setOf("this", "that", "with", "from", "have", "will", "says", "said", "after", "over", "into", "what", "when",
+        "about", "more", "than", "they", "their", "first", "could", "would", "amid", "year", "years", "news", "back", "just")
+
+    private fun words(title: String) = title.lowercase().split(Regex("[^\\p{L}]+")).filter { it.length > 3 && it !in dull }.toSet()
+
+    fun vote(link: String): Int = votes.firstOrNull { it.link == link }?.value ?: 0
+
+    /** Tapping the same choice again takes it back. */
+    fun setVote(context: Context, story: Story, value: Int) {
+        val had = vote(story.link)
+        votes.removeAll { it.link == story.link }
+        if (had != value) votes.add(0, Vote(story.link, value, story.source, words(story.title)))
+        while (votes.size > 300) votes.removeAt(votes.lastIndex)
+        val rows = JSONArray()
+        votes.forEach { rows.put(JSONObject().put("link", it.link).put("value", it.value).put("source", it.source).put("words", it.words.joinToString(" "))) }
+        prefs(context).edit().putString("votes", rows.toString()).apply()
+    }
+
+    /** How much a story is like what was liked (above 0) or disliked (below 0). */
+    private fun taste(story: Story): Float {
+        if (votes.isEmpty()) return 0f
+        val own = words(story.title)
+        var sum = 0f
+        votes.forEach { v ->
+            val shared = own.count { it in v.words }.coerceAtMost(3)
+            sum += v.value * ((if (v.source == story.source) 0.6f else 0f) + shared * 1.2f)
+        }
+        return sum.coerceIn(-8f, 8f)
+    }
+
+    /**
+     * Stories not yet moved past come first. The sources keep taking turns; what is like
+     * the liked stories moves up, what is like the disliked ones moves down.
+     */
+    fun order(stories: List<Story>): List<Story> = stories.withIndex()
+        .sortedWith(compareBy<IndexedValue<Story>> { passed[it.value.link] ?: 0 }.thenBy { it.index - taste(it.value) * 8f })
+        .map { it.value }
 
     fun pass(stories: List<Story>) = stories.forEach { passed[it.link] = (passed[it.link] ?: 0) + 1 }
 

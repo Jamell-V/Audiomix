@@ -148,6 +148,36 @@ object News {
         }.awaitAll().flatten().let(::mixed)
     }
 
+    private fun agencyName(name: String) = name.substringBefore(" \u00B7 ").lowercase().removePrefix("the ").trim()
+
+    private fun sameAgency(a: String, b: String): Boolean {
+        val x = agencyName(a)
+        val y = agencyName(b)
+        return x == y || x.startsWith("$y ") || y.startsWith("$x ")
+    }
+
+    /**
+     * Everything one agency's feeds carry, latest first, and which filters each story sits under.
+     * With [fresh] false only what is already on the phone is read.
+     */
+    suspend fun agency(context: Context, source: String, fresh: Boolean): Pair<List<Story>, Map<String, Set<String>>> = coroutineScope {
+        val feeds = (regions + subjects).flatMap { topic ->
+            topic.sources.map { it as Feed }.filter { sameAgency(it.source, source) }.map { it to topic.name }
+        }
+        val read = feeds.map { it.first }.distinctBy { it.url }.map { feed ->
+            async(Dispatchers.IO) {
+                val kept = file(context, feed.url)
+                if (fresh && System.currentTimeMillis() - kept.lastModified() > FRESH) {
+                    fetch(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
+                }
+                feed.url to if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
+            }
+        }.awaitAll().toMap()
+        val under = LinkedHashMap<String, MutableSet<String>>()
+        feeds.forEach { (feed, topic) -> under.getOrPut(topic) { HashSet() }.addAll(read[feed.url].orEmpty().map { it.link }) }
+        read.values.flatten().distinctBy { it.link }.sortedByDescending { it.at } to under.filterValues { it.isNotEmpty() }
+    }
+
     /** The stories already on the phone, with no connection asked for. */
     suspend fun saved(context: Context, topic: NewsTopic): List<Story> = withContext(Dispatchers.IO) {
         topic.sources.flatMap { any ->

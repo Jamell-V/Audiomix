@@ -1,5 +1,7 @@
 package com.flashpoint.news
 
+import kotlinx.coroutines.launch
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.lazy.LazyListState
 import android.content.Intent
 import androidx.compose.material.icons.rounded.History
@@ -90,7 +92,9 @@ internal fun ago(at: Long): String {
         minutes < 1 -> "just now"
         minutes < 60 -> "$minutes min ago"
         minutes < 1440 -> "${minutes / 60} h ago"
-        else -> "${minutes / 1440} d ago"
+        minutes < 43200 -> "${minutes / 1440} d ago"
+        else -> java.time.format.DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.ENGLISH)
+            .format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()))
     }
 }
 
@@ -100,17 +104,17 @@ internal fun ago(at: Long): String {
 internal fun NewsScreen() {
     val context = LocalContext.current
     remember { NewsLook.load(context); Marks.load(context); News.tidy(context); News.turn++; true }
-    var story by remember { mutableStateOf<Story?>(null) }
+    val pages = remember { mutableStateListOf<Any>() }
     // 0 nothing, 1 subjects, 2 the reading look.
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
-    val trail = remember { mutableStateListOf<Story>() }
     val places = remember { HashMap<String, LazyListState>() }
-    val back: () -> Unit = { story = if (trail.isEmpty()) null else trail.removeAt(trail.lastIndex) }
+    val chosen = remember { HashMap<String, String>() }
+    val back: () -> Unit = { if (pages.isNotEmpty()) pages.removeAt(pages.lastIndex) }
     // Back closes what is on top; with nothing on top it leaves the app.
-    BackHandler(sheet != 0 || marks || story != null || showRead) {
-        if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) back() else showRead = false
+    BackHandler(sheet != 0 || marks || pages.isNotEmpty() || showRead) {
+        if (sheet != 0) sheet = 0 else if (marks) marks = false else if (pages.isNotEmpty()) back() else showRead = false
     }
         Paper {
             val cs = MaterialTheme.colorScheme
@@ -214,18 +218,32 @@ internal fun NewsScreen() {
                                 })
                             }
                             else -> items(shown, key = { it.link }) { one ->
-                                val open = { story = one; NewsLook.markRead(context, one) }
+                                val open = { pages.add(one); NewsLook.markRead(context, one) }
                                 if (NewsLook.layout == 0) Card(one, open) else Line(one, open)
                             }
                         }
                     }
+                    TopArrow(list, Modifier.align(Alignment.BottomEnd))
                     }
-                    story?.let { now ->
-                        key(now.link) {
-                            Reader(now, places.getOrPut(now.link) { LazyListState() }, { trail.add(now); story = it }, { marks = true }, { sheet = 2 }, back)
+                    when (val top = pages.lastOrNull()) {
+                        is Story -> key(top.link) {
+                            Reader(
+                                top, places.getOrPut(top.link) { LazyListState() }, { pages.add(it) },
+                                {
+                                    // Back from the agency's page returns to this story.
+                                    if (pages.getOrNull(pages.lastIndex - 1) == top.source) back() else { pages.add(top.source) }
+                                },
+                                { marks = true }, { sheet = 2 }, back,
+                            )
+                        }
+                        is String -> key(top) {
+                            Agency(
+                                top, places.getOrPut("agency:$top") { LazyListState() }, chosen[top] ?: "All", { chosen[top] = it },
+                                { pages.add(it); NewsLook.markRead(context, it) }, back,
+                            )
                         }
                     }
-                    if (marks) Highlights(onOpen = { story = it; marks = false }) { marks = false }
+                    if (marks) Highlights(onOpen = { pages.add(it); marks = false }) { marks = false }
                     Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
                         Subjects(topic) { chosen ->
                             if (chosen !== topic) { stories = null; topic = chosen }
@@ -236,6 +254,76 @@ internal fun NewsScreen() {
                 }
             }
         }
+}
+
+/** One agency's page: all it has sent, latest first, with its own filters. */
+@Composable
+private fun Agency(source: String, list: LazyListState, start: String, onChoose: (String) -> Unit, onOpen: (Story) -> Unit, onBack: () -> Unit) {
+    val context = LocalContext.current
+    val cs = MaterialTheme.colorScheme
+    var found by remember { mutableStateOf<Pair<List<Story>, Map<String, Set<String>>>?>(null) }
+    var filter by remember { mutableStateOf(start) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(source) {
+        News.agency(context, source, fresh = false).takeIf { it.first.isNotEmpty() }?.let { News.recall(context, it.first); found = it }
+        val got = News.agency(context, source, fresh = true)
+        News.recall(context, got.first)
+        found = got
+        loading = false
+        News.saveAhead(context, got.first.take(40))
+    }
+    val shown = found?.let { (stories, under) -> stories.filter { News.whole(it) && (filter == "All" || under[filter]?.contains(it.link) == true) } }
+    val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+    Surface(Modifier.fillMaxSize(), color = cs.background) {
+        Box(Modifier.fillMaxSize().then(page)) {
+            LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
+                item {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(source.substringBefore(" \u00B7 "), fontSize = 24.sp, lineHeight = 28.sp, fontWeight = FontWeight.ExtraBold, fontFamily = NewsLook.headline(), color = cs.onBackground)
+                            val under = listOfNotNull(
+                                source.substringAfter(" \u00B7 ", "").takeIf { it.isNotEmpty() },
+                                "Latest first",
+                            ).joinToString(" \u00B7 ")
+                            Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant)
+                        }
+                    }
+                }
+                val names = found?.second?.keys.orEmpty()
+                if (names.size > 1) item {
+                    Chips(listOf("All") + names, filter) { filter = it; onChoose(it) }
+                }
+                if (shown.isNullOrEmpty()) item {
+                    if (loading) Loading() else Message("No full articles from $source here yet.")
+                } else items(shown, key = { it.link }) { one ->
+                    if (NewsLook.layout == 0) Card(one) { onOpen(one) } else Line(one) { onOpen(one) }
+                }
+            }
+            TopArrow(list, Modifier.align(Alignment.BottomEnd))
+        }
+    }
+}
+
+/** A faint arrow that appears once a page is scrolled down, and takes it back to the top. */
+@Composable
+internal fun TopArrow(list: LazyListState, modifier: Modifier) {
+    val scope = rememberCoroutineScope()
+    val cs = MaterialTheme.colorScheme
+    val away by remember(list) { derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 600 } }
+    AnimatedVisibility(away, modifier.padding(16.dp), enter = fadeIn(), exit = fadeOut()) {
+        Box(
+            Modifier.size(42.dp).clip(CircleShape).background(cs.surface.copy(alpha = 0.6f))
+                .border(1.dp, cs.onSurface.copy(alpha = 0.08f), CircleShape).clickable {
+                    scope.launch {
+                        // Jump most of the way first, so a long page doesn't take an age.
+                        if (list.firstVisibleItemIndex > 8) list.scrollToItem(8)
+                        list.animateScrollToItem(0)
+                    }
+                },
+            contentAlignment = Alignment.Center,
+        ) { Icon(Icons.Rounded.KeyboardArrowUp, "Back to the top", tint = cs.onSurface.copy(alpha = 0.55f)) }
+    }
 }
 
 /** The background and font chosen for News, over the app's own. */

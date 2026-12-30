@@ -70,7 +70,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.material.icons.Icons
@@ -446,6 +445,7 @@ class MainActivity : AppCompatActivity() {
         if (BuildConfig.DEBUG) {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
+                if (it.startsWith("black")) AppSettings.setThemeMode(ThemeMode.BLACK)
                 AppSettings.setOnboardingComplete()
                 if (it.startsWith("news")) {
                     com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
@@ -471,9 +471,8 @@ class MainActivity : AppCompatActivity() {
             val backdropPick by com.music.bitchord.ui.Customize.backdrop.collectAsStateWithLifecycle()
             val backdropDark = com.music.bitchord.ui.Backdrops.all.getOrNull(backdropPick - 1)?.dark
             val darkTheme = backdropDark ?: designDark ?: when (theme) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
                 ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
+                ThemeMode.DARK, ThemeMode.BLACK -> true
             }
             BitChordTheme(darkTheme = darkTheme, font = appFont) {
               com.music.bitchord.ui.ScreenTexture {
@@ -1060,7 +1059,7 @@ private fun BitChordApp(
             navigator.push(AppRoute.Replay)
             return@LaunchedEffect
         }
-        if (com.music.bitchord.data.ShotMode.request == "appearance") {
+        if (com.music.bitchord.data.ShotMode.request == "appearance" || com.music.bitchord.data.ShotMode.request == "black") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             return@LaunchedEffect
         }

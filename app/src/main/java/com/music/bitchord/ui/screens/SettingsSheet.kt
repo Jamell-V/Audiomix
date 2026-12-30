@@ -1174,8 +1174,8 @@ fun SettingsScreen(
             
             if (shows(SettingsCategory.THEMES)) SearchableSettingsGroup(search, header = "Light and colour") {
                 val themeTitle = stringResource(R.string.theme)
-                row(themeTitle, "dark mode", "light mode", "system") {
-                    SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle, subtitle = "Light, dark, or the same as your phone")
+                row(themeTitle, "dark mode", "light mode", "black", "amoled") {
+                    SettingsRow(icon = Icons.Rounded.Brightness4, title = themeTitle, subtitle = "Light, dark, or pure black")
                     SegmentedControl(
                         options = ThemeMode.entries.map { it.localizedLabel() },
                         selectedIndex = ThemeMode.entries.indexOf(theme),
@@ -1190,25 +1190,6 @@ fun SettingsScreen(
                         Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp),
                         horizontalArrangement = Arrangement.SpaceEvenly,
                     ) {
-                        com.music.bitchord.ui.theme.MATERIAL_TONES.forEachIndexed { i, t ->
-                            val on = tone == i
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.clickable { AppSettings.setCustom("material_colour", i) },
-                            ) {
-                                Box(
-                                    Modifier.size(56.dp)
-                                        .border(2.dp, if (on) t.accent else Color.Transparent, CircleShape)
-                                        .padding(5.dp)
-                                        .clip(CircleShape)
-                                        .background(t.accent).glassPane(CircleShape),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (on) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
-                                }
-                                Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
-                            }
-                        }
                         // Audiomix: no Material look at all.
                         val off = tone == com.music.bitchord.ui.theme.MATERIAL_OFF
                         val edge = MaterialTheme.colorScheme.onSurface
@@ -1227,6 +1208,25 @@ fun SettingsScreen(
                                 Text(if (off) "✓" else "✕", color = edge, fontWeight = FontWeight.Bold, fontSize = 18.sp)
                             }
                             Text("Off", fontSize = 13.sp, color = edge, modifier = Modifier.padding(top = 4.dp))
+                        }
+                        com.music.bitchord.ui.theme.MATERIAL_TONES.forEachIndexed { i, t ->
+                            val on = tone == i
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.clickable { AppSettings.setCustom("material_colour", i) },
+                            ) {
+                                Box(
+                                    Modifier.size(56.dp)
+                                        .border(2.dp, if (on) t.accent else Color.Transparent, CircleShape)
+                                        .padding(5.dp)
+                                        .clip(CircleShape)
+                                        .background(t.accent).glassPane(CircleShape),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    if (on) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                }
+                                Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
+                            }
                         }
                     }
                 }
@@ -3114,9 +3114,9 @@ private fun DownloadQuality.localizedLabel(): String = stringResource(
 @Composable
 private fun ThemeMode.localizedLabel(): String = stringResource(
     when (this) {
-        ThemeMode.SYSTEM -> R.string.system
         ThemeMode.LIGHT -> R.string.light
         ThemeMode.DARK -> R.string.dark
+        ThemeMode.BLACK -> R.string.theme_black
     },
 )
 
@@ -4072,14 +4072,14 @@ private val THEME_PRESETS = listOf(
         AppSettings.setCustom("soft_background", 1)
         AppSettings.setCustom("falling_dots", 0)
     },
-    ThemePreset("Frost", 4, 0, 1, com.music.bitchord.data.settings.ThemeMode.SYSTEM, 1, listOf(Color(0xFFF2F2F7), Color(0xFF0A84FF))) {
+    ThemePreset("Frost", 4, 0, 1, com.music.bitchord.data.settings.ThemeMode.LIGHT, 1, listOf(Color(0xFFF2F2F7), Color(0xFF0A84FF))) {
         AppSettings.setAppFont(com.music.bitchord.data.settings.AppFont.LEGACY)
         AppSettings.setCustom("glass_style", 1)
         AppSettings.setCustom("year_progress", 2)
         AppSettings.setCustom("soft_background", 0)
         AppSettings.setCustom("falling_dots", 0)
     },
-    ThemePreset("Material", 4, 0, 2, com.music.bitchord.data.settings.ThemeMode.SYSTEM, 2, listOf(Color(0xFFE8DEF8), Color(0xFF6750A4))) {
+    ThemePreset("Material", 4, 0, 2, com.music.bitchord.data.settings.ThemeMode.LIGHT, 2, listOf(Color(0xFFE8DEF8), Color(0xFF6750A4))) {
         AppSettings.setAppFont(com.music.bitchord.data.settings.AppFont.ALLO)
         AppSettings.setCustom("glass_style", 1)
         AppSettings.setCustom("year_progress", 3)

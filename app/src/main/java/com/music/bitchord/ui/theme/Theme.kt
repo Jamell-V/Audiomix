@@ -372,7 +372,12 @@ fun BitChordTheme(
             secondaryContainer = see(scheme.secondaryContainer),
         )
     }
+    // Audiomix: the Black theme. Only the page turns black; cards and buttons stay as in Dark.
+    val themePick by com.music.bitchord.data.settings.AppSettings.themeMode.collectAsState()
+    val black = darkTheme && themePick == com.music.bitchord.data.settings.ThemeMode.BLACK
+    if (black) scheme = scheme.copy(background = Color.Black, surface = Color.Black)
     androidx.compose.runtime.SideEffect {
+        com.music.bitchord.ui.GlassLook.black = black
         com.music.bitchord.ui.components.accentNow = accentShown
         com.music.bitchord.ui.GlassLook.level = glass
     }

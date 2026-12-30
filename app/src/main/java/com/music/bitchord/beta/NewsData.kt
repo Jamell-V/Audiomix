@@ -328,7 +328,7 @@ object News {
 
     /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
     suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
-        val folder = folder(context, "articles6")
+        val folder = folder(context, "articles7")
         stories.forEach {
             val size = File(folder, name(it.link)).length()
             if (size > 0 && checked[it.link] == null) checked[it.link] = true
@@ -477,7 +477,7 @@ object News {
     }
 
     private fun kept(context: Context, story: Story): Article? = runCatching {
-        ArticlePage.restore(File(folder(context, "articles6"), name(story.link)).readText())
+        ArticlePage.restore(File(folder(context, "articles7"), name(story.link)).readText())
     }.getOrNull()
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
@@ -485,13 +485,15 @@ object News {
         kept(context, story)?.takeIf { isWhole(it.blocks) }?.also {
             ready[story.link] = it; checked[story.link] = true
             if (isTass(story)) it.lead?.let { url -> leads[story.link] = url }
-            if (File(folder(context, "articles6"), name(story.link)).length() > LONG) longer[story.link] = true
+            if (File(folder(context, "articles7"), name(story.link)).length() > LONG) longer[story.link] = true
         } ?: run {
             val page = given ?: fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
             val top = lead?.let(ArticlePage::key)
-            var blocks = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
+            val read = page?.let { ArticlePage.read(it, story.link) }.orEmpty()
+            var caption = read.firstOrNull { it.picture != null && ArticlePage.key(it.picture) == top }?.caption.orEmpty()
+            var blocks = read
                 .filterNot { it.picture != null && ArticlePage.key(it.picture) == top }
             // The feed's own copy stands in when the page gave far less.
             val carried = carried(story)
@@ -505,10 +507,12 @@ object News {
             } else Article(lead, blocks)
             val writer = page?.let { ArticlePage.writer(it, story.source) }.orEmpty()
             if (isTass(story)) article.lead?.let { leads[story.link] = it }
-            val signed = Article(article.lead, article.blocks, writer)
+            val shown = story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead
+            if (caption.isBlank() && page != null && shown != null) caption = ArticlePage.captionFor(page, story.link, shown)
+            val signed = Article(article.lead, ArticlePage.spread(article.blocks, shown != null), writer, caption)
             if (isWhole(blocks)) {
                 ready[story.link] = signed
-                val saved = File(folder(context, "articles6"), name(story.link))
+                val saved = File(folder(context, "articles7"), name(story.link))
                 saved.writeText(ArticlePage.save(signed))
                 if (saved.length() > LONG) longer[story.link] = true
                 checked[story.link] = true
@@ -608,7 +612,7 @@ object News {
         val app = context.applicationContext
         background.launch {
             val old = System.currentTimeMillis() - 86_400_000L
-            listOf("articles", "articles2", "articles3", "articles4", "articles5", "articles6", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
+            listOf("articles", "articles2", "articles3", "articles4", "articles5", "articles6", "articles7", "pictures").forEach { kind -> folder(app, kind).listFiles()?.forEach { if (it.lastModified() < old) it.delete() } }
         }
     }
 }

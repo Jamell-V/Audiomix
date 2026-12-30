@@ -395,6 +395,24 @@ private fun Paper(content: @Composable () -> Unit) {
                 fitInsetsTypes = 0
                 layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
             }
+            var holder: android.content.Context? = view.context
+            while (holder is android.content.ContextWrapper && holder !is android.app.Activity) holder = holder.baseContext
+            (holder as? android.app.Activity)?.window?.let { app ->
+                window.attributes = android.view.WindowManager.LayoutParams().apply {
+                    copyFrom(app.attributes)
+                    type = window.attributes.type
+                    dimAmount = 0f
+                    if (android.os.Build.VERSION.SDK_INT >= 30) {
+                        fitInsetsTypes = 0
+                        layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                    }
+                }
+                (view.parent as? android.view.View)?.let { root ->
+                    val whole = app.decorView
+                    if (whole.height > 0 && root.layoutParams?.height != whole.height)
+                        root.layoutParams = android.widget.FrameLayout.LayoutParams(whole.width, whole.height)
+                }
+            }
             WindowCompat.getInsetsController(window, view).apply { isAppearanceLightStatusBars = light; isAppearanceLightNavigationBars = light }
         }
     }

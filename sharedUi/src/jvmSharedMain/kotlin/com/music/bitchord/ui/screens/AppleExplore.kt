@@ -69,6 +69,7 @@ import com.music.bitchord.data.model.MoodGenre
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.model.youTubeThumbnailFallback
 import com.music.bitchord.ui.components.PAGE_GUTTER
 import com.music.bitchord.ui.discover.DiscoverEntry
 import kotlinx.coroutines.Dispatchers
@@ -569,13 +570,27 @@ private class NewCard(
 }
 
 /**
+ * The large copy of a card's picture first, then the one that was handed in, for when
+ * the large one isn't there. A tall card stretches a small thumbnail until it blurs.
+ */
+private fun largeFirst(url: String): List<String> {
+    if (url.startsWith("file:")) return listOf(url)
+    val large = when {
+        "mzstatic.com" in url -> url.replace(Regex("/\\d+x\\d+bb"), "/1200x1200bb")
+        "ichef.bbci.co.uk" in url -> url.replace(Regex("/(standard|news)/\\d+/"), "/$1/976/")
+        else -> url.artworkAt(1080) ?: url
+    }
+    return listOfNotNull(large, youTubeThumbnailFallback(large), url).distinct()
+}
+
+/**
  * The "Discover something new" deck: music, podcasts, radio, audiobooks and news, three at a
  * time, dealt again every hour and on refresh, with pictures fetched before they are seen.
  */
 private object NewCards {
     private const val PAGES = 5
     private val kept = androidx.compose.runtime.mutableStateMapOf<String, String>()
-    private val folder by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_cards").apply { mkdirs() } }
+    private val folder by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_cards_hd").apply { mkdirs() } }
     var deck by mutableStateOf<List<NewCard>>(emptyList())
         private set
     private var dealt = -1L
@@ -680,7 +695,7 @@ private object NewCards {
                                     com.music.bitchord.ui.podcasts.topicSongs(key).shuffled().take(3).mapNotNull { it.thumbnailUrl }
                                 }.orEmpty()
                                 val found = own + listOfNotNull(runCatching { c.picture() }.getOrNull())
-                                done = found.any { save(c.tag, it) }
+                                done = found.any { picture -> largeFirst(picture).any { save(c.tag, it) } }
                                 if (!done) kotlinx.coroutines.delay(4_000)
                             }
                         }

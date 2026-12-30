@@ -17,6 +17,10 @@ import kotlin.math.sqrt
  * the kick below the voice, and the air above it are left exactly as recorded.
  * A sudden hit (a snare, a clap) is spared, since voices rise more gently.
  * The level comes from the Sing setting. Mono songs pass through untouched.
+ *
+ * Max is for no voice at all: it takes anything even loosely central, hits included,
+ * and also turns down the sides where a voice's echo and doubles sit. It costs some
+ * of the instruments that share those pitches.
  */
 class VocalRemover : FloatAudioProcessor {
 
@@ -37,6 +41,8 @@ class VocalRemover : FloatAudioProcessor {
     private val reach = FloatArray(SIZE / 2 + 1)
     private val before = FloatArray(SIZE / 2 + 1)
     private val mask = FloatArray(SIZE / 2 + 1)
+    /** How much each pitch belongs to the heart of a voice, for Max. */
+    private val core = FloatArray(SIZE / 2 + 1)
     private var at = 0
     private var filled = 0
     private var strength = 0f
@@ -55,6 +61,16 @@ class VocalRemover : FloatAudioProcessor {
                 hz < 260f -> (hz - 140f) / 120f
                 hz < 8_000f -> 1f
                 hz < 13_000f -> 1f - (hz - 8_000f) / 5_000f
+                else -> 0f
+            }
+        }
+        for (k in core.indices) {
+            val hz = k * step
+            core[k] = when {
+                hz < 200f -> 0f
+                hz < 350f -> (hz - 200f) / 150f
+                hz < 3_500f -> 1f
+                hz < 6_000f -> 1f - (hz - 3_500f) / 2_500f
                 else -> 0f
             }
         }
@@ -121,8 +137,9 @@ class VocalRemover : FloatAudioProcessor {
             // The higher levels also take what is only nearly in the middle, such as a
             // voice with a little echo on it.
             val sharp = alike * alike
+            val full = strength >= 0.97f
             val middle = when {
-                strength >= 0.99f -> sharp
+                full -> ((alike - 0.15f) / 0.35f).coerceIn(0f, 1f)
                 strength >= 0.8f -> sharp * alike
                 else -> sharp * sharp
             }
@@ -134,21 +151,24 @@ class VocalRemover : FloatAudioProcessor {
             }
             before[k] = loud
         }
-        val spare = if (all > 0f && rise / all > HIT) 0.35f else 1f
+        val full = strength >= 0.97f
+        val spare = if (!full && all > 0f && rise / all > HIT) 0.35f else 1f
         for (k in 0..SIZE / 2) {
             val j = (SIZE - k) and MASK
             val take = (mask[k] * strength * spare).coerceIn(0f, 1f)
-            if (take <= 0f) continue
+            // At Max, what is left in a voice's main range is turned down too, sides and all.
+            val keep = if (full) 1f - SIDE_CUT * core[k] else 1f
+            if (take <= 0f && keep >= 1f) continue
             val lr = (re[k] + re[j]) * 0.5f
             val li = (im[k] - im[j]) * 0.5f
             val rr = (im[k] + im[j]) * 0.5f
             val ri = (re[j] - re[k]) * 0.5f
             val cr = (lr + rr) * 0.5f * take
             val ci = (li + ri) * 0.5f * take
-            val nlr = lr - cr
-            val nli = li - ci
-            val nrr = rr - cr
-            val nri = ri - ci
+            val nlr = (lr - cr) * keep
+            val nli = (li - ci) * keep
+            val nrr = (rr - cr) * keep
+            val nri = (ri - ci) * keep
             re[k] = nlr - nri
             im[k] = nli + nrr
             if (j != k) {
@@ -234,6 +254,9 @@ class VocalRemover : FloatAudioProcessor {
     private companion object {
         /** Off, Low, Medium, High, Max. */
         val STRENGTHS = floatArrayOf(0f, 0.5f, 0.72f, 0.9f, 1f)
+
+        /** How far Max turns down what is off centre where a voice is strongest. */
+        const val SIDE_CUT = 0.75f
 
         /** Per-frame step towards the setting: about 20 ms to settle. */
         const val GLIDE = 0.004f

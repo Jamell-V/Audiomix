@@ -563,6 +563,8 @@ private val DiscoverTalks = listOf(
 private class NewCard(
     val tag: String, val color: Long, val whole: Boolean,
     val picture: suspend () -> String?, val open: () -> Unit,
+    /** Where else to look when [picture] brings nothing: a music card's own song list. */
+    val mix: String? = null,
 )
 
 /**
@@ -572,15 +574,35 @@ private class NewCard(
 private object NewCards {
     private const val PAGES = 5
     private val kept = androidx.compose.runtime.mutableStateMapOf<String, String>()
-    private val file by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_new_cards.txt") }
-    private var read = false
+    private val folder by lazy { java.io.File(System.getProperty("java.io.tmpdir") ?: ".", "audiomix_cards").apply { mkdirs() } }
     var deck by mutableStateOf<List<NewCard>>(emptyList())
         private set
     private var dealt = -1L
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Main)
     private var job: kotlinx.coroutines.Job? = null
 
-    fun picture(card: NewCard): String? = kept[card.tag]
+    private fun saved(tag: String) = java.io.File(folder, Integer.toHexString(tag.hashCode()))
+
+    fun picture(card: NewCard): Any? = kept[card.tag]?.let { java.io.File(it) } ?: saved(card.tag).takeIf { it.length() > 0 }
+
+    /** Brings [from] onto the phone as this card's picture; false if it would not come. */
+    private suspend fun save(tag: String, from: String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val connection = (if (from.startsWith("file:")) java.net.URI(from).toURL() else java.net.URL(from)).openConnection()
+            connection.connectTimeout = 8_000
+            connection.readTimeout = 12_000
+            connection.setRequestProperty("User-Agent", "Mozilla/5.0 (Android) Audiomix")
+            val part = java.io.File(saved(tag).path + ".part")
+            connection.getInputStream().use { input -> part.outputStream().use { input.copyTo(it) } }
+            // A new name each time, so the picture on screen is seen to have changed.
+            val to = java.io.File(folder, saved(tag).name + "-" + System.currentTimeMillis())
+            if (part.length() == 0L || !part.renameTo(to)) return@runCatching false
+            folder.listFiles()?.filter { it.name.startsWith(saved(tag).name) && it != to }?.forEach { it.delete() }
+            to.copyTo(saved(tag), overwrite = true)
+            withContext(Dispatchers.Main) { kept[tag] = to.path }
+            true
+        }.getOrDefault(false)
+    }
 
     fun keepReady() {
         if (job?.isActive == true) return
@@ -594,11 +616,6 @@ private object NewCards {
 
     /** Deals a new deck when the hour or the refresh count has moved on. */
     suspend fun deal(refresh: Int) {
-        if (!read) {
-            read = true
-            withContext(Dispatchers.IO) { runCatching { file.readLines() }.getOrDefault(emptyList()) }
-                .forEach { l -> val i = l.indexOf('\t'); if (i > 0) kept[l.substring(0, i)] = l.substring(i + 1) }
-        }
         val seed = System.currentTimeMillis() / 3_600_000 * 1000 + refresh
         if (seed == dealt && deck.isNotEmpty()) return
         dealt = seed
@@ -607,9 +624,9 @@ private object NewCards {
         val news = runCatching { NewsEntry.snips?.invoke() }.getOrNull().orEmpty().shuffled(random)
         val music = ExploreGenres.shuffled(random).map { t ->
             val topic = discoverTopic(t, true)
-            NewCard(t.title.lowercase(), t.color, false, { musicPicture(t, random) }) {
+            NewCard(t.title.lowercase(), t.color, false, { musicPicture(t, random) }, {
                 com.music.bitchord.ui.discover.DiscoverEntry.openOn(topic.title, topic.key)
-            }
+            }, topic.key)
         }
         val pods = DiscoverTalks.filter { it.query.startsWith("pod:") }.shuffled(random).map { t ->
             val genre = t.query.removePrefix("pod:").toInt()
@@ -628,7 +645,6 @@ private object NewCards {
         }
         fun live(list: List<Snip>, tag: String, color: Long) = list.take(PAGES).mapIndexed { i, s ->
             val name = if (i == 0) tag else "$tag ${i + 1}"
-            s.picture?.let { kept[name] = it }
             NewCard(name, color, true, { s.picture }, s.open)
         }
         val kinds = listOf(music, pods, live(radio, "live radio", 0xFF2E5E57), books, live(news, "news", 0xFF7A3B52)).filter { it.isNotEmpty() }
@@ -655,22 +671,21 @@ private object NewCards {
                     launch {
                         gate.withPermit {
                             // The last picture stays up until the new one is in, so a card is never bare.
-                            var found: String? = null
+                            var done = false
                             var tries = 0
-                            while (found == null && tries++ < 3) {
-                                found = runCatching { c.picture() }.getOrNull()
-                                if (found == null) kotlinx.coroutines.delay(5_000)
-                            }
-                            if (found != null) {
-                                com.music.bitchord.ui.components.CoverWarm.warm(listOf(found))
-                                kept[c.tag] = found
+                            while (!done && tries++ < 4) {
+                                // The covers of the card's own songs load where a fresh search may not.
+                                val own = c.mix?.let { key ->
+                                    com.music.bitchord.ui.podcasts.topicSongs(key).shuffled().take(3).mapNotNull { it.thumbnailUrl }
+                                }.orEmpty()
+                                val found = own + listOfNotNull(runCatching { c.picture() }.getOrNull())
+                                done = found.any { save(c.tag, it) }
+                                if (!done) kotlinx.coroutines.delay(4_000)
                             }
                         }
                     }
                 }
             }
-            val lines = kept.entries.joinToString("\n") { "${it.key}\t${it.value}" }
-            withContext(Dispatchers.IO) { runCatching { file.writeText(lines) } }
         }
     }
 }
@@ -690,7 +705,7 @@ private fun DiscoverSomethingNew() {
         ) { p ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 pages[p].forEachIndexed { i, c ->
-                    val cover = NewCards.picture(c) ?: spare.getOrNull(i)
+                    val cover: Any? = NewCards.picture(c) ?: spare.getOrNull(i)
                     Box(
                         Modifier.weight(1f).aspectRatio(0.6f).clip(com.music.bitchord.ui.appCorner(10))
                             .background(glassTint(Color(c.color))).glassOver(com.music.bitchord.ui.appCorner(10))

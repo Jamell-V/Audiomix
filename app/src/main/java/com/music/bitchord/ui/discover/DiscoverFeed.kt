@@ -519,7 +519,7 @@ private fun SongCard(
     val silent = song.videoId.startsWith("news:")
     if (extra == null) com.music.bitchord.ui.components.WarmOnScreen(song.videoId)
     val cover = song.thumbnailUrl.artworkAt(800) ?: song.thumbnailUrl
-    val palette = rememberArtworkPalette(cover, dark = true)
+    val palette = rememberArtworkPalette(song.thumbnailUrl ?: cover, dark = true)
     // The card's colour: the cover's own, muted to a calm mid tone as Spotify does.
     val target = lerp(lerp(palette.background, palette.accent, 0.45f), Color(0xFF3A3A3A), 0.18f)
     val color by animateColorAsState(target, tween(450), label = "card")
@@ -557,6 +557,8 @@ private fun SongCard(
                         .clickable(onClick = if (silent) onPlayFull else onToggle),
                     contentAlignment = Alignment.Center,
                 ) {
+                    // The list's own copy first, so the cover is there while the large one comes.
+                    AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     AsyncImage(cover, song.title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                     if (silent) Unit
                     else if (loading) CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
@@ -581,10 +583,10 @@ private fun SongCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     // The picture and the name both open the artist's page.
                     val openArtist = { if (extra == null) onOpenArtist(artist?.channelId ?: song.artistId) }
-                    AsyncImage(
-                        artist?.picture ?: cover, null, contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).glassPane(CircleShape).clickable(onClick = openArtist),
-                    )
+                    Box(Modifier.size(32.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.3f)).glassPane(CircleShape).clickable(onClick = openArtist)) {
+                        AsyncImage(song.thumbnailUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                        artist?.picture?.let { AsyncImage(it, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+                    }
                     Column(Modifier.padding(start = 10.dp).weight(1f, fill = false).clickable(onClick = openArtist)) {
                         Text(song.artist, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         artist?.followers?.let { Text(it, color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp, maxLines = 1) }

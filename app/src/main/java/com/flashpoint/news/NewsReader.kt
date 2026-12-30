@@ -96,8 +96,31 @@ private fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
     return from to to.coerceAtLeast((from + 1).coerceAtMost(text.length))
 }
 
+/**
+ * The phone's own "bold text" setting thickens every letter, which made Normal look like
+ * Bold. An article read as Normal is drawn at its true weight.
+ */
+@Composable
+private fun TrueWeight(content: @Composable () -> Unit) {
+    val context = LocalContext.current
+    val resolver = remember(context) {
+        if (android.os.Build.VERSION.SDK_INT < 31) null else androidx.compose.ui.text.font.createFontFamilyResolver(
+            context.createConfigurationContext(
+                android.content.res.Configuration(context.resources.configuration).apply { fontWeightAdjustment = 0 },
+            ),
+        )
+    }
+    if (resolver == null || NewsLook.bold) content()
+    else CompositionLocalProvider(androidx.compose.ui.platform.LocalFontFamilyResolver provides resolver, content = content)
+}
+
 @Composable
 internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onAgency: () -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
+    TrueWeight { ReaderPage(story, list, onOpen, onAgency, onHighlights, onLook, onBack) }
+}
+
+@Composable
+private fun ReaderPage(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onAgency: () -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var article by remember(story.link) { mutableStateOf(News.ready(story)) }

@@ -73,6 +73,7 @@ while IFS= read -r -u 3 line; do
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/com.music.bitchord.MainActivity" --es amx_shot "$shot" </dev/null
   sleep 5; adb shell dumpsys activity activities </dev/null | grep -E "topResumedActivity" || true
+  sleep 10; adb shell dumpsys window </dev/null | grep -iE "statusBars|mRequestedVisib|hide_status|InsetsSource.*status" | head -12 || true
   sleep 22
   dismiss
   steps="${line#*;}"; [ "$steps" = "$line" ] && steps=""

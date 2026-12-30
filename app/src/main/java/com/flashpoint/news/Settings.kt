@@ -10,8 +10,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -38,9 +36,10 @@ internal fun SettingsPage(onBack: () -> Unit) {
             .padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
-            Text("Settings", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, modifier = Modifier.padding(start = 12.dp))
+        // The page already has its side margins.
+        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.align(Alignment.CenterStart)) { Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
+            Text("Settings", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
         }
         Group("Appearance") {
             Picks("Theme", Look.themes, Look.theme) { Look.setTheme(context, it) }
@@ -65,15 +64,13 @@ internal fun SettingsPage(onBack: () -> Unit) {
         Group("News") {
             Picks("Save stories ahead on mobile data and Wi-Fi", Look.saving, Look.save) { Look.setSave(context, it) }
             var cleared by remember { mutableStateOf(false) }
-            FilledTonalButton(onClick = { News.clear(context); cleared = true }) {
-                Text(if (cleared) "Saved stories cleared" else "Clear saved stories")
-            }
+            PillButton(if (cleared) "Saved stories cleared" else "Clear saved stories") { News.clear(context); cleared = true }
         }
         Group("Updates") {
             val version = remember { context.packageManager.getPackageInfo(context.packageName, 0).versionName }
             Label("Flashpoint $version")
             Updater.said?.let { Text(it, fontSize = 13.sp, color = cs.onSurfaceVariant) }
-            Button(onClick = { Updater.check(context) }) { Text("Check for updates") }
+            PillButton("Check for updates") { Updater.check(context) }
             UpdateCard(always = true)
         }
     }
@@ -84,7 +81,7 @@ private fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(26.dp)
     Column(
-        Modifier.fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).padding(18.dp),
+        Modifier.fillMaxWidth().premium(shape).padding(18.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         Text(title, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = cs.primary)

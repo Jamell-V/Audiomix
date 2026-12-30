@@ -1,0 +1,78 @@
+package com.flashpoint.news
+
+import com.flashpoint.news.R
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.ExperimentalTextApi
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+@OptIn(ExperimentalTextApi::class)
+private val nameFace = FontFamily(Font(R.font.prism_fraunces, FontWeight.Bold, variationSettings = FontVariation.Settings(FontVariation.weight(700))))
+
+/** A raised surface: a soft shadow, a little light from above and a hairline edge. */
+@Composable
+internal fun Modifier.premium(shape: Shape): Modifier {
+    val cs = MaterialTheme.colorScheme
+    val light = cs.background.luminance() > 0.5f
+    val top = if (light) Color.White else lerp(cs.surface, Color.White, 0.07f)
+    val solid = GlassLook.level == 0
+    return this
+        .then(if (solid || light) Modifier.shadow(6.dp, shape, ambientColor = Color.Black.copy(alpha = 0.25f), spotColor = Color.Black.copy(alpha = 0.25f)) else Modifier)
+        .clip(shape)
+        // Solid under the shadow on light pages, so it never shows through.
+        .background(Brush.verticalGradient(listOf(if (solid || light) top else glassFill(top), if (solid || light) cs.surface else glassFill(cs.surface))))
+        .glassPane(shape, if (light) 1f else 0.35f)
+        .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.9f else 0.18f), cs.onSurface.copy(alpha = 0.07f))), shape)
+}
+
+/** The main button: a pill filled with the chosen colour. */
+@Composable
+internal fun PillButton(text: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape)
+            .background(Brush.verticalGradient(listOf(lerp(cs.primary, Color.White, 0.12f), cs.primary)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = cs.onPrimary, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+}
+
+/** The top of a page: the name in the middle, buttons to each side. */
+@Composable
+internal fun Masthead(title: String, under: String, left: @Composable RowScope.() -> Unit, right: @Composable RowScope.() -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    // Sized in dp, so a large system font never pushes the name under the buttons.
+    val size = with(LocalDensity.current) { 27.dp.toSp() }
+    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp).heightIn(min = 52.dp)) {
+        Row(Modifier.align(Alignment.CenterStart), horizontalArrangement = Arrangement.spacedBy(8.dp), content = left)
+        Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, fontFamily = nameFace, fontSize = size, color = cs.onBackground, maxLines = 1, softWrap = false)
+            Box(Modifier.padding(top = 2.dp).size(width = 28.dp, height = 2.dp).clip(CircleShape).background(cs.primary))
+            if (under.isNotEmpty()) Text(under, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+        }
+        Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), content = right)
+    }
+}

@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -28,5 +29,5 @@ fun Modifier.prismChip(on: Boolean): Modifier {
         if (on) PrismViolet else MaterialTheme.colorScheme.surfaceVariant,
         spring(stiffness = 500f), label = "chip",
     )
-    return clip(CircleShape).background(glassFill(fill)).then(Modifier.glassPane(CircleShape))
+    return clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.onBackground.copy(alpha = if (on) 0f else 0.08f), CircleShape).background(glassFill(fill)).then(Modifier.glassPane(CircleShape))
 }

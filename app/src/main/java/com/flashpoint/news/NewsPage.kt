@@ -57,6 +57,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.core.view.WindowCompat
 import androidx.compose.material3.Icon
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -176,21 +179,22 @@ internal fun NewsScreen() {
                     ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
-                            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                if (showRead) Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { showRead = false }
-                                Column(Modifier.weight(1f).padding(start = if (showRead) 12.dp else 0.dp)) {
-                                    Text(if (showRead) "Read" else "Flashpoint", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground, maxLines = 1)
-                                    val under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
-                                        topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 },
-                                    ).joinToString(" · ")
-                                    if (under.isNotEmpty()) Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
-                                }
-                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    Round(Icons.Rounded.History, "Stories you have read") { showRead = true }
-                                    Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
-                                    Round(Icons.Rounded.Settings, "Settings") { settings = true }
-                                }
-                            }
+                            Masthead(
+                                title = if (showRead) "Read" else "Flashpoint",
+                                under = if (showRead) "${NewsLook.read.size} stories" else listOfNotNull(
+                                    topic.name.takeIf { topic in News.subjects }, ago(updated).takeIf { updated > 0 }?.let { "Updated $it" },
+                                ).joinToString(" · "),
+                                left = {
+                                    if (showRead) Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back") { showRead = false }
+                                    else Round(Icons.Outlined.Settings, "Settings") { settings = true }
+                                },
+                                right = {
+                                    if (!showRead) {
+                                        Round(Icons.Outlined.History, "Stories you have read") { showRead = true }
+                                        Round(Icons.Outlined.GridView, "Subjects") { sheet = 1 }
+                                    }
+                                },
+                            )
                         }
                         if (!showRead) item { UpdateCard() }
                         if (!showRead) item {
@@ -357,10 +361,9 @@ private fun Paper(content: @Composable () -> Unit) {
 
 @Composable
 internal fun Round(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(
-        Modifier.size(44.dp).clip(CircleShape).background(glassFill(MaterialTheme.colorScheme.surfaceVariant)).glassPane(CircleShape).clickable(onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) { Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface) }
+    Box(Modifier.size(40.dp).premium(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(21.dp))
+    }
 }
 
 /**
@@ -380,9 +383,9 @@ private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Un
         ) {
             items(names) { name ->
                 val on = name == chosen
-                Box(Modifier.width(width).height(32.dp).prismChip(on).clickable { onChoose(name) }, contentAlignment = Alignment.Center) {
+                Box(Modifier.width(width).height(36.dp).prismChip(on).clickable { onChoose(name) }, contentAlignment = Alignment.Center) {
                     Text(
-                        name, color = if (on) Color.White else MaterialTheme.colorScheme.onBackground,
+                        name, color = if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onBackground,
                         fontWeight = FontWeight.SemiBold, fontSize = 12.sp, maxLines = 1, softWrap = false,
                     )
                 }
@@ -546,20 +549,6 @@ internal fun ReadingLook() {
             }
         }
     }
-    Heading("Background")
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black, Color.White)
-        NewsLook.papers.forEachIndexed { i, name ->
-            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clip(RoundedCornerShape(14.dp)).clickable { NewsLook.setPaper(context, i) }.padding(4.dp)) {
-                Box(
-                    Modifier.size(46.dp).clip(CircleShape)
-                        .then(swatches[i]?.let { Modifier.background(it) } ?: Modifier.background(Brush.linearGradient(listOf(Color(0xFFF7F7F8), Color(0xFF22242A)))))
-                        .border(if (NewsLook.paper == i) 3.dp else 1.dp, if (NewsLook.paper == i) cs.primary else cs.onSurface.copy(alpha = 0.2f), CircleShape),
-                )
-                Text(if (i == 0) "App" else name, color = cs.onSurface, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
-            }
-        }
-    }
 }
 
 @Composable
@@ -573,8 +562,8 @@ internal fun Picture(url: String, modifier: Modifier, scale: ContentScale = Cont
 private fun Card(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
-    val shape = RoundedCornerShape(22.dp)
-    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).border(1.dp, if (NewsLook.paper == 4) Color(0xFFE6E6E9) else Color.Transparent, shape).clickable(onClick = onClick)) {
+    val shape = RoundedCornerShape(26.dp)
+    Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth().premium(shape).clickable(onClick = onClick)) {
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.fillMaxWidth().aspectRatio(2.2f)) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
             Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline(), color = cs.onSurface)

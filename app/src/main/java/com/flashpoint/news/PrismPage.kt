@@ -41,6 +41,7 @@ fun Modifier.prismPage(fallback: Color): Modifier = composed {
         val tall = if (screen.height > 0) screen.height.toFloat() else size.height
         inset(-at.x, -at.y, size.width + at.x - wide, size.height + at.y - tall) {
             PrismPage.picture?.let { drawImage(it) }
+            if (fallback == Color.Black) return@inset
             if (Look.background > 0) glows(accent)
             if (Look.background == 2) drawRect(grain, alpha = 0.55f)
         }

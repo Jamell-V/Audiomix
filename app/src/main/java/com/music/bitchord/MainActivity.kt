@@ -1765,9 +1765,8 @@ private fun BitChordApp(
             // the finally only exists for the paths that never send.
             if (holdUntilAligned) AppSettings.versionAlignmentInProgress.value = false
             c.swapToVersion(target)
-            com.music.bitchord.ui.player.VideoBusy.on = false
-            // Stay "switching" until it plays, so nothing flashes a loading wheel.
-            for (i in 0 until 50) {
+            // Stay "switching" until it plays; the camera keeps spinning till then.
+            for (i in 0 until 100) {
                 kotlinx.coroutines.delay(100)
                 if (c.currentMediaItem?.mediaId == target.videoId && c.playbackState == androidx.media3.common.Player.STATE_READY) break
             }
@@ -3266,7 +3265,8 @@ private fun BitChordApp(
                 if (com.music.bitchord.ui.player.VideoBusy.on) {
                     videoJob?.cancel()
                     com.music.bitchord.ui.player.VideoBusy.on = false
-                    return@video
+                    // Already handed to the player: go back to the sound, below.
+                    if (convertedFromAudio == null) return@video
                 }
                 val c = controller ?: return@video
                 val s = displayedSong

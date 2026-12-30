@@ -1,5 +1,7 @@
 package com.music.bitchord.ui.player
 
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import com.music.bitchord.ui.GlassLook
 import com.music.bitchord.ui.glassPane
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -1808,25 +1810,35 @@ private fun BottomGlyph(
     // costs no recomposition. Starts a full window in the past so the first tap
     // is never the one that gets swallowed.
     val lastTap = remember { mutableLongStateOf(-tapWindowMs) }
-    val glow = remember { androidx.compose.animation.core.Animatable(0f) }
-    val glowScope = androidx.compose.runtime.rememberCoroutineScope()
+    // Audiomix: the camera wears the same white pill as the lyrics button: under the finger,
+    // for a moment after every tap, while the video loads and while it is on. Timed rather
+    // than animated, so it shows with the phone's animations off too.
+    val camera = icon == BitChordIcons.VideoCamera
+    var tapped by remember { mutableIntStateOf(0) }
+    var justTapped by remember { mutableStateOf(false) }
+    LaunchedEffect(tapped) {
+        if (tapped == 0) return@LaunchedEffect
+        justTapped = true
+        kotlinx.coroutines.delay(700)
+        justTapped = false
+    }
+    val press = remember { MutableInteractionSource() }
+    val pressed by press.collectIsPressedAsState()
     Box(
         modifier = Modifier
             .size(BOTTOM_ACTION_SIZE)
             // Audiomix: lit, as a soft see-through rounded tile behind the glyph.
-            .softActive(highlighted)
-            .tapGlow(glow)
+            .softActive(highlighted || camera && (pressed || justTapped || VideoBusy.spinning))
             .clickable(
                 enabled = !faded,
-                interactionSource = remember { MutableInteractionSource() },
+                interactionSource = press,
                 indication = null,
             ) {
                 val now = uptimeMillis()
                 if (now - lastTap.longValue >= tapWindowMs) {
                     lastTap.longValue = now
                     haptics.play(haptic)
-                    // The camera glows on every tap, so it is seen to have been pressed.
-                    if (icon == BitChordIcons.VideoCamera) glowScope.launch { glow.flash() }
+                    if (camera) tapped++
                     onClick()
                 }
             }

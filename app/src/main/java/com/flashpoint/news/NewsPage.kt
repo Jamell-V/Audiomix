@@ -442,7 +442,7 @@ private fun BoxScope.Sheet(open: Boolean, title: String, onClose: () -> Unit, co
         var pulled by remember { mutableFloatStateOf(0f) }
         val shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
         Column(
-            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface.copy(alpha = if (GlassLook.level == 0) 1f else 0.95f)).glassPane(shape)
+            Modifier.fillMaxWidth().offset { IntOffset(0, pulled.toInt()) }.clip(shape).background(cs.surface).glassPane(shape)
                 // Taps on the panel stay on the panel.
                 .clickable(interactionSource = null, indication = null) {},
         ) {

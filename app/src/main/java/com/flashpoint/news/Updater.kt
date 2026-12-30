@@ -84,7 +84,7 @@ internal object Updater {
                         File(app.cacheDir, "updates").deleteRecursively()
                     }
                 }
-            }.onFailure { said = "Couldn't check. Try again." }
+            }.onFailure { android.util.Log.e("Flashpoint", "update check", it); said = "Couldn't check. Try again." }
         }
     }
 

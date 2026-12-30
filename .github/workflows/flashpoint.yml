@@ -1,0 +1,41 @@
+name: Flashpoint APK
+on:
+  push:
+    branches: [flashpoint]
+concurrency:
+  group: flashpoint
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-java@v4
+      with:
+        java-version: '17'
+        distribution: 'temurin'
+        cache: gradle
+    - name: Signing
+      run: |
+        if [ -n "${{ secrets.KEYSTORE_BASE64 }}" ]; then
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > release.jks
+          {
+            echo "storeFile=release.jks"
+            echo "storePassword=${{ secrets.KEYSTORE_PASSWORD }}"
+            echo "keyAlias=${{ secrets.KEY_ALIAS }}"
+            echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
+          } > keystore.properties
+        fi
+    - run: chmod +x gradlew && BUILD_NUMBER=${{ github.run_number }} ./gradlew :app:assembleRelease
+    # A pre-release with a tag that is not a number, so Audiomix never offers it as an update.
+    - name: Publish
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        cp app/build/outputs/apk/release/*.apk Flashpoint.apk
+        gh release view flashpoint --repo "${{ github.repository }}" >/dev/null 2>&1 || \
+          gh release create flashpoint --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --prerelease --latest=false --title "Flashpoint" --notes "Flashpoint news app."
+        gh release upload flashpoint Flashpoint.apk --repo "${{ github.repository }}" --clobber

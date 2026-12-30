@@ -1,0 +1,13 @@
+name: News pictures
+
+on:
+  push:
+    branches: [shots-news]
+
+jobs:
+  shots:
+    permissions:
+      contents: write
+    uses: ./.github/workflows/shots.yml
+    with:
+      list: .github/newsshots.txt

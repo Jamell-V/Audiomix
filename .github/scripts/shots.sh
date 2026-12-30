@@ -22,9 +22,11 @@ mkdir -p shots
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.ACCESS_COARSE_LOCATION || true
-# The emulator's launcher often stalls on first boot and its "isn't responding" box covers the app.
+# A stalled system box can cover the app on first boot.
 adb shell settings put global hide_error_dialogs 1 </dev/null || true
-adb shell pm disable-user --user 0 com.google.android.apps.nexuslauncher </dev/null >/dev/null 2>&1 || true
+for i in $(seq 1 60); do [ "$(adb shell getprop dev.bootcomplete </dev/null | tr -d "\r")" = 1 ] && break; sleep 5; done
+sleep 45
+adb shell input keyevent KEYCODE_WAKEUP </dev/null; adb shell wm dismiss-keyguard </dev/null
 dismiss() {
   xy=$(find_text "Wait")
   [ -n "$xy" ] && adb shell input tap $xy </dev/null
@@ -69,7 +71,8 @@ while IFS= read -r -u 3 line; do
   shot="${line%%;*}"; shot="${shot%% *}"
   echo "== $line"
   adb shell am force-stop "$PKG"
-  adb shell am start -W -n "$PKG/com.music.bitchord.MainActivity" --es amx_shot "$shot" >/dev/null
+  adb shell am start -W -n "$PKG/com.music.bitchord.MainActivity" --es amx_shot "$shot" </dev/null
+  sleep 5; adb shell dumpsys activity activities </dev/null | grep -E "topResumedActivity" || true
   sleep 22
   dismiss
   steps="${line#*;}"; [ "$steps" = "$line" ] && steps=""

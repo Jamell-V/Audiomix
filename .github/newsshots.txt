@@ -1,0 +1,3 @@
+newswhite; wait 20; shot; tap 50 55; wait 12
+newssettings; wait 15; shot; scroll; shot; scroll
+news; wait 20

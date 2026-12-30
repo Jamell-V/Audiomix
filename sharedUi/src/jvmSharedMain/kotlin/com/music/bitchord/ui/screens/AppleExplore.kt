@@ -563,9 +563,10 @@ private val DiscoverTalks = listOf(
 private class NewCard(
     val tag: String, val color: Long, val whole: Boolean,
     val picture: suspend () -> String?, val open: () -> Unit,
+) {
     /** Where else to look when [picture] brings nothing: a music card's own song list. */
-    val mix: String? = null,
-)
+    var mix: String? = null
+}
 
 /**
  * The "Discover something new" deck: music, podcasts, radio, audiobooks and news, three at a
@@ -624,9 +625,9 @@ private object NewCards {
         val news = runCatching { NewsEntry.snips?.invoke() }.getOrNull().orEmpty().shuffled(random)
         val music = ExploreGenres.shuffled(random).map { t ->
             val topic = discoverTopic(t, true)
-            NewCard(t.title.lowercase(), t.color, false, { musicPicture(t, random) }, {
+            NewCard(t.title.lowercase(), t.color, false, { musicPicture(t, random) }) {
                 com.music.bitchord.ui.discover.DiscoverEntry.openOn(topic.title, topic.key)
-            }, topic.key)
+            }.also { it.mix = topic.key }
         }
         val pods = DiscoverTalks.filter { it.query.startsWith("pod:") }.shuffled(random).map { t ->
             val genre = t.query.removePrefix("pod:").toInt()

@@ -114,20 +114,48 @@ object News {
 
     private var warming: Job? = null
 
-    /** On Wi-Fi, every region's latest stories and pictures are saved before News is even opened. */
+    /** Saved ahead shortly after the app opens, so News is already there when asked for. */
     fun warm(context: Context) {
         val app = context.applicationContext
         if (warming?.isActive == true) return
         warming = background.launch {
             kotlinx.coroutines.delay(6_000)
-            val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
-            if (net.activeNetwork == null || net.isActiveNetworkMetered) return@launch
-            val gate = Semaphore(3)
-            val lists = regions.map { topic -> runCatching { stories(app, topic, false) }.getOrDefault(emptyList()) }
-            // The top of every region first, then further down each.
-            val order = lists.flatMap { it.take(6) } + lists.flatMap { it.drop(6).take(12) }
-            order.distinctBy { it.link }.map { story -> launch { gate.withPermit { keep(app, story) } } }
+            prefetch(app, force = false)
         }
+    }
+
+    /** Asks for the newest stories as News is closed, so the next opening has them already. */
+    fun refreshAhead(context: Context) {
+        val app = context.applicationContext
+        warming?.cancel()
+        warming = background.launch { prefetch(app, force = true) }
+    }
+
+    /** Wi-Fi saves every region; mobile data only the top of World, with few pictures. */
+    private suspend fun prefetch(app: Context, force: Boolean) {
+        val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        if (net.activeNetwork == null) return
+        val metered = net.isActiveNetworkMetered
+        val lists = coroutineScope {
+            (if (metered) regions.take(1) else regions).map { topic ->
+                async { runCatching { stories(app, topic, force) }.getOrDefault(emptyList()) }
+            }.awaitAll()
+        }
+        // The top of every region first, then further down each.
+        val order = if (metered) lists.flatten().take(15)
+        else lists.flatMap { it.take(6) } + lists.flatMap { it.drop(6).take(12) }
+        val gate = Semaphore(4)
+        coroutineScope {
+            order.distinctBy { it.link }.forEachIndexed { i, story ->
+                launch { gate.withPermit { keep(app, story, pictures = !metered || i < 6) } }
+            }
+        }
+    }
+
+    /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
+    suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
+        val folder = folder(context, "articles3")
+        stories.forEach { if (checked[it.link] == null && File(folder, name(it.link)).length() > 0) checked[it.link] = true }
     }
 
     private val ready = java.util.concurrent.ConcurrentHashMap<String, Article>()

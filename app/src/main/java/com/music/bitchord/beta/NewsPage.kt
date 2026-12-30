@@ -56,6 +56,17 @@ import com.music.bitchord.ui.components.prismChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import kotlin.math.PI
+import kotlin.math.sin
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,6 +121,7 @@ object NewsNav {
 }
 
 /** News over the whole app: the latest stories by region or subject, each read inside Audiomix. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NewsScreen() {
     val context = LocalContext.current
@@ -119,6 +131,8 @@ internal fun NewsScreen() {
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
+    // Leaving News fetches what the next visit will show.
+    DisposableEffect(Unit) { onDispose { News.refreshAhead(context) } }
     Dialog(
         onDismissRequest = { if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) story = null else if (showRead) showRead = false else NewsNav.open = false },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
@@ -133,20 +147,27 @@ internal fun NewsScreen() {
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
                     var updated by remember { mutableStateOf(0L) }
                     var asked by remember { mutableIntStateOf(0) }
+                    // News opens on what was saved ahead; feeds are asked again only once stale.
                     var forced by remember { mutableStateOf(false) }
+                    var pulled by remember { mutableStateOf(false) }
                     val list = rememberLazyListState()
                     LaunchedEffect(topic, showRead) { list.scrollToItem(0) }
                     // Fetched when opened, and again every half hour while it stays open.
                     LaunchedEffect(topic, asked) {
                         // What is already on the phone shows at once; newer stories follow.
-                        if (!forced) News.saved(context, topic).takeIf { it.isNotEmpty() }?.let {
+                        if (!pulled) News.saved(context, topic).takeIf { it.isNotEmpty() }?.let {
+                            News.recall(context, it)
                             stories = NewsLook.order(it)
                             updated = News.fetchedAt(context, topic)
                         }
                         while (true) {
+                            // A swipe down keeps the circles up long enough to be seen.
+                            if (pulled) delay(600)
                             val got = NewsLook.order(News.stories(context, topic, forced))
+                            News.recall(context, got)
                             forced = false
                             stories = got
+                            pulled = false
                             updated = News.fetchedAt(context, topic)
                             News.saveAhead(context, got.filterNot { NewsLook.isRead(it.link) }.take(40))
                             delay(if (got.isEmpty()) News.FRESH else (updated + News.FRESH - System.currentTimeMillis()).coerceAtLeast(60_000))
@@ -154,6 +175,21 @@ internal fun NewsScreen() {
                     }
                     val all = stories
                     val shown = if (showRead) NewsLook.read.toList() else all?.filter { !NewsLook.isRead(it.link) && News.whole(it) }
+                    val pull = rememberPullToRefreshState()
+                    PullToRefreshBox(
+                        state = pull,
+                        // The circles under the filters are the only sign of loading.
+                        indicator = {},
+                        isRefreshing = pulled,
+                        onRefresh = {
+                            // What was on top moves down, so a refresh always shows something else.
+                            if (!showRead) {
+                                NewsLook.pass(shown.orEmpty().take(6))
+                                pulled = true; forced = true; asked++
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
                     LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
                         item {
                             Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -165,7 +201,7 @@ internal fun NewsScreen() {
                                     ).joinToString(" · ")
                                     if (under.isNotEmpty()) Text(under, fontSize = 12.sp, color = cs.onSurfaceVariant, maxLines = 1)
                                 }
-                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (!showRead) Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     Row(
                                         Modifier.height(44.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.14f))
                                             .border(1.dp, cs.primary.copy(alpha = 0.35f), CircleShape).clickable { showRead = true }.padding(horizontal = 14.dp),
@@ -176,11 +212,6 @@ internal fun NewsScreen() {
                                         Text("Read", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground, maxLines = 1)
                                     }
                                     Round(Icons.Rounded.Tune, "Subjects") { sheet = 1 }
-                                    Round(Icons.Rounded.Refresh, "Refresh") {
-                                        // What was on top moves down, so a refresh always shows something else.
-                                        NewsLook.pass(shown.orEmpty().take(6))
-                                        forced = true; stories = null; asked++
-                                    }
                                 }
                             }
                         }
@@ -190,14 +221,18 @@ internal fun NewsScreen() {
                                 if (next !== topic) { stories = null; topic = next }
                             }
                         }
+                        if (!showRead && !shown.isNullOrEmpty()) item(key = "pulling") {
+                            if (pulled || pull.distanceFraction > 0.1f) Loading()
+                        }
                         when {
-                            shown == null -> item { Message("Getting the latest ${topic.name.lowercase()} news…") }
+                            shown == null -> item { Loading() }
                             shown.isEmpty() -> item {
-                                Message(when {
+                                if (!showRead && (pulled || pull.distanceFraction > 0.1f ||
+                                        all.orEmpty().any { !NewsLook.isRead(it.link) })) Loading()
+                                else Message(when {
                                     showRead -> "Stories you have read will be here."
-                                    all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and tap refresh."
-                                    all.any { !NewsLook.isRead(it.link) } -> "Getting the full stories\u2026"
-                                    else -> "You've read them all. Tap refresh for more."
+                                    all.isNullOrEmpty() -> "Couldn't load the news. Check your internet and pull down."
+                                    else -> "You've read them all. Pull down for more."
                                 })
                             }
                             else -> items(shown, key = { it.link }) { one ->
@@ -205,6 +240,7 @@ internal fun NewsScreen() {
                                 if (NewsLook.layout == 0) Card(one, open) else Line(one, open)
                             }
                         }
+                    }
                     }
                     story?.let { Reader(it, { marks = true }, { sheet = 2 }) { story = null } }
                     if (marks) Highlights(onOpen = { story = it; marks = false }) { marks = false }
@@ -291,6 +327,36 @@ private fun Chips(names: List<String>, chosen: String?, onChoose: (String) -> Un
 
 @Composable
 private fun Message(text: String) = Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(24.dp))
+
+/** Five little circles that fill one after another, with a small lift as each fills. */
+@Composable
+private fun Loading() {
+    val colour = MaterialTheme.colorScheme.primary
+    val turn by rememberInfiniteTransition(label = "loading").animateFloat(
+        0f, 1f, infiniteRepeatable(tween(1100, easing = LinearEasing)), label = "turn",
+    )
+    Column(
+        Modifier.fillMaxWidth().padding(vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Canvas(Modifier.size(width = 92.dp, height = 22.dp)) {
+            val radius = 5.dp.toPx()
+            val gap = size.width / 5
+            // All five empty together at the end of each round.
+            val leaving = ((1f - turn) / 0.18f).coerceIn(0f, 1f)
+            repeat(5) { i ->
+                val at = (turn * 7f - i).coerceIn(0f, 1f)
+                val fill = at * at * (3f - 2f * at) * leaving
+                val lift = sin(at * PI).toFloat()
+                val centre = Offset(gap * i + gap / 2, size.height / 2 - 4.dp.toPx() * lift)
+                drawCircle(colour.copy(alpha = 0.22f), radius, centre)
+                drawCircle(colour, radius * fill * (1f + 0.25f * lift), centre)
+            }
+        }
+        Text("Loading", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
 
 /** A panel that slides up from the bottom, leaving the page in view behind it. */
 @Composable

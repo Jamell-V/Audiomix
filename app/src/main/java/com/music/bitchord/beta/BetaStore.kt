@@ -43,6 +43,16 @@ object BetaStore {
         com.music.bitchord.ui.podcasts.ShowExtras.pdf = { PdfButton(it) }
         com.music.bitchord.ui.screens.NewsEntry.open = { NewsNav.open = true }
         com.music.bitchord.ui.screens.RadioEntry.open = { BetaNav.radio = true }
+        // The News and Live Radio cards carry real pictures.
+        com.music.bitchord.ui.screens.NewsEntry.picture = {
+            val world = News.regions.first()
+            News.saved(app, world).ifEmpty { News.stories(app, world, false) }.firstNotNullOfOrNull { it.image }
+        }
+        com.music.bitchord.ui.screens.RadioEntry.picture = {
+            Radio.stations(app, Radio.trending, false).filter { it.logo != null }.take(8).firstNotNullOfOrNull { station ->
+                RadioArt.cover(app, station).takeIf { "-logo" in it.name }?.let { android.net.Uri.fromFile(it).toString() }
+            }
+        }
         com.music.bitchord.ui.LiveRadio.openLiked = {
             Radio.openOnLiked = true
             BetaNav.radio = true

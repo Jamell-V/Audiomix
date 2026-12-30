@@ -38,9 +38,21 @@ private fun bbc(path: String) = Feed("BBC", "https://feeds.bbci.co.uk/$path/rss.
 private fun guardian(path: String) = Feed("The Guardian", "https://www.theguardian.com/$path/rss")
 private fun france(path: String) = Feed("France 24", "https://www.france24.com/en/${path}rss")
 private val rtWorld = Feed("RT · Russian state media", "https://www.rt.com/rss/news/")
+private val tass = Feed("TASS · Russian state media", "https://tass.com/rss/v2.xml")
+private val moscow = Feed("The Moscow Times", "https://www.themoscowtimes.com/rss/news")
+private val cgtn = Feed("CGTN · Chinese state media", "https://www.cgtn.com/subscribe/rss/section/world.xml")
+private val globalTimes = Feed("Global Times · Chinese state media", "https://www.globaltimes.cn/rss/outbrain.xml")
+private val scmp = Feed("South China Morning Post", "https://www.scmp.com/rss/5/feed")
+private val fox = Feed("Fox News", "https://moxie.foxnews.com/google-publisher/world.xml")
+private val foxUs = Feed("Fox News", "https://moxie.foxnews.com/google-publisher/us.xml")
+private val nationalReview = Feed("National Review", "https://www.nationalreview.com/feed/")
 
 /** A filter on the News page and the publishers' feeds that fill it. */
-class NewsTopic internal constructor(val name: String, private val feeds: List<Any>, internal val words: List<String> = emptyList()) {
+class NewsTopic internal constructor(
+    val name: String, private val feeds: List<Any>, internal val words: List<String> = emptyList(),
+    /** Only long reads are listed, a few at a time. */
+    internal val long: Boolean = false,
+) {
     internal val sources: List<Any> get() = feeds
 }
 
@@ -48,8 +60,8 @@ object News {
     const val FRESH = 30 * 60_000L
 
     val regions = listOf(
-        NewsTopic("World", listOf(bbc("news/world"), guardian("world"), france(""), npr(1004), jazeera, rtWorld)),
-        NewsTopic("America", listOf(bbc("news/world/us_and_canada"), guardian("us-news"), france("americas/"), npr(1003))),
+        NewsTopic("World", listOf(bbc("news/world"), guardian("world"), france(""), npr(1004), jazeera, rtWorld, tass, cgtn, scmp, fox, globalTimes, moscow)),
+        NewsTopic("America", listOf(bbc("news/world/us_and_canada"), guardian("us-news"), france("americas/"), npr(1003), foxUs, nationalReview)),
         NewsTopic("Middle East", listOf(bbc("news/world/middle_east"), guardian("world/middleeast"), france("middle-east/"), npr(1009))),
         NewsTopic("Europe", listOf(bbc("news/world/europe"), guardian("world/europe-news"), france("europe/"), npr(1124))),
         NewsTopic("Africa", listOf(bbc("news/world/africa"), guardian("world/africa"), france("africa/"), npr(1126))),
@@ -58,8 +70,8 @@ object News {
             Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
             Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
         )),
-        NewsTopic("Asia", listOf(bbc("news/world/asia"), guardian("world/asia"), france("asia-pacific/"), npr(1125))),
-        NewsTopic("Russia", listOf(Feed("RT · Russian state media", "https://www.rt.com/rss/russia/"), guardian("world/russia"))),
+        NewsTopic("Asia", listOf(bbc("news/world/asia"), guardian("world/asia"), france("asia-pacific/"), npr(1125), scmp, cgtn, globalTimes)),
+        NewsTopic("Russia", listOf(Feed("RT · Russian state media", "https://www.rt.com/rss/russia/"), guardian("world/russia"), tass, moscow)),
     )
 
     val subjects = listOf(
@@ -71,10 +83,24 @@ object News {
         NewsTopic("Technology", listOf(bbc("news/technology"), guardian("technology"), npr(1019))),
         NewsTopic("Health", listOf(bbc("news/health"), guardian("society/health"), npr(1128))),
         NewsTopic("Science", listOf(bbc("news/science_and_environment"), guardian("science"), npr(1007))),
+        NewsTopic("Research", listOf(
+            Feed("PLOS Medicine", "https://journals.plos.org/plosmedicine/feed/atom"),
+            Feed("eLife", "https://elifesciences.org/rss/recent.xml"),
+            Feed("ScienceDaily", "https://www.sciencedaily.com/rss/health_medicine.xml"),
+            Feed("PLOS Biology", "https://journals.plos.org/plosbiology/feed/atom"),
+        ), long = true),
+        NewsTopic("Blogs & Ideas", listOf(
+            Feed("Aeon", "https://aeon.co/feed.rss"),
+            Feed("Psyche", "https://psyche.co/feed.rss"),
+            Feed("Daily Nous", "https://dailynous.com/feed/"),
+            Feed("The Marginalian", "https://www.themarginalian.org/feed/"),
+            Feed("Quanta Magazine", "https://www.quantamagazine.org/feed/"),
+            Feed("Noema", "https://www.noemamag.com/feed/"),
+        )),
     )
 
     internal val client by lazy {
-        OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
+        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
     }
 
     internal fun fetch(url: String): String? = runCatching {
@@ -86,7 +112,26 @@ object News {
 
     /** When the oldest of this topic's feeds was last fetched; 0 if one never was. */
     fun fetchedAt(context: Context, topic: NewsTopic): Long =
-        topic.sources.minOf { file(context, (it as Feed).url).lastModified() }
+        topic.sources.map { file(context, (it as Feed).url).lastModified() }.filter { it > 0 }.minOrNull() ?: 0L
+
+    /** Which source leads; it moves on at every opening, so the top of the page is never the same. */
+    var turn = (0..999).random()
+
+    /** One story from each source in turn, each source's newest first. */
+    private fun mixed(stories: List<Story>): List<Story> {
+        val bySource = stories.distinctBy { it.link }.sortedByDescending { it.at }.groupBy { it.source }.toSortedMap()
+        if (bySource.isEmpty()) return emptyList()
+        val keys = bySource.keys.toList()
+        val from = Math.floorMod(turn, keys.size)
+        val rows = (keys.drop(from) + keys.take(from)).map { bySource.getValue(it) }
+        val out = ArrayList<Story>()
+        var i = 0
+        while (out.size < 120 && rows.any { i < it.size }) {
+            rows.forEach { row -> row.getOrNull(i)?.let(out::add) }
+            i++
+        }
+        return out
+    }
 
     /** This topic's stories, newest first. Feeds older than half an hour, or all with [force], are asked again. */
     suspend fun stories(context: Context, topic: NewsTopic, force: Boolean): List<Story> = coroutineScope {
@@ -95,12 +140,12 @@ object News {
                 val feed = any as Feed
                 val kept = file(context, feed.url)
                 if (force || System.currentTimeMillis() - kept.lastModified() > FRESH) {
-                    fetch(feed.url)?.takeIf { it.contains("<item") }?.let { kept.writeText(it) }
+                    fetch(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
                 }
                 // Without a connection the last copy still reads.
                 if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
             }
-        }.awaitAll().flatten().distinctBy { it.link }.sortedByDescending { it.at }.take(100)
+        }.awaitAll().flatten().let(::mixed)
     }
 
     /** The stories already on the phone, with no connection asked for. */
@@ -109,7 +154,7 @@ object News {
             val feed = any as Feed
             val kept = file(context, feed.url)
             if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
-        }.distinctBy { it.link }.sortedByDescending { it.at }.take(100)
+        }.let(::mixed)
     }
 
     private var warming: Job? = null
@@ -136,9 +181,11 @@ object News {
         val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (net.activeNetwork == null) return
         val metered = net.isActiveNetworkMetered
+        // On mobile data the feeds are not asked again within half an hour of the last time.
+        val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
         val lists = coroutineScope {
-            (if (metered) regions.take(1) else regions).map { topic ->
-                async { runCatching { stories(app, topic, force) }.getOrDefault(emptyList()) }
+            (if (metered) regions.take(1) else regions + subjects.filter { it.name == "Research" || it.name == "Blogs & Ideas" }).map { topic ->
+                async { runCatching { stories(app, topic, again) }.getOrDefault(emptyList()) }
             }.awaitAll()
         }
         // The top of every region first, then further down each.
@@ -155,13 +202,23 @@ object News {
     /** Stories whose whole article is already on the phone are listed at once, with no checking again. */
     suspend fun recall(context: Context, stories: List<Story>) = withContext(Dispatchers.IO) {
         val folder = folder(context, "articles3")
-        stories.forEach { if (checked[it.link] == null && File(folder, name(it.link)).length() > 0) checked[it.link] = true }
+        stories.forEach {
+            val size = File(folder, name(it.link)).length()
+            if (size > 0 && checked[it.link] == null) checked[it.link] = true
+            if (size > LONG) longer[it.link] = true
+        }
     }
 
     private val ready = java.util.concurrent.ConcurrentHashMap<String, Article>()
 
     /** By link: true once the whole article is on the phone, false once it proved to be only a piece. */
     private val checked = mutableStateMapOf<String, Boolean>()
+
+    private const val LONG = 4500
+    private val longer = mutableStateMapOf<String, Boolean>()
+
+    /** Whether the saved article is a long read. */
+    fun isLong(story: Story): Boolean = longer[story.link] == true
 
     /** Only stories that can be read to the end inside the app are listed. */
     fun whole(story: Story): Boolean = checked[story.link] ?: (length(carried(story)) >= CARRIED && isWhole(carried(story)))
@@ -212,7 +269,7 @@ object News {
                 if (event == XmlPullParser.START_TAG) {
                     val tag = parser.name
                     val into = fields
-                    if (tag == "item") fields = HashMap()
+                    if (tag == "item" || tag == "entry") fields = HashMap()
                     else if (into != null) when (tag) {
                         "media:content", "media:thumbnail", "enclosure" ->
                             parser.getAttributeValue(null, "url")?.let {
@@ -222,10 +279,17 @@ object News {
                                     into["wide"] = wide.toString()
                                 }
                             }
-                        "title", "link", "description", "content:encoded", "pubDate" ->
+                        // Atom feeds keep the address in the tag itself and may list several.
+                        "link" -> {
+                            val href = parser.getAttributeValue(null, "href")
+                            if (href == null) into[tag] = runCatching { parser.nextText() }.getOrDefault("")
+                            else if (parser.getAttributeValue(null, "rel").let { it == null || it == "alternate" }) into[tag] = href
+                        }
+                        "title", "description", "content:encoded", "pubDate", "published", "updated" ->
                             into[tag] = runCatching { parser.nextText() }.getOrDefault("")
+                        "summary", "content" -> runCatching { parser.nextText() }.getOrNull()?.let { if (into["description"] == null) into["description"] = it }
                     }
-                } else if (event == XmlPullParser.END_TAG && parser.name == "item") {
+                } else if (event == XmlPullParser.END_TAG && (parser.name == "item" || parser.name == "entry")) {
                     val f = fields
                     fields = null
                     val title = f?.get("title")?.let(::plain).orEmpty()
@@ -236,7 +300,11 @@ object News {
                             .map { it.groupValues[1] }.firstOrNull { "pixel" !in it && !ArticlePage.isAdvert(it) }
                         val at = runCatching {
                             ZonedDateTime.parse(f["pubDate"]!!.trim(), DateTimeFormatter.RFC_1123_DATE_TIME).toInstant().toEpochMilli()
-                        }.getOrDefault(0L)
+                        }.getOrElse {
+                            runCatching {
+                                java.time.OffsetDateTime.parse((f["published"] ?: f["updated"])!!.trim()).toInstant().toEpochMilli()
+                            }.getOrDefault(0L)
+                        }
                         out.add(Story(title, link, source, plain(f["description"].orEmpty()).take(300), image, at, paragraphs(html).joinToString("\n\n")))
                     }
                 }
@@ -287,7 +355,10 @@ object News {
 
     /** The story's words and pictures in order: the saved copy, or its page fetched and saved. */
     suspend fun article(context: Context, story: Story): Article = withContext(Dispatchers.IO) {
-        kept(context, story)?.takeIf { isWhole(it.blocks) }?.also { ready[story.link] = it; checked[story.link] = true } ?: run {
+        kept(context, story)?.takeIf { isWhole(it.blocks) }?.also {
+            ready[story.link] = it; checked[story.link] = true
+            if (File(folder(context, "articles3"), name(story.link)).length() > LONG) longer[story.link] = true
+        } ?: run {
             val page = fetch(story.link)
             val lead = (story.image ?: page?.let { og.find(it)?.groupValues?.get(1)?.replace("&amp;", "&") })
                 ?.takeIf { !ArticlePage.isAdvert(it) }
@@ -300,7 +371,9 @@ object News {
             val article = Article(lead, blocks)
             if (isWhole(blocks)) {
                 ready[story.link] = article
-                File(folder(context, "articles3"), name(story.link)).writeText(ArticlePage.save(article))
+                val saved = File(folder(context, "articles3"), name(story.link))
+                saved.writeText(ArticlePage.save(article))
+                if (saved.length() > LONG) longer[story.link] = true
                 checked[story.link] = true
             } else if (page != null) {
                 checked[story.link] = false

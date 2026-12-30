@@ -1,5 +1,6 @@
 package com.flashpoint.news
 
+import androidx.compose.foundation.lazy.LazyListState
 import android.content.Intent
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.animation.AnimatedVisibility
@@ -104,9 +105,12 @@ internal fun NewsScreen() {
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
+    val trail = remember { mutableStateListOf<Story>() }
+    val places = remember { HashMap<String, LazyListState>() }
+    val back: () -> Unit = { story = if (trail.isEmpty()) null else trail.removeAt(trail.lastIndex) }
     // Back closes what is on top; with nothing on top it leaves the app.
     BackHandler(sheet != 0 || marks || story != null || showRead) {
-        if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) story = null else showRead = false
+        if (sheet != 0) sheet = 0 else if (marks) marks = false else if (story != null) back() else showRead = false
     }
         Paper {
             val cs = MaterialTheme.colorScheme
@@ -216,7 +220,11 @@ internal fun NewsScreen() {
                         }
                     }
                     }
-                    story?.let { Reader(it, { marks = true }, { sheet = 2 }) { story = null } }
+                    story?.let { now ->
+                        key(now.link) {
+                            Reader(now, places.getOrPut(now.link) { LazyListState() }, { trail.add(now); story = it }, { marks = true }, { sheet = 2 }, back)
+                        }
+                    }
                     if (marks) Highlights(onOpen = { story = it; marks = false }) { marks = false }
                     Sheet(sheet == 1, "Subjects", { sheet = 0 }) {
                         Subjects(topic) { chosen ->
@@ -484,7 +492,7 @@ private fun Card(story: Story, onClick: () -> Unit) {
     Column(Modifier.appear().padding(horizontal = 16.dp, vertical = 7.dp).fillMaxWidth().clip(shape).background(glassFill(cs.surface)).glassPane(shape).border(1.dp, if (NewsLook.paper == 4) Color(0xFFE6E6E9) else Color.Transparent, shape).clickable(onClick = onClick)) {
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.fillMaxWidth().aspectRatio(2.2f)) }
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, color = cs.onSurface)
+            Text(story.title, fontSize = (19 * k).sp, lineHeight = (25 * k).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline(), color = cs.onSurface)
             if (story.about.isNotBlank()) Text(story.about, maxLines = 2, overflow = TextOverflow.Ellipsis, color = cs.onSurfaceVariant, fontSize = (13 * k).sp, lineHeight = (18 * k).sp)
             Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
@@ -495,9 +503,9 @@ private fun Card(story: Story, onClick: () -> Unit) {
 private fun Line(story: Story, onClick: () -> Unit) {
     val cs = MaterialTheme.colorScheme
     val k = NewsLook.scale
-    Row(Modifier.appear().fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.appear().fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(story.title, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = (16 * k).sp, lineHeight = (21 * k).sp, fontWeight = FontWeight.SemiBold, color = cs.onBackground)
+            Text(story.title, maxLines = 3, overflow = TextOverflow.Ellipsis, fontSize = (16 * k).sp, lineHeight = (21 * k).sp, fontWeight = FontWeight.SemiBold, fontFamily = NewsLook.headline(), color = cs.onBackground)
             Text("${story.source} · ${ago(story.at)}", color = cs.onSurfaceVariant, fontSize = 12.sp)
         }
         (story.image ?: News.leads[story.link])?.let { Picture(it, Modifier.padding(start = 14.dp).size(92.dp).clip(RoundedCornerShape(18.dp))) }

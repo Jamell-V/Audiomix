@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.material3.CircularProgressIndicator
 import android.widget.Toast
 import androidx.compose.foundation.background
@@ -12,6 +13,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -54,6 +56,9 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -87,13 +92,27 @@ private fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
 }
 
 @Composable
-internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
+internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, onHighlights: () -> Unit, onLook: () -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     var article by remember(story.link) { mutableStateOf(News.ready(story)) }
     var picked by remember(story.link) { mutableStateOf<Picked?>(null) }
     var kind by remember { mutableIntStateOf(1) }
-    val size = 17 * NewsLook.scale
+    val size = 18 * NewsLook.scale
+    val scope = rememberCoroutineScope()
+    var following by remember(story.link) { mutableStateOf(false) }
+    // A red word was tapped: its story opens here, or in the browser when the page has none to read.
+    val follow: (String) -> Unit = { url ->
+        if (!following) {
+            following = true
+            scope.launch {
+                val next = runCatching { News.linked(context, url, story.source) }.getOrNull()
+                following = false
+                if (next != null) onOpen(next)
+                else runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
+        }
+    }
     var loading by remember(story.link) { mutableStateOf(true) }
     LaunchedEffect(story.link) {
         val got = News.article(context, story)
@@ -101,7 +120,9 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
         loading = false
     }
     Surface(Modifier.fillMaxSize(), color = cs.background) {
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        // One centred column with even margins, its lines ragged on the right.
+        LazyColumn(Modifier.widthIn(max = 640.dp).fillMaxSize(), state = list, contentPadding = PaddingValues(start = 24.dp, end = 24.dp, bottom = 48.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             item {
                 Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack)
@@ -111,7 +132,7 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                     Small("Reading look", onLook) { Text("Aa", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = cs.onBackground) }
                 }
             }
-            item { Text(story.title, fontSize = (26 * NewsLook.scale).sp, lineHeight = (32 * NewsLook.scale).sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground) }
+            item { Text(story.title, fontSize = (27 * NewsLook.scale).sp, lineHeight = (34 * NewsLook.scale).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline(), color = cs.onBackground) }
             item { Text("${story.source} · ${ago(story.at)}", color = cs.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
@@ -125,7 +146,7 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                         }
                     } else {
                         val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, kind) }
-                        Words(story.link, block, size, picking) { at, x, y -> picked = Picked(block, at, x, y) }
+                        Words(story.link, block, size, picking, follow) { at, x, y -> picked = Picked(block, at, x, y) }
                     }
                 }
             }
@@ -136,32 +157,48 @@ internal fun Reader(story: Story, onHighlights: () -> Unit, onLook: () -> Unit, 
                 } else Text("The full story couldn't load. Check your internet and open it again.", color = cs.onSurfaceVariant)
             }
         }
+        if (following) CircularProgressIndicator(Modifier.align(Alignment.Center).size(34.dp), color = cs.primary, strokeWidth = 3.dp)
+        }
     }
     picked?.let { p -> Tools(story, p, kind, { kind = it }) { picked = null } }
 }
 
 /** A paragraph drawn the way its publisher wrote it, with the reader's highlights over it. */
 @Composable
-private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, Int>?, onHold: (Int, Int, Int) -> Unit) {
+private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, Int>?, onLink: (String) -> Unit, onHold: (Int, Int, Int) -> Unit) {
     val cs = MaterialTheme.colorScheme
     val marks = Marks.all.filter { it.story.link == link }
+    // A deep brick red for links, softer on dark pages.
+    val red = if (cs.background.luminance() > 0.5f) Color(0xFFA8323A) else Color(0xFFE58B84)
     val text = buildAnnotatedString {
         append(block.text)
         block.spans.forEach {
-            addStyle(if (it.style == 'b') SpanStyle(fontWeight = FontWeight.Bold) else SpanStyle(fontStyle = FontStyle.Italic), it.start, it.end)
+            val look = when (it.style) {
+                'a' -> SpanStyle(color = red, fontWeight = FontWeight.SemiBold)
+                'b' -> SpanStyle(fontWeight = FontWeight.Bold)
+                else -> SpanStyle(fontStyle = FontStyle.Italic)
+            }
+            addStyle(look, it.start, it.end)
         }
         picking?.let { addStyle(SpanStyle(background = cs.primary.copy(alpha = 0.28f)), it.first, it.second) }
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     var placed by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val hold = Modifier.onGloballyPositioned { placed = it }.pointerInput(block) {
-        detectTapGestures(onLongPress = { where ->
+        detectTapGestures(onTap = { where ->
+            val laid = layout ?: return@detectTapGestures
+            val at = laid.getOffsetForPosition(where)
+            val line = laid.getLineForVerticalPosition(where.y)
+            if (where.x <= laid.getLineRight(line)) {
+                block.spans.firstOrNull { it.style == 'a' && at >= it.start && at < it.end }?.let { onLink(it.url) }
+            }
+        }, onLongPress = { where ->
             val at = layout?.getOffsetForPosition(where) ?: return@detectTapGestures
             val screen = placed?.takeIf { it.isAttached }?.localToWindow(where) ?: return@detectTapGestures
             onHold(at, screen.x.toInt(), screen.y.toInt())
         })
     }
-    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.55f).sp, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Normal)
+    val plain = TextStyle(fontSize = size.sp, lineHeight = (size * 1.6f).sp, lineBreak = LineBreak.Paragraph, textAlign = TextAlign.Start, color = cs.onBackground, fontFamily = MaterialTheme.typography.bodyLarge.fontFamily, fontWeight = FontWeight.Normal)
     @Composable
     fun body(style: TextStyle, modifier: Modifier = Modifier) {
         val strength = if (cs.background.luminance() > 0.5f) 0.55f else 0.34f
@@ -189,7 +226,7 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
         Text(text, style = style, modifier = modifier.then(hold).then(inked), onTextLayout = { layout = it })
     }
     when (block.kind) {
-        "h" -> body(plain.copy(fontSize = (size * 1.18f).sp, fontWeight = FontWeight.ExtraBold))
+        "h" -> body(plain.copy(fontSize = (size * 1.18f).sp, lineHeight = (size * 1.6f).sp, fontWeight = FontWeight.Bold, fontFamily = NewsLook.headline() ?: plain.fontFamily))
         "quote" -> Column(
             Modifier.fillMaxWidth().drawBehind { drawRect(cs.primary, Offset.Zero, Size(4.dp.toPx(), this.size.height)) }.padding(start = 18.dp, top = 2.dp, bottom = 2.dp),
         ) {

@@ -8,8 +8,8 @@ import org.jsoup.nodes.Node
 import org.jsoup.nodes.TextNode
 import java.net.URL
 
-/** A run of bold ('b') or italic ('i') inside a paragraph, as the publisher wrote it. */
-data class Span(val start: Int, val end: Int, val style: Char)
+/** A run of bold ('b'), italic ('i') or a link ('a') inside a paragraph, as the publisher wrote it. */
+data class Span(val start: Int, val end: Int, val style: Char, val url: String = "")
 
 /** One part of a story: words ("p", "h", "li", "quote", "tweet") or a picture with its caption. */
 data class Block(
@@ -102,6 +102,18 @@ internal object ArticlePage {
         }
     }
 
+    private val elsewhere = Regex("(?i)(twitter|x|facebook|instagram|youtube|youtu|tiktok|linkedin|whatsapp|t)\\.(com|be|me)$")
+    private val listing = Regex("(?i)/(author|authors|tag|tags|topic|topics|category|profile|people|subscribe|newsletters?)(/|$)")
+
+    /** The address when a link leads to another story, not to a person, a topic list or a social page. */
+    private fun story(url: String): String? = runCatching {
+        val u = URL(url)
+        url.takeIf {
+            u.protocol.startsWith("http") && u.path.length > 8 && !listing.containsMatchIn(u.path) &&
+                !elsewhere.containsMatchIn(u.host.removePrefix("www.")) && !u.path.matches(Regex("(?i).*\\.(jpe?g|png|webp|gif|mp4)$"))
+        }
+    }.getOrNull()
+
     private val junk = listOf("subscribe", "sign up", "newsletter", "cookie", "all rights reserved", "hide caption", "toggle caption", "follow us", "appeared first on", "you can share this story", "advertisement")
 
     private fun words(e: Element, kind: String, out: ArrayList<Block>) {
@@ -121,6 +133,7 @@ internal object ArticlePage {
                     val css = node.attr("style").replace(" ", "").lowercase()
                     if (text.length > from) {
                         if (node.tagName() in listOf("em", "i", "cite", "q") || "font-style:italic" in css) spans.add(Span(from, text.length, 'i'))
+                        if (node.tagName() == "a") story(node.absUrl("href"))?.let { spans.add(Span(from, text.length, 'a', it)) }
                         if (node.tagName() in listOf("strong", "b") || "font-weight:bold" in css || "font-weight:700" in css) spans.add(Span(from, text.length, 'b'))
                     }
                 }
@@ -133,7 +146,7 @@ internal object ArticlePage {
         if (out.lastOrNull()?.text == done) return
         // What somebody is quoted as saying reads in italics.
         quoted.findAll(done).forEach { spans.add(Span(it.range.first, it.range.last + 1, 'i')) }
-        out.add(Block(done, null, kind, spans.map { Span(it.start.coerceAtMost(done.length), it.end.coerceAtMost(done.length), it.style) }))
+        out.add(Block(done, null, kind, spans.map { Span(it.start.coerceAtMost(done.length), it.end.coerceAtMost(done.length), it.style, it.url) }))
     }
 
     private fun picture(img: Element, base: String, caption: String, out: ArrayList<Block>, seen: HashSet<String>) {
@@ -160,7 +173,7 @@ internal object ArticlePage {
         val rows = JSONArray()
         article.blocks.forEach { b ->
             rows.put(JSONObject().put("text", b.text).put("picture", b.picture.orEmpty()).put("kind", b.kind).put("caption", b.caption)
-                .put("spans", b.spans.joinToString(";") { "${it.start},${it.end},${it.style}" }))
+                .put("spans", b.spans.joinToString(";") { "${it.start},${it.end},${it.style},${java.net.URLEncoder.encode(it.url, "UTF-8")}" }))
         }
         return JSONObject().put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
     }
@@ -176,7 +189,7 @@ internal object ArticlePage {
                     o.optString("text"), o.optString("picture").ifEmpty { null }, o.optString("kind", "p"),
                     o.optString("spans").split(';').mapNotNull { s ->
                         val p = s.split(',')
-                        if (p.size == 3) Span(p[0].toInt(), p[1].toInt(), p[2][0]) else null
+                        if (p.size == 4) Span(p[0].toInt(), p[1].toInt(), p[2][0], java.net.URLDecoder.decode(p[3], "UTF-8")) else null
                     },
                     o.optString("caption"),
                 )

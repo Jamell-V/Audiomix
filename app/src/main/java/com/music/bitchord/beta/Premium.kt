@@ -1,5 +1,8 @@
 package com.music.bitchord.beta
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import com.music.bitchord.R
 import com.music.bitchord.ui.GlassLook
 import com.music.bitchord.ui.glassFill
@@ -49,6 +52,18 @@ internal fun Modifier.premium(shape: Shape): Modifier {
         .background(Brush.verticalGradient(listOf(if (solid || light) top else glassFill(top), if (solid || light) cs.surface else glassFill(cs.surface))))
         .glassPane(shape, if (light) 1f else 0.35f)
         .border(1.dp, Brush.verticalGradient(listOf(Color.White.copy(alpha = if (light) 0.9f else 0.18f), cs.onSurface.copy(alpha = 0.07f))), shape)
+}
+
+/** The main button: a pill filled with the chosen colour. */
+@Composable
+internal fun PillButton(text: String, onClick: () -> Unit) {
+    val cs = MaterialTheme.colorScheme
+    Box(
+        Modifier.fillMaxWidth().height(48.dp).clip(CircleShape)
+            .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(androidx.compose.ui.graphics.lerp(cs.primary, androidx.compose.ui.graphics.Color.White, 0.12f), cs.primary)))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { Text(text, color = cs.onPrimary, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, fontSize = 14.sp) }
 }
 
 /** The top of a page: the name in the middle, buttons to each side. */

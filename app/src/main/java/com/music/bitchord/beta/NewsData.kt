@@ -308,6 +308,8 @@ object News {
         val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (net.activeNetwork == null) return
         val metered = net.isActiveNetworkMetered
+        val choice = NewsLook.savedChoice(app)
+        if (choice == 2 || (choice == 1 && metered)) return
         // On mobile data the feeds are not asked again within half an hour of the last time.
         val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
         val lists = coroutineScope {

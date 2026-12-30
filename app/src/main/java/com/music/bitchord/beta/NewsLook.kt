@@ -41,6 +41,33 @@ internal object NewsLook {
     var bold by mutableStateOf(false)
         private set
 
+    /** News's own looks; the first choice of each follows Audiomix. */
+    val accents = listOf(
+        Triple("Terracotta", androidx.compose.ui.graphics.Color(0xFFB4664A), androidx.compose.ui.graphics.Color(0xFFE0A184)),
+        Triple("Peach", androidx.compose.ui.graphics.Color(0xFFB9735A), androidx.compose.ui.graphics.Color(0xFFF0BFA6)),
+        Triple("Sand", androidx.compose.ui.graphics.Color(0xFF8C7450), androidx.compose.ui.graphics.Color(0xFFD9C29A)),
+        Triple("Sage", androidx.compose.ui.graphics.Color(0xFF5F7A62), androidx.compose.ui.graphics.Color(0xFFAECBB0)),
+        Triple("Mist", androidx.compose.ui.graphics.Color(0xFF52708C), androidx.compose.ui.graphics.Color(0xFFA9C4DC)),
+        Triple("Plum", androidx.compose.ui.graphics.Color(0xFF7E5F7C), androidx.compose.ui.graphics.Color(0xFFD3B3D0)),
+    )
+    val glasses = listOf("App", "Off", "Clear", "Frosted", "Liquid")
+    val backgrounds = listOf("App", "Plain", "Soft glow", "Grain")
+    val saving = listOf("Always", "Wi-Fi only", "Off")
+    var accent by mutableStateOf(0)
+        private set
+    var glass by mutableStateOf(0)
+        private set
+    var background by mutableStateOf(0)
+        private set
+    var save by mutableStateOf(0)
+        private set
+    fun setAccent(context: Context, i: Int) { accent = i; prefs(context).edit().putInt("accent", i).apply() }
+    fun setGlass(context: Context, i: Int) { glass = i; prefs(context).edit().putInt("glass", i).apply() }
+    fun setBackground(context: Context, i: Int) { background = i; prefs(context).edit().putInt("background", i).apply() }
+    fun setSave(context: Context, i: Int) { save = i; prefs(context).edit().putInt("save", i).apply() }
+    /** Read straight from disk, for saving ahead before News was ever opened. */
+    fun savedChoice(context: Context) = prefs(context).getInt("save", 0)
+
     /** Read stories, the latest first. */
     val read = mutableStateListOf<Story>()
 
@@ -59,6 +86,10 @@ internal object NewsLook {
         // Sizes chosen before the slider carry over.
         scale = p.getFloat("scale", listOf(0.9f, 1f, 1.15f, 1.3f).getOrElse(p.getInt("size", 1)) { 1f }).coerceIn(SMALLEST, LARGEST)
         bold = p.getBoolean("bold", false)
+        accent = p.getInt("accent", 0).coerceIn(0, accents.size)
+        glass = p.getInt("glass", 0).coerceIn(glasses.indices)
+        background = p.getInt("background", 0).coerceIn(backgrounds.indices)
+        save = p.getInt("save", 0).coerceIn(saving.indices)
         font = p.getInt("font", TIMES).coerceIn(fonts.indices)
         paper = p.getInt("paper", 0).coerceIn(papers.indices)
         runCatching {

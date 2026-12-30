@@ -447,7 +447,8 @@ class MainActivity : AppCompatActivity() {
             intent.getStringExtra("amx_shot")?.let {
                 com.music.bitchord.data.ShotMode.request = it
                 AppSettings.setOnboardingComplete()
-                if (it == "news" || it == "newswhite") {
+                if (it.startsWith("news")) {
+                    com.music.bitchord.beta.NewsNav.toSettings = it == "newssettings"
                     com.music.bitchord.beta.NewsNav.shot(this, white = it == "newswhite")
                 }
                 if (it == "homeglass") {

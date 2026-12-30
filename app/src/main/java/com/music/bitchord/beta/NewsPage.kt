@@ -1,5 +1,6 @@
 package com.music.bitchord.beta
 
+import com.music.bitchord.ui.GlassLook
 import kotlinx.coroutines.launch
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.foundation.lazy.LazyListState
@@ -123,6 +124,9 @@ object NewsNav {
         News.warm(app)
     }
 
+    /** For the picture runs: straight to News's settings. */
+    var toSettings = false
+
     /** For the picture runs: News straight away, on a white page when asked. */
     fun shot(context: android.content.Context, white: Boolean) {
         NewsLook.load(context)
@@ -153,7 +157,7 @@ internal fun NewsScreen() {
     var sheet by remember { mutableIntStateOf(0) }
     var marks by remember { mutableStateOf(false) }
     var showRead by remember { mutableStateOf(false) }
-    var settings by remember { mutableStateOf(false) }
+    var settings by remember { mutableStateOf(NewsNav.toSettings) }
     // Leaving News fetches what the next visit will show.
     DisposableEffect(Unit) { onDispose { News.refreshAhead(context) } }
     val places = remember { HashMap<String, LazyListState>() }
@@ -165,7 +169,7 @@ internal fun NewsScreen() {
             val cs = MaterialTheme.colorScheme
             Surface(Modifier.fillMaxSize(), color = cs.background) {
                 // Black is left plain so it stays truly black.
-                val page = if (NewsLook.paper != 0) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+                val page = newsPage(cs.background)
                 Box(Modifier.fillMaxSize().then(page)) {
                     FindHome()
                     var topic by remember { mutableStateOf(News.regions.first()) }
@@ -315,7 +319,7 @@ private fun Agency(source: String, list: LazyListState, start: String, onChoose:
         News.saveAhead(context, got.first.take(40))
     }
     val shown = found?.let { (stories, under) -> stories.filter { News.whole(it) && (filter == "All" || under[filter]?.contains(it.link) == true) } }
-    val page = if (NewsLook.paper != 0) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
+    val page = newsPage(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
         Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
             LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = 32.dp)) {
@@ -383,6 +387,12 @@ private fun Paper(content: @Composable () -> Unit) {
             onBackground = Color(0xFFF2F2F4), onSurface = Color(0xFFF2F2F4), onSurfaceVariant = Color(0xFFA6A6AE))
         else -> app
     }
+    val picked = NewsLook.accents.getOrNull(NewsLook.accent - 1)
+    val tinted = if (picked == null) colors else colors.copy(primary = if (colors.background.luminance() > 0.5f) picked.second else picked.third)
+    // News's own glass while it is open; Audiomix's is put back after.
+    val appGlass = remember { GlassLook.level }
+    SideEffect { GlassLook.level = if (NewsLook.glass == 0) appGlass else NewsLook.glass - 1 }
+    DisposableEffect(Unit) { onDispose { GlassLook.level = appGlass } }
     // The clock and battery at the top must stay readable on the chosen background.
     val light = colors.background.luminance() > 0.5f
     val view = LocalView.current
@@ -400,7 +410,7 @@ private fun Paper(content: @Composable () -> Unit) {
     val family = remember(NewsLook.font) { NewsLook.family(NewsLook.font) }
     val type = MaterialTheme.typography
     MaterialTheme(
-        colorScheme = colors,
+        colorScheme = tinted,
         typography = if (family == null) type else type.copy(bodyLarge = type.bodyLarge.copy(fontFamily = family), bodySmall = type.bodySmall.copy(fontFamily = family)),
         content = content,
     )
@@ -522,16 +532,16 @@ private val subjectIcons = mapOf(
 
 /** A small heading inside a panel. */
 @Composable
-private fun Heading(text: String) =
+internal fun Heading(text: String) =
     Text(text, fontWeight = FontWeight.Bold, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
 /** A choice in a panel: filled when chosen. */
 @Composable
-private fun Choice(chosen: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+internal fun Choice(chosen: Boolean, modifier: Modifier, onClick: () -> Unit, content: @Composable BoxScope.() -> Unit) {
     val cs = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
     Box(
-        modifier.clip(shape).background(if (chosen) cs.primary.copy(alpha = 0.14f) else cs.onSurface.copy(alpha = 0.05f))
+        modifier.clip(shape).background(if (chosen) cs.primary.copy(alpha = 0.18f) else cs.onSurface.copy(alpha = 0.05f)).glassPane(shape)
             .border(1.5.dp, if (chosen) cs.primary else Color.Transparent, shape).clickable(onClick = onClick),
         contentAlignment = Alignment.Center, content = content,
     )
@@ -567,7 +577,7 @@ private fun Subjects(topic: NewsTopic, onSubject: (NewsTopic) -> Unit) {
 
 /** Text size, font and background, changing the page behind as they are touched. */
 @Composable
-private fun ReadingLook() {
+internal fun ReadingLook(swatches: Boolean = true) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
     Heading("Text size")
@@ -605,6 +615,7 @@ private fun ReadingLook() {
             }
         }
     }
+    if (!swatches) return
     Heading("Background")
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         val swatches = listOf(null, Color(0xFFF7F7F8), Color(0xFF22242A), Color.Black, Color.White)
@@ -657,38 +668,3 @@ private fun Line(story: Story, onClick: () -> Unit) {
 }
 
 
-/** News's own settings, a page of its own. Colours, theme and glass follow Audiomix. */
-@Composable
-private fun NewsSettings(onBack: () -> Unit) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxSize().background(cs.background).then(if (NewsLook.paper == 0) Modifier.prismPage(cs.background) else Modifier)
-            // Taps stay on this page.
-            .clickable(interactionSource = null, indication = null) {}
-            .statusBarsPadding().navigationBarsPadding()
-            .verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 32.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Box(Modifier.fillMaxWidth().padding(top = 14.dp).heightIn(min = 52.dp), contentAlignment = Alignment.Center) {
-            Box(Modifier.align(Alignment.CenterStart)) { Round(Icons.AutoMirrored.Rounded.ArrowBack, "Back", onBack) }
-            Text("News settings", fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, color = cs.onBackground)
-        }
-        val shape = RoundedCornerShape(26.dp)
-        Column(Modifier.fillMaxWidth().premium(shape).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Heading("Story layout")
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                NewsLook.layouts.forEachIndexed { i, name ->
-                    Choice(NewsLook.layout == i, Modifier.weight(1f).height(46.dp), { NewsLook.setLayout(context, i) }) {
-                        Text(name, color = cs.onSurface, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, maxLines = 1)
-                    }
-                }
-            }
-            ReadingLook()
-            var cleared by remember { mutableStateOf(false) }
-            Choice(false, Modifier.fillMaxWidth().height(48.dp), { News.clear(context); cleared = true }) {
-                Text(if (cleared) "Saved stories cleared" else "Clear saved stories", color = cs.onSurface, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-            }
-        }
-    }
-}

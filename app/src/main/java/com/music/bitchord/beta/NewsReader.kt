@@ -126,7 +126,7 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
         if (got.blocks.any { it.picture == null }) article = got
         loading = false
     }
-    val page = if (NewsLook.paper == 0) Modifier.prismPage(cs.background) else Modifier.background(cs.background)
+    val page = newsPage(cs.background)
     Surface(Modifier.fillMaxSize(), color = cs.background) {
         Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding(), contentAlignment = Alignment.TopCenter) {
         // One centred column with even margins, its lines ragged on the right.

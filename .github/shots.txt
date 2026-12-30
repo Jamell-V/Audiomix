@@ -1,5 +1,6 @@
 # One screen per line, shown as real pictures in the update pop-up. Keep it to what changed.
 # The release notes point at them by line: "[shot 1]" is the first.
-blackhome; wait 60; shot
-black; wait 10; shot; taptext =Light; wait 4; shot; taptext =Dark; wait 4; shot; taptext =Black; wait 4; shot
-black; wait 10; taptext =Off; wait 4; shot; taptext =Blue; wait 4; shot; taptext =Rose; wait 4; shot; taptext =Sand; wait 4; shot; taptext =Green; wait 4; shot
+blackhome; wait 90
+blackhome; wait 40; shot
+black; wait 8; shot
+blacksearch; wait 40; shot

@@ -144,7 +144,7 @@ internal val SETTINGS_CARD = RoundedCornerShape(30.dp)
 /** Behind the whole of Settings: one soft grey, so the white cards stand out. */
 @Composable
 internal fun SettingsGlassBackdrop(modifier: Modifier = Modifier) {
-    Box(modifier.background(if (isDarkBg()) Color(0xFF0E0E10) else Color(0xFFEFEEEB)).drawBehind { glassGlows() })
+    Box(modifier.background(if (com.music.bitchord.ui.GlassLook.black) Color.Black else if (isDarkBg()) Color(0xFF0E0E10) else Color(0xFFEFEEEB)).drawBehind { glassGlows() })
 }
 
 /** The main page's list of pages, in glass cards. */

@@ -1038,7 +1038,7 @@ private fun BitChordApp(
     // Audiomix: the picture runs open an artist or a playlist straight away (.github/shots.txt).
     LaunchedEffect(Unit) {
         // For the picture runs: straight to the Search page.
-        if (com.music.bitchord.data.ShotMode.request == "search") {
+        if (com.music.bitchord.data.ShotMode.request == "search" || com.music.bitchord.data.ShotMode.request == "blacksearch") {
             delay(1_500)
             selectedTab = TAB_SEARCH
             return@LaunchedEffect

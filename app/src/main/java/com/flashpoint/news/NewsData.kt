@@ -1,5 +1,7 @@
 package com.flashpoint.news
 
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.content.Context
 import org.json.JSONObject
 import org.json.JSONArray

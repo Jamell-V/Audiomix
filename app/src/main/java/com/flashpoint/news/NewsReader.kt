@@ -154,6 +154,7 @@ internal fun Reader(story: Story, list: LazyListState, onOpen: (Story) -> Unit, 
             }
             (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
+                if (article.caption.isNotBlank()) item { Text(article.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontStyle = FontStyle.Italic) }
                 if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
             }
             items(article.blocks) { block ->

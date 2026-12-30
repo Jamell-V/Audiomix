@@ -20,12 +20,12 @@ data class Block(
     val caption: String = "",
 )
 
-class Article(val lead: String?, val blocks: List<Block>)
+class Article(val lead: String?, val blocks: List<Block>, val writer: String = "")
 
 /** Reads a publisher's page into blocks: their words, their styling and their pictures, without the adverts. */
 internal object ArticlePage {
     private val bodies = listOf(
-        "#storytext", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
+        "#storytext", ".text-content", ".text-block", ".td-post-content", ".entry-content", ".wysiwyg", ".article__text",
         "[itemprop=articleBody]", ".post-content", ".article-body", "article",
     )
     private val unwanted = Regex(
@@ -59,6 +59,14 @@ internal object ArticlePage {
             ?: doc.body()
         body.select("script,style,nav,footer,aside,header,form,noscript,button,svg,iframe,ins,select").remove()
         body.select("[class],[id]").toList().filter { it !== body && unwanted.containsMatchIn(it.className() + " " + it.id()) }.forEach { it.remove() }
+        // Menus are boxes made almost wholly of links.
+        body.select("ul,ol,div,section,menu").toList().filter { box ->
+            val links = box.select("a")
+            links.size >= 4 && links.sumOf { it.text().length } > box.text().length * 0.7f
+        }.forEach { it.remove() }
+        val tass = "tass.com" in base
+        if (tass) body.select("[class*=menu],[class*=Menu],[class*=nav],[class*=Nav],[class*=header],[class*=Header],[class*=footer],[class*=Footer]")
+            .toList().filter { it !== body }.forEach { it.remove() }
         val out = ArrayList<Block>()
         val seen = HashSet<String>()
         // A picture's caption goes under the picture, not into the story as a paragraph.
@@ -71,6 +79,7 @@ internal object ArticlePage {
         body.select("figcaption, .wp-caption-text, .credit-caption, .caption-wrap").remove()
         body.childNodes().forEach { walk(it, base, out, seen) }
         // Advert pictures sit after the story ends: a picture there is kept only if it has a caption.
+        if (tass) out.removeAll { it.picture == null && (it.kind == "li" || it.kind == "h" || "Into section" in it.text || (it.text.length < 60 && !it.text.trimEnd().endsWith('.'))) }
         val last = out.indexOfLast { it.picture == null }
         out.filterIndexed { i, b -> b.picture == null || i < last || b.caption.isNotBlank() }
     }.getOrDefault(emptyList())
@@ -175,7 +184,7 @@ internal object ArticlePage {
             rows.put(JSONObject().put("text", b.text).put("picture", b.picture.orEmpty()).put("kind", b.kind).put("caption", b.caption)
                 .put("spans", b.spans.joinToString(";") { "${it.start},${it.end},${it.style},${java.net.URLEncoder.encode(it.url, "UTF-8")}" }))
         }
-        return JSONObject().put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
+        return JSONObject().put("writer", article.writer).put("lead", article.lead.orEmpty()).put("blocks", rows).toString()
     }
 
     fun restore(text: String): Article {
@@ -194,6 +203,27 @@ internal object ArticlePage {
                     o.optString("caption"),
                 )
             },
+            json.optString("writer"),
         )
     }
+
+    private val written = Regex("\"author\"\\s*:\\s*\\[?\\s*\\{[^{}]*?\"name\"\\s*:\\s*\"([^\"\\\\]{3,60})\"")
+
+    /** Who the page says wrote it; empty when it names no person. */
+    fun writer(html: String, source: String): String = runCatching {
+        val doc = Jsoup.parse(html)
+        val name = sequenceOf(
+            { written.find(html)?.groupValues?.get(1) },
+            { doc.selectFirst("meta[name=author]")?.attr("content") },
+            { doc.selectFirst("[rel=author], .author-name, .byline__name")?.text() },
+        ).mapNotNull { it()?.let(::clean)?.trim()?.removePrefix("By ")?.removePrefix("by ") }
+            .firstOrNull { n ->
+                n.length in 3..60 && "http" !in n && "@" !in n && !n.equals(source.substringBefore(" \u00B7 "), true) &&
+                    n.lowercase() !in listOf("admin", "administrator", "editor", "staff", "news editor", "webmaster")
+            }
+        name.orEmpty()
+    }.getOrDefault("")
+
+    /** A line that signs the story, at its start or end. */
+    val signature = Regex("^\\s*((By|BY|Written by|Edited by|Reported by) |(Editor|Writer|Author|Reporter)\\s*[:\u2013-]\\s*)\\p{Lu}[^!?,]{1,50}[^.!?,]$")
 }

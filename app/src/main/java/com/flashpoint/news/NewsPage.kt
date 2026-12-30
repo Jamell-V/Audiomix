@@ -127,6 +127,7 @@ internal fun NewsScreen() {
                 // Black is left plain so it stays truly black.
                 val page = if (NewsLook.paper >= 3) Modifier.background(cs.background) else Modifier.prismPage(cs.background)
                 Box(Modifier.fillMaxSize().then(page).statusBarsPadding().navigationBarsPadding()) {
+                    FindHome()
                     var topic by remember { mutableStateOf(News.regions.first()) }
                     var stories by remember { mutableStateOf<List<Story>?>(null) }
                     var updated by remember { mutableStateOf(0L) }

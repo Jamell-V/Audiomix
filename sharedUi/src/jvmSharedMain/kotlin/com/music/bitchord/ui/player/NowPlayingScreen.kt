@@ -1100,7 +1100,10 @@ fun NowPlayingScreen(
             runCatching {
                 com.music.bitchord.data.YtMusicRepository.resolveVideo(song)
                     ?.takeIf { it.videoId != song.videoId }
-                    ?.let { com.music.bitchord.data.innertube.StreamResolver.resolve(it.videoId) }
+                    ?.let {
+                        PlayerPlatform.host.prefetchMusicVideo(it.videoId)
+                        com.music.bitchord.data.innertube.StreamResolver.resolve(it.videoId)
+                    }
             }
         }
     }

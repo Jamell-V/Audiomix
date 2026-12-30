@@ -1721,6 +1721,8 @@ private fun BitChordApp(
                 return
             }
 
+            // The picture is looked for alongside, not after.
+            MusicVideoEngine.prefetch(video.videoId)
             // The song plays on while the video's sound is made ready, so the change is quick.
             try {
                 kotlinx.coroutines.withTimeoutOrNull(6_000) {
@@ -1739,6 +1741,8 @@ private fun BitChordApp(
             convertedVideoId = video.videoId
             TrackLog.d("Player", "video switch applying '${video.title}' (${video.videoId})", song.videoId)
             val target = video.copy(
+                // The song keeps its own cover, so the player's background stays as it was.
+                thumbnailUrl = song.thumbnailUrl ?: video.thumbnailUrl,
                 isVideo = true,
                 queueTier = song.queueTier,
                 queueEntryId = song.queueEntryId,

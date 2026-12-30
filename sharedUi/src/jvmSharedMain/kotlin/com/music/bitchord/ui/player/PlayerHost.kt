@@ -89,6 +89,9 @@ interface PlayerHost {
     fun showsMusicVideoPicture(videoId: String): Boolean = true
 
     /** The playing music video's width over its height. */
+    /** Finds [videoId]'s picture ahead of time, so the Video button starts at once. */
+    fun prefetchMusicVideo(videoId: String) = Unit
+
     val musicVideoAspect: StateFlow<Float> get() = DefaultVideoAspect
 
     /** The heights the playing music video offers, and which one is held. */

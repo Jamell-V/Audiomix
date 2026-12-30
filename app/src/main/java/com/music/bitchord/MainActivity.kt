@@ -1067,6 +1067,10 @@ private fun BitChordApp(
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.HOME_SCREEN))
             return@LaunchedEffect
         }
+        if (com.music.bitchord.data.ShotMode.request == "iconpage") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.APP_ICON))
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "textsettings") {
             navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.SIZE_TEXT))
             return@LaunchedEffect

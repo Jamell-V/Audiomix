@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Audiomix: the default icon's symbol at 80%, so it is not so big on the home screen. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@mipmap/ic_audiomix_foreground"
+    android:inset="10%" />

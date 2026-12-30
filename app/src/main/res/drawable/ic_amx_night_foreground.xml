@@ -1,10 +1,13 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <!-- Audiomix: the symbol sits a little smaller on the home screen. -->
+  <group android:pivotX="54" android:pivotY="54" android:scaleX="0.8" android:scaleY="0.8">
   <group android:translateX="28" android:translateY="30.2" android:scaleX="0.1590" android:scaleY="0.1590">
    <group android:translateX="-92.41" android:translateY="-105.87">
     <path android:pathData="M112.24,351.22 L112.24,160.42 A34.72,34.72 0 0 1 175.42,140.52 L336.58,371.12 A34.72,34.72 0 0 0 399.76,351.22 L399.76,160.42 A34.72,34.72 0 0 0 336.58,140.52 L286.84,211.69" android:strokeWidth="36" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="92" android:startY="105" android:endX="419" android:endY="405"><item android:offset="0" android:color="#FF9DC0FF"/><item android:offset="1" android:color="#FFD7A8F0"/></gradient></aapt:attr></path>
     <path android:pathData="M225.16,299.95 L175.42,371.12 A34.72,34.72 0 0 1 112.24,351.22" android:strokeWidth="36" android:strokeLineJoin="round" android:strokeLineCap="round" android:fillColor="#00000000"><aapt:attr name="android:strokeColor"><gradient android:type="linear" android:startX="92" android:startY="105" android:endX="419" android:endY="405"><item android:offset="0" android:color="#FF9DC0FF"/><item android:offset="1" android:color="#FFD7A8F0"/></gradient></aapt:attr></path>
    </group>
+  </group>
   </group>
 </vector>

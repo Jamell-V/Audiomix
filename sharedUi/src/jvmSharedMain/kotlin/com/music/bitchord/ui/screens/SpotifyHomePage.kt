@@ -1313,9 +1313,6 @@ internal fun SpotifyHomePage(
     val show = ready && shownFor == round
     if (show) SideEffect { onScreen = next; onScreenTab = chosen; HomeShown.ready = true; savePage() }
     val page = if (show) next else if (onScreenTab == chosen) onScreen else emptyList()
-    // Every cover on Home is fetched at once, not as its card is scrolled to.
-    val every = music.flatMap { row -> row.second.take(12).mapNotNull { it.art } }
-    LaunchedEffect(every) { com.music.bitchord.ui.components.CoverWarm.warm(every) }
     // A new deal is shown only once its songs, lists and covers are all in.
     val arts = androidx.compose.runtime.rememberUpdatedState(music.take(10).flatMap { row -> row.second.take(3).mapNotNull { it.art } })
     val context = coil3.compose.LocalPlatformContext.current

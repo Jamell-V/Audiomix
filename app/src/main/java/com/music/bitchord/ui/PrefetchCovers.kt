@@ -2,13 +2,25 @@ package com.music.bitchord.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
 import com.music.bitchord.data.model.HomeShelf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Warms the image cache for the first rows of Home so covers are already there when they scroll into view. */
 @Composable
 fun PrefetchHomeCovers(shelves: List<HomeShelf>) {
+    val context = LocalContext.current
     LaunchedEffect(shelves) {
-        // The same size the cards draw, so what is fetched here is what they show.
-        com.music.bitchord.ui.components.CoverWarm.warm(shelves.flatMap { it.items.take(12) }.map { it.thumbnailUrl })
+        withContext(Dispatchers.IO) {
+            val loader = SingletonImageLoader.get(context)
+            shelves.take(6).flatMap { it.items.take(10) }
+                .mapNotNull { it.thumbnailUrl }
+                .distinct()
+                .take(60)
+                .forEach { url -> loader.enqueue(ImageRequest.Builder(context).data(url).build()) }
+        }
     }
 }

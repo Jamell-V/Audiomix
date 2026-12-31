@@ -96,6 +96,9 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.music.bitchord.data.YtMusicRepository
+import com.music.bitchord.data.innertube.PrismDirect
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.HEADER_ART_PX
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
@@ -337,9 +340,10 @@ internal fun PrismArtistPage(
                                     Text("${index + 1}", color = ink, fontSize = 14.sp, modifier = Modifier.width(28.dp))
                                     Art(song.thumbnailUrl, Modifier.size(50.dp).clip(com.music.bitchord.ui.artCorner(6)))
                                     Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                                        Text(song.title, color = if (current(song) && isPlaying) scheme.primary else ink, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        Text(song.title, color = if (current(song) && isPlaying) scheme.primary else ink, fontSize = 16.sp, lineHeight = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                                         Text(song.albumName ?: song.artist, color = soft, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
+                                    Plays(song, scheme.primary, soft)
                                     Box(Modifier.size(40.dp).clip(CircleShape).clickable { onSongLongPress(song) }, contentAlignment = Alignment.Center) {
                                         Icon(com.music.bitchord.ui.icons.PrismGlyphs.MoreVertical, "More", tint = soft, modifier = Modifier.size(22.dp))
                                     }
@@ -423,6 +427,38 @@ private fun ArtistName(name: String, color: Color, modifier: Modifier) {
         fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.02f).em, maxLines = 2,
         onTextLayout = { if (it.hasVisualOverflow && size > 22f) size *= 0.9f },
     )
+}
+
+/** Counts already looked up, so scrolling a row away and back asks nothing twice. */
+private val lookedUp = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+/** The play count at the end of a Popular row, in the colour of the Material theme. */
+@Composable
+private fun Plays(song: Song, color: Color, soft: Color) {
+    var plays by remember(song.videoId, song.plays) { mutableStateOf(song.plays ?: lookedUp[song.videoId]) }
+    LaunchedEffect(song.videoId, song.plays) {
+        if (plays != null) return@LaunchedEffect
+        val count = withContext(Dispatchers.IO) { PrismDirect.views(song.videoId) } ?: return@LaunchedEffect
+        plays = shortCount(count).also { lookedUp[song.videoId] = it }
+    }
+    plays?.let {
+        Column(Modifier.padding(start = 10.dp, end = 4.dp), horizontalAlignment = Alignment.End) {
+            Text(it, color = color, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+            Text("plays", color = soft, fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** 1234567 as "1.2M"; the decimal is dropped from a hundred up and when it is nought. */
+private fun shortCount(count: Long): String {
+    val (unit, suffix) = when {
+        count >= 1_000_000_000 -> 1_000_000_000L to "B"
+        count >= 1_000_000 -> 1_000_000L to "M"
+        count >= 1_000 -> 1_000L to "K"
+        else -> return count.toString()
+    }
+    val tenths = count * 10 / unit
+    return if (tenths >= 1000 || tenths % 10 == 0L) "${tenths / 10}$suffix" else "${tenths / 10}.${tenths % 10}$suffix"
 }
 
 @Composable

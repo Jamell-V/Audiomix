@@ -1579,7 +1579,9 @@ object YtMusicRepository {
             }
             val fullSongs = fullSongsDeferred.await()
             val fullShelves = shelvesDeferred.awaitAll()
-            val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs else page.songs
+            // The landing rows say how often each was played; the full list may not.
+            val played = page.songs.mapNotNull { song -> song.plays?.let { song.videoId to it } }.toMap()
+            val resolvedSongs = if (!fullSongs.isNullOrEmpty()) fullSongs.map { it.copy(plays = it.plays ?: played[it.videoId]) } else page.songs
             page.copy(songs = resolvedSongs, sections = fullShelves)
         }
     }

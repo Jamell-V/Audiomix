@@ -96,6 +96,8 @@ data class Song(
      * that need it — see [com.music.bitchord.playback.toMediaItem].
      */
     val localPath: String? = null,
+    /** How often the track has been played, short as YouTube Music writes it ("1.2B"), where a row says. */
+    val plays: String? = null,
     /** MediaStore timestamps used only to sort device and downloaded libraries. */
     val localDateAddedSeconds: Long? = null,
     val localDateModifiedSeconds: Long? = null,

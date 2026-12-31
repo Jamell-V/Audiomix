@@ -773,6 +773,9 @@ object InnertubeParser {
                 ?: "Unknown artist",
             thumbnailUrl = thumbnails.best(),
             durationText = duration,
+            plays = columns.drop(1).firstNotNullOfOrNull { column ->
+                PLAYS.find(column.o("musicResponsiveListItemFlexColumnRenderer").o("text").runs())?.groupValues?.get(1)?.replace(" ", "")
+            },
             artistId = credits.artistId ?: fallback.artistId,
             artists = completeArtistCredits(artist.orEmpty(), credits.artists.ifEmpty { fallback.artists }),
             albumId = credits.albumId ?: fallback.albumId,
@@ -1757,6 +1760,8 @@ object InnertubeParser {
      * and "50 Cent" alone, so a number only disqualifies a segment when it is
      * counting one of the words YouTube counts with.
      */
+    private val PLAYS = Regex("""([\d.,]+\s?[KMB]?)\s+(?:plays|views)\b""", RegexOption.IGNORE_CASE)
+
     private val TALLY = Regex(
         """[\d.,]+\s*[KMB]?\s+(plays|views|likes|songs|tracks|subscribers|""" +
             """hours?|minutes?|seconds?)\b.*""",

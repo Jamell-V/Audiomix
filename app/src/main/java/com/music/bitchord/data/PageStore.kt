@@ -104,7 +104,7 @@ object PageStore {
     private fun songs(list: List<Song>) = JSONArray(list.map { s ->
         JSONObject().put("video", s.videoId).put("title", s.title).put("artist", s.artist).put("art", s.thumbnailUrl)
             .put("length", s.durationText).put("artistId", s.artistId).put("albumId", s.albumId).put("album", s.albumName)
-            .put("isVideo", s.isVideo).put("entry", s.setVideoId)
+            .put("isVideo", s.isVideo).put("entry", s.setVideoId).put("plays", s.plays)
     })
 
     private fun songs(array: JSONArray) = array.objects().map { s ->
@@ -112,7 +112,7 @@ object PageStore {
             videoId = s.getString("video"), title = s.optString("title"), artist = s.optString("artist"),
             thumbnailUrl = s.text("art"), durationText = s.text("length"), artistId = s.text("artistId"),
             albumId = s.text("albumId"), albumName = s.text("album"), isVideo = s.optBoolean("isVideo"),
-            setVideoId = s.text("entry"),
+            setVideoId = s.text("entry"), plays = s.text("plays"),
         )
     }
 

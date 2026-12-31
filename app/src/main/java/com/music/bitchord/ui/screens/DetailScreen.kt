@@ -325,8 +325,12 @@ fun DetailScreen(
                 onToggleSubscription = onToggleSubscription,
             )
         } else {
+            // The page carries only the first releases of a row; the rest are asked for here.
+            val whole by androidx.compose.runtime.produceState(activeShelf, activeShelf) {
+                com.music.bitchord.data.YtMusicRepository.shelfInFull(activeShelf).onSuccess { value = activeShelf.copy(items = it) }
+            }
             ArtistShelfGridPage(
-                shelf = activeShelf,
+                shelf = whole,
                 palette = colors,
                 onItemClick = onSectionItemClick,
                 onItemLongPress = onSectionItemLongPress,

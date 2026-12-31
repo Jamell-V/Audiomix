@@ -3315,7 +3315,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var early: UiState<List<Song>>? = null
             var landed: com.music.bitchord.data.model.ArtistPage? = null
             if (resolved == BrowseType.ARTIST && local == null && seen == null) {
-                YtMusicRepository.artistLanding(browseId).getOrNull()?.also { landed = it }?.takeIf { it.songs.isNotEmpty() }?.let { page ->
+                // Drawn from the first answer whether or not it lists songs: nothing waits on the rest.
+                YtMusicRepository.artistLanding(browseId).getOrNull()?.also { landed = it }?.let { page ->
                     val first: UiState<List<Song>> = UiState.Success(page.songs.withArtwork(thumbnailUrl ?: page.thumbnailUrl))
                     early = first
                     _detailStack.value = _detailStack.value.map {
@@ -3339,7 +3340,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             var state = when {
                 local != null -> local
                 resolved == BrowseType.ARTIST -> {
-                    YtMusicRepository.artistPage(browseId, landed).fold(
+                    YtMusicRepository.artistSongs(browseId, landed).fold(
                         onSuccess = { page ->
                             sections = page.sections
                             artwork = page.thumbnailUrl
@@ -3396,7 +3397,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
             // A page with a name on it should never be left without songs: their songs by name.
-            if (resolved == BrowseType.ARTIST && local == null && state is UiState.Error && early == null && title.isNotBlank()) {
+            if (resolved == BrowseType.ARTIST && local == null && state is UiState.Error && (early as? UiState.Success)?.data.isNullOrEmpty() && title.isNotBlank()) {
                 val byName = runCatching { YtMusicRepository.songsBy(title) }.getOrNull().orEmpty()
                 if (byName.isNotEmpty()) state = UiState.Success(byName)
             }
@@ -3419,7 +3420,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // failed or empty fetch leaves the downloaded tracks up.
             _detailStack.value = _detailStack.value.map {
                 if (it.browseId == browseId &&
-                    (it.songs is UiState.Loading || (early != null && it.songs === early && state is UiState.Success) ||
+                    (it.songs is UiState.Loading || (early != null && it.songs === early) ||
                         ((onDevice.isNotEmpty() || (seen != null && it.songs === seen.songs)) && state is UiState.Success))
                 ) {
                     it.filled()

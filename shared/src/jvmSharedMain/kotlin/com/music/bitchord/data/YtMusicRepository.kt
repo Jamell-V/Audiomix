@@ -1587,6 +1587,23 @@ object YtMusicRepository {
     }
 
     /**
+     * What an open artist page goes on to fetch once its first answer is drawn: the longer song list
+     * and nothing else. The release rows are filled out when "See all" is tapped, by [shelfInFull].
+     */
+    suspend fun artistSongs(browseId: String, landing: ArtistPage? = null): Result<ArtistPage> = call("artistSongs:$browseId") {
+        val page = landing ?: InnertubeParser.parseArtistPage(Innertube.browse(browseId))
+        val full = page.moreSongsBrowseId?.let { runCatching { songsPaged(it) }.getOrNull() }
+        if (full.isNullOrEmpty()) return@call page
+        val played = page.songs.mapNotNull { song -> song.plays?.let { song.videoId to it } }.toMap()
+        page.copy(songs = full.map { it.copy(plays = it.plays ?: played[it.videoId]) })
+    }
+
+    /** Every release behind a shelf, for its "See all" page. */
+    suspend fun shelfInFull(shelf: HomeShelf): Result<List<ShelfItem>> = call("shelf:${shelf.moreBrowseId}") {
+        shelf.moreBrowseId?.let { itemsPaged(it, shelf.moreParams) }?.takeIf { it.isNotEmpty() } ?: shelf.items
+    }
+
+    /**
      * The artist's landing page alone — one request. [artistPage] goes on to
      * page out every song and release, which a Top Picks card has no use for:
      * it needs the header (photo, Mix and Shuffle) and the first card of each

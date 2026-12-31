@@ -9,6 +9,8 @@ import android.content.Context
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.SearchFilter
 import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -46,7 +48,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.MoreHoriz
@@ -357,7 +358,7 @@ internal fun PrismArtistPage(
                     (albumShelves + playlistShelves + otherShelves).forEachIndexed { place, shelf ->
                         val round = shelfPlace(shelf.title) == 9
                         item(key = "shelf-$place") {
-                            Header(if (round) "Similar artists" else if (shelfPlace(shelf.title) == 3) "Featuring ${page.title}" else shelf.title, ink, soft, if (shelf.items.size > 5) ({ onShowAll(shelf) }) else null)
+                            Header(if (round) "Similar artists" else if (shelfPlace(shelf.title) == 3) "Featuring ${page.title}" else shelf.title, ink, soft, if (shelf.moreBrowseId != null) ({ onShowAll(shelf) }) else null)
                             ShelfRow(state = rememberLazyListState(), contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                 items(shelf.items.take(10)) { item ->
                                     val width = fittedWidth(if (round) 128.dp else 150.dp)
@@ -375,12 +376,12 @@ internal fun PrismArtistPage(
                     item(key = "about") { AboutCard(page, shelves, look, dark) { info = true } }
                 }
                 1 -> {
-                    albumShelves.forEachIndexed { place, shelf -> cards("album-$place", shelf.title, shelf.items, shelf.takeIf { it.items.size > 5 }) }
+                    albumShelves.forEachIndexed { place, shelf -> cards("album-$place", shelf.title, shelf.items, shelf.takeIf { it.moreBrowseId != null }) }
                     if (albumShelves.all { it.items.isEmpty() }) none("No albums yet.")
                 }
                 else -> {
                     playlistShelves.forEachIndexed { place, shelf ->
-                        cards("list-$place", if (shelfPlace(shelf.title) == 3) "Featuring ${page.title}" else shelf.title, shelf.items, shelf.takeIf { it.items.size > 5 })
+                        cards("list-$place", if (shelfPlace(shelf.title) == 3) "Featuring ${page.title}" else shelf.title, shelf.items, shelf.takeIf { it.moreBrowseId != null })
                     }
                     val shown = playlistShelves.flatMap { it.items }.map { it.browseId }.toSet()
                     val more = found.orEmpty().filter { it.browseId !in shown }.distinctBy { it.browseId }
@@ -469,7 +470,8 @@ private fun Header(title: String, ink: Color, soft: Color, onMore: (() -> Unit)?
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, color = ink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, modifier = Modifier.weight(1f))
-        if (onMore != null) Text("See all", color = soft, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        // A small arrow, as Prism has it: the whole heading opens the row.
+        if (onMore != null) Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "More", tint = soft, modifier = Modifier.size(26.dp))
     }
 }
 

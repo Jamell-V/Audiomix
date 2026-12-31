@@ -4837,7 +4837,12 @@ private fun BitChordApp(
                 // Audiomix: Settings → Glass & Player → Mini player can hide the bottom player.
                 val showMiniPlayer by com.music.bitchord.ui.Customize.showMiniPlayer.collectAsStateWithLifecycle()
                 // Audiomix: it stays on every page, Home included.
-                val miniSong = player.song.takeIf { showMiniPlayer == 1 }
+                // Reopened after being closed, the player takes a moment to come back: the last song holds
+                // the mini player's place until it does, so the bar does not jump.
+                val lastPlayed = remember { com.music.bitchord.playback.LastPlayed.load()?.let { it.songs.getOrNull(it.index) } }
+                var playerBack by remember { mutableStateOf(false) }
+                if (player.song != null) playerBack = true
+                val miniSong = (player.song ?: lastPlayed.takeIf { !playerBack }).takeIf { showMiniPlayer == 1 }
                 // Audiomix: Settings → Glass bar size scales the tab bar and mini player.
                 val glassBarScale by AppSettings.glassBarScale.collectAsStateWithLifecycle()
                 val barBaseDensity = LocalDensity.current

@@ -2402,24 +2402,12 @@ private fun BitChordApp(
         }
     }
     val playNext: (Song) -> Unit = { song -> queueNext(song, true) }
-    // TEST ONLY: a song playing, for the pictures.
-    val testPlay by androidx.compose.runtime.rememberUpdatedState(playRadio)
+    // TEST ONLY
     LaunchedEffect(Unit) {
-        val req = com.music.bitchord.data.ShotMode.request ?: return@LaunchedEffect
-        if (!req.startsWith("amx") || req == "amxcast") return@LaunchedEffect
-        com.music.bitchord.ui.CustomizeStore.set("player_middle", when (req) { "amxshuf" -> 2; "amxinf" -> 3; else -> 1 })
-        var top: Song? = null
-        for (i in 1..6) {
-            delay(2_000)
-            val res = YtMusicRepository.search("Morgan Wallen Last Night", SearchFilter.SONGS)
-            android.util.Log.d("AMX", "search $i $res".take(300))
-            top = res.getOrNull()?.filterIsInstance<SearchResult.Track>()?.firstOrNull()?.song
-            if (top != null) break
+        if (com.music.bitchord.data.ShotMode.request == "amxpl") {
+            delay(4_000)
+            playlistTarget = Song(videoId = "dQw4w9WgXcQ", title = "Always You", artist = "Trey Lewis", thumbnailUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
         }
-        val song = top ?: Song(videoId = "dQw4w9WgXcQ", title = "Morgan Test Song", artist = "Morgan", thumbnailUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
-        testPlay(song, QueueSource("test", PlaybackSourceType.SEARCH))
-        android.util.Log.d("AMX", "played ${song.title}")
-        if (req == "amxpl") playlistTarget = song
     }
     val onSongSwipe: (Song) -> Unit = { song ->
         if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
@@ -5786,6 +5774,20 @@ private fun BitChordApp(
         // One sheet for both, because they are one decision: the list of
         // playlists with a way to make another. `creatingPlaylist` opens it
         // straight onto the form, which is what the Library tile means.
+        // TEST ONLY
+        if (com.music.bitchord.data.ShotMode.request == "amxfire") {
+            androidx.compose.foundation.layout.Column(
+                Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF2D6A45)).padding(20.dp),
+            ) {
+                listOf(0f, 0.08f, 0.16f, 0.22f, 0.3f, 0.45f, 0.6f, 0.72f, 0.86f, 1f, -0.95f, -0.7f, -0.5f, -0.3f, -0.1f).chunked(4).forEach { row ->
+                    androidx.compose.foundation.layout.Row {
+                        row.forEach { v ->
+                            com.music.bitchord.ui.player.FireIcon(v, v >= 0f, androidx.compose.ui.graphics.Color.White, null, Modifier.padding(6.dp).size(80.dp), line = 2.2f, shaded = true)
+                        }
+                    }
+                }
+            }
+        }
         // TEST ONLY
         if (com.music.bitchord.data.ShotMode.request == "amxcast") {
             var testCast by remember { mutableStateOf(true) }

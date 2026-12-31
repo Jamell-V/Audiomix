@@ -72,7 +72,7 @@ while IFS= read -r -u 3 line; do
   echo "== $line"
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/com.music.bitchord.MainActivity" --es amx_shot "$shot" >/dev/null
-  sleep 22
+  case "$shot" in *quick) sleep 4 ;; *) sleep 22 ;; esac
   dismiss
   steps="${line#*;}"; [ "$steps" = "$line" ] && steps=""
   IFS=';' read -ra parts <<< "$steps"

@@ -5077,6 +5077,8 @@ class PlaybackService : MediaLibraryService() {
                     } else {
                         // Audiomix: stopped for good, so the button says so.
                         this@PlaybackService.player?.takeIf { it.currentMediaItem?.mediaId == mediaId }?.pause()
+                        // The next tap on play starts with all its tries again.
+                        recoveries.remove(mediaId)
                     }
                 }
                 return@launch
@@ -9425,7 +9427,6 @@ class PlaybackService : MediaLibraryService() {
             }
             // Audiomix: after a failure the player is idle, and play alone did nothing.
             if (playbackState == Player.STATE_IDLE && mediaItemCount > 0) {
-                currentMediaItem?.mediaId?.let { recoveries.remove(it) }
                 super.prepare()
             }
             super.play()

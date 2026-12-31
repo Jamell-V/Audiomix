@@ -2,6 +2,13 @@ package com.music.bitchord.beta
 
 import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import com.music.bitchord.data.Podcasts
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import okhttp3.Dns
+import java.net.InetAddress
+import java.net.UnknownHostException
 import android.net.Uri
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
@@ -54,10 +61,18 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
 
-/** One thing worth knowing: where it is heard (-1 when there is no time), a heading and a few words. */
+/** A place in the recording (-1 when there is no time), a heading and a few words. */
 private class Point(val at: Int, val title: String, val text: String)
 
-private class Summary(val overview: String, val points: List<Point>)
+/** [quick] ones are read off the show notes; the rest come from listening. */
+private class Summary(
+    val overview: String,
+    val long: String,
+    val takeaways: List<String>,
+    val chapters: List<Point>,
+    val moments: List<Point>,
+    val quick: Boolean,
+)
 
 /** What is being made, by key, and what it is doing now. */
 private val working = mutableStateMapOf<String, String>()
@@ -66,137 +81,248 @@ private val made = mutableStateMapOf<String, Summary>()
 private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private val jobs = HashMap<String, Job>()
 
+/** Ones made ahead go one at a time. */
+private val queue = Mutex()
+
 private val Lilac = Color(0xFF9A8FD1)
 private val Sage = Color(0xFF7FB7A4)
 
 /** Listening to a whole episode takes the model a while. */
 private val client by lazy {
-    Http.client.newBuilder().readTimeout(5, TimeUnit.MINUTES).writeTimeout(5, TimeUnit.MINUTES).callTimeout(0, TimeUnit.SECONDS).build()
+    Http.client.newBuilder().dns(SecondDns).readTimeout(5, TimeUnit.MINUTES).writeTimeout(5, TimeUnit.MINUTES).callTimeout(0, TimeUnit.SECONDS).build()
+}
+
+/** When the phone's own lookup of an address fails, ask Cloudflare or Google by number. */
+private object SecondDns : Dns {
+    override fun lookup(hostname: String): List<InetAddress> = try {
+        Dns.SYSTEM.lookup(hostname)
+    } catch (e: UnknownHostException) {
+        listOf("https://1.1.1.1/dns-query", "https://8.8.8.8/resolve").firstNotNullOfOrNull { server ->
+            runCatching {
+                val request = Request.Builder().url("$server?name=$hostname&type=A").header("accept", "application/dns-json").build()
+                Http.client.newCall(request).execute().use { res ->
+                    val answers = JSONObject(res.body?.string().orEmpty()).getJSONArray("Answer")
+                    (0 until answers.length()).map { answers.getJSONObject(it) }.filter { it.optInt("type") == 1 }.map { a ->
+                        val parts = a.getString("data").split(".").map { it.toInt().toByte() }.toByteArray()
+                        InetAddress.getByAddress(hostname, parts)
+                    }.ifEmpty { null }
+                }
+            }.getOrNull()
+        } ?: throw e
+    }
+}
+
+private fun idOf(show: PodcastShow, episode: PodcastEpisode?) = episode?.audio ?: "book:${show.title}|${show.author}"
+
+private fun unmetered(context: Context): Boolean =
+    (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.isActiveNetworkMetered == false
+
+/** How many may still be made ahead today, so the free limit is left for what is tapped. */
+private fun allow(context: Context, full: Boolean): Boolean {
+    val prefs = context.getSharedPreferences("audiomix_highlights", Context.MODE_PRIVATE)
+    val today = java.time.LocalDate.now().toString()
+    if (prefs.getString("stopped", "") == today) return false
+    val name = (if (full) "full" else "quick") + today
+    val n = prefs.getInt(name, 0)
+    if (n >= if (full) 4 else 8) return false
+    prefs.edit().putInt(name, n + 1).apply()
+    return true
+}
+
+/** Makes one before it is asked for: listened to on Wi-Fi, from the show notes on mobile data. */
+private suspend fun ahead(context: Context, key: String, show: PodcastShow, episode: PodcastEpisode) {
+    val id = idOf(show, episode)
+    val full = unmetered(context)
+    val had = made[id] ?: withContext(Dispatchers.IO) { read(context, id) }?.also { made[id] = it }
+    if (had != null && (!had.quick || !full)) return
+    if (working.containsKey(id) || failed.containsKey(id) || !allow(context, full)) return
+    start(context, id, key, show, episode, full, queued = true)
+}
+
+/** A show's page gets its newest episodes ready while it is being looked at. */
+@Composable
+internal fun HighlightsAhead(show: PodcastShow) {
+    val context = LocalContext.current.applicationContext
+    val key by AppSettings.geminiApiKey.collectAsStateWithLifecycle()
+    LaunchedEffect(show.id, key) {
+        if (key.isBlank() || show.genre == "Audiobook") return@LaunchedEffect
+        delay(1500)
+        val episodes = Podcasts.feed(show)?.episodes.orEmpty()
+        episodes.take(if (unmetered(context)) 2 else 3).forEach { ahead(context, key, show, it) }
+    }
+}
+
+/** After the app opens, the newest episode of a few followed shows is made ready. */
+internal fun highlightsAtStart(context: Context) {
+    scope.launch {
+        delay(30_000)
+        val key = AppSettings.geminiApiKey.value
+        if (key.isBlank() || !unmetered(context)) return@launch
+        com.music.bitchord.ui.home.Loved.shows.filter { it.genre != "Audiobook" }.take(3).forEach { show ->
+            val newest = runCatching { Podcasts.feed(show)?.episodes?.firstOrNull() }.getOrNull() ?: return@forEach
+            ahead(context, key, show, newest)
+        }
+    }
 }
 
 /**
- * The Highlights card. With an [episode] the audio itself is listened to; without one it is
- * about the whole book, from what the model knows of it.
+ * An episode's or chapter's summary, chapters, best moments and notes under tabs. Without an
+ * [episode] it is about the whole book, from what the model knows of it.
  */
 @Composable
 internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
     val context = LocalContext.current.applicationContext
     val key by AppSettings.geminiApiKey.collectAsStateWithLifecycle()
-    var detailed by remember { mutableStateOf(false) }
-    val book = show.genre == "Audiobook"
-    val id = (episode?.audio ?: "book:${show.title}|${show.author}") + if (detailed) "|detailed" else "|short"
-    LaunchedEffect(id) {
+    val id = idOf(show, episode)
+    var tab by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, key) {
         if (made[id] == null) withContext(Dispatchers.IO) { read(context, id) }?.let { made[id] = it }
+        if (key.isBlank() || working.containsKey(id)) return@LaunchedEffect
+        val had = made[id]
+        // Nothing to tap: it starts by itself. Mobile data only gets the small one.
+        if (episode == null) {
+            if (had == null) start(context, id, key, show, null, true)
+        } else if (unmetered(context)) {
+            if (had == null || had.quick) start(context, id, key, show, episode, true)
+        } else if (had == null) {
+            start(context, id, key, show, episode, false)
+        }
     }
     val ink = MaterialTheme.colorScheme.onBackground
     val soft = ink.copy(alpha = 0.68f)
-    val shape = RoundedCornerShape(20.dp)
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).clip(shape)
-            .background(Brush.linearGradient(listOf(Lilac.copy(alpha = 0.22f), Sage.copy(alpha = 0.12f))))
-            .border(1.dp, Brush.linearGradient(listOf(Lilac.copy(alpha = 0.55f), Sage.copy(alpha = 0.25f))), shape)
-            .animateContentSize().padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(36.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Lilac, Sage))), contentAlignment = Alignment.Center) {
-                Icon(Icons.Rounded.AutoAwesome, null, tint = Color.White, modifier = Modifier.size(20.dp))
-            }
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(if (episode == null) "Book highlights" else "Highlights", color = ink, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Text(
-                    when {
-                        episode == null -> "The big ideas, without spoiling the listen"
-                        book -> "What this part covers"
-                        else -> "What this episode says"
-                    },
-                    color = soft, fontSize = 12.sp,
-                )
+    val got = made[id]
+    val doing = working[id]
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp).animateContentSize()) {
+        if (episode == null) Text("About this book", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        else {
+            val tabs = listOf("Summary", "Chapters", "Moments", "Notes")
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                tabs.forEachIndexed { i, name ->
+                    Column(Modifier.width(IntrinsicSize.Max).clickable { tab = i }.padding(top = 8.dp)) {
+                        Text(name, color = if (tab == i) ink else soft, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(7.dp))
+                        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(if (tab == i) Lilac else Color.Transparent))
+                    }
+                }
             }
         }
-        if (key.isBlank()) {
-            KeyField(ink, soft)
-            return@Column
-        }
-        Row(Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(ink.copy(alpha = 0.08f)).padding(3.dp)) {
-            listOf("Short", "Detailed").forEachIndexed { i, name ->
-                val on = detailed == (i == 1)
-                Box(
-                    Modifier.weight(1f).clip(CircleShape).background(if (on) ink.copy(alpha = 0.16f) else Color.Transparent)
-                        .clickable { detailed = i == 1 }.padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center,
-                ) { Text(name, color = if (on) ink else soft, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
+        Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) {
+            if (tab == 3 && episode != null) {
+                Text(episode.about.ifBlank { "No show notes for this episode." }, color = soft, fontSize = 14.sp, lineHeight = 21.sp)
+                return@Column
             }
-        }
-        val doing = working[id]
-        val got = made[id]
-        when {
-            doing != null -> Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                CircularProgressIndicator(color = Lilac, strokeWidth = 2.5.dp, modifier = Modifier.size(20.dp))
-                Text(doing, color = ink, fontSize = 14.sp, modifier = Modifier.padding(start = 12.dp).weight(1f))
+            if (key.isBlank()) {
+                KeyField(ink, soft)
+                return@Column
+            }
+            if (doing != null) Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CircularProgressIndicator(color = Lilac, strokeWidth = 2.5.dp, modifier = Modifier.size(18.dp))
+                Text(doing, color = soft, fontSize = 13.sp, modifier = Modifier.padding(start = 10.dp).weight(1f))
                 Text("Cancel", color = soft, fontSize = 13.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { jobs.remove(id)?.cancel(); working.remove(id) }.padding(6.dp))
             }
-            got != null -> Result(got, show, episode, ink, soft)
-            else -> {
-                failed[id]?.let { Text(it, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 12.dp)) }
-                Box(
-                    Modifier.padding(top = 14.dp).fillMaxWidth().clip(CircleShape).background(ink)
-                        .clickable { start(context, id, key, show, episode, detailed) }.padding(vertical = 13.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        if (failed[id] != null) "Try again" else "Get highlights",
-                        color = MaterialTheme.colorScheme.background, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
-                    )
-                }
-                if (episode != null) Text(
-                    "Uses data: the audio is downloaded and sent to Google Gemini. Best on Wi-Fi.",
-                    color = soft, fontSize = 11.sp, lineHeight = 15.sp, modifier = Modifier.padding(top = 8.dp),
-                )
+            failed[id]?.let {
+                Text(it, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
+                Action("Try again") { start(context, id, key, show, episode, true) }
             }
+            if (got != null) when (tab) {
+                0 -> SummaryTab(got, ink, soft)
+                1 -> Places(got.chapters, false, show, episode, ink, soft)
+                else -> Places(got.moments, true, show, episode, ink, soft)
+            }
+            if (episode != null && doing == null && failed[id] == null && (got == null || got.quick)) {
+                Text(
+                    "Chapters and moments need the app to listen. That uses data, so on mobile data it waits for you.",
+                    color = soft, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp),
+                )
+                Action("Listen to this episode") { start(context, id, key, show, episode, true) }
+            }
+            if (got != null) Text(
+                when {
+                    episode == null -> "Made by AI from what it knows about this book. It can be wrong."
+                    got.quick -> "Made by AI from the show notes. It can be wrong."
+                    else -> "Made by AI from the audio. It can get details wrong."
+                },
+                color = soft, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
+            )
         }
     }
 }
 
 @Composable
-private fun Result(got: Summary, show: PodcastShow, episode: PodcastEpisode?, ink: Color, soft: Color) {
+private fun Action(text: String, onClick: () -> Unit) = Box(
+    Modifier.padding(top = 12.dp).fillMaxWidth().clip(CircleShape).background(MaterialTheme.colorScheme.onBackground).clickable(onClick = onClick).padding(vertical = 13.dp),
+    contentAlignment = Alignment.Center,
+) { Text(text, color = MaterialTheme.colorScheme.background, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
+
+private val cardShape = RoundedCornerShape(18.dp)
+
+@Composable
+private fun SummaryTab(got: Summary, ink: Color, soft: Color) {
+    var detailed by remember { mutableStateOf(false) }
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(cardShape)
+            .background(Brush.linearGradient(listOf(Lilac.copy(alpha = 0.24f), Sage.copy(alpha = 0.12f)))).padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AutoAwesome, null, tint = Lilac, modifier = Modifier.size(18.dp))
+            Text("AI summary", color = ink, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 8.dp).weight(1f))
+            if (got.long.isNotBlank()) Text(
+                if (detailed) "Short" else "Detailed", color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.clip(CircleShape).background(ink.copy(alpha = 0.10f)).clickable { detailed = !detailed }.padding(horizontal = 14.dp, vertical = 6.dp),
+            )
+        }
+        Text(if (detailed) got.long else got.overview, color = ink, fontSize = 15.sp, lineHeight = 23.sp, modifier = Modifier.padding(top = 10.dp))
+    }
+    if (got.takeaways.isNotEmpty()) Text("Key takeaways", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp, bottom = 4.dp))
+    got.takeaways.forEachIndexed { i, line ->
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).padding(14.dp)) {
+            Text("${i + 1}", color = Lilac, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.width(26.dp))
+            Text(line, color = ink, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.weight(1f))
+        }
+    }
+}
+
+/** Chapters, or the best moments as quotes: each plays from where it is. */
+@Composable
+private fun Places(points: List<Point>, quotes: Boolean, show: PodcastShow, episode: PodcastEpisode?, ink: Color, soft: Color) {
     val play = rememberCoroutineScope()
-    if (got.overview.isNotBlank()) Text(got.overview, color = ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 16.dp))
-    got.points.forEach { point ->
+    points.forEach { point ->
         val timed = episode != null && point.at >= 0
-        Row(
-            Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(12.dp)).clickable(enabled = timed) {
-                val song = episode!!.song(show)
-                if (PodcastNav.playingId != song.videoId) PodcastNav.start(listOf(song), 0)
-                play.launch {
-                    // The player takes a moment to take the episode on.
-                    repeat(50) {
-                        if (PodcastNav.playingId == song.videoId) {
-                            PodcastNav.seek?.invoke(point.at * 1000L)
-                            return@launch
-                        }
-                        delay(200)
-                    }
-                }
-            },
-        ) {
-            Box(Modifier.padding(top = 7.dp).size(7.dp).clip(CircleShape).background(Brush.linearGradient(listOf(Lilac, Sage))))
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                if (point.title.isNotBlank()) Text(point.title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                if (point.text.isNotBlank()) Text(point.text, color = soft, fontSize = 14.sp, lineHeight = 20.sp, modifier = Modifier.padding(top = 2.dp))
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).padding(14.dp)) {
+            Text(point.title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+            if (point.text.isNotBlank()) Text(
+                if (quotes) "\u201C${point.text}\u201D" else point.text,
+                color = if (quotes) ink else soft, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 6.dp),
+            )
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (timed) Row(
-                    Modifier.padding(top = 6.dp).clip(CircleShape).background(ink.copy(alpha = 0.10f)).padding(start = 8.dp, end = 12.dp, top = 4.dp, bottom = 4.dp),
+                    Modifier.clip(CircleShape).background(ink.copy(alpha = 0.10f)).clickable {
+                        val song = episode!!.song(show)
+                        if (PodcastNav.playingId != song.videoId) PodcastNav.start(listOf(song), 0)
+                        play.launch {
+                            // The player takes a moment to take the episode on.
+                            repeat(50) {
+                                if (PodcastNav.playingId == song.videoId) {
+                                    PodcastNav.seek?.invoke(point.at * 1000L)
+                                    return@launch
+                                }
+                                delay(200)
+                            }
+                        }
+                    }.padding(start = 10.dp, end = 14.dp, top = 6.dp, bottom = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Icon(Icons.Rounded.PlayArrow, "Play from here", tint = ink, modifier = Modifier.size(15.dp))
-                    Text(clock(point.at), color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 3.dp))
+                    Icon(Icons.Rounded.PlayArrow, "Play from here", tint = ink, modifier = Modifier.size(16.dp))
+                    Text(clock(point.at), color = ink, fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
                 }
+                Spacer(Modifier.weight(1f))
+                if (quotes) Text(
+                    "Share", color = soft, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.clickable { PodcastNav.share?.invoke("\u201C${point.text}\u201D\n${episode?.title.orEmpty()} \u2022 ${show.title}") }.padding(6.dp),
+                )
             }
         }
     }
-    Text(
-        if (episode == null) "Made by AI from what it knows about this book. It can be wrong." else "Made by AI. It can get details wrong.",
-        color = soft, fontSize = 11.sp, modifier = Modifier.padding(top = 16.dp),
-    )
 }
 
 /** Without a key there is nothing to ask, so it is asked for right here. */
@@ -228,27 +354,24 @@ private fun clock(seconds: Int): String =
     else "%d:%02d".format(seconds / 60, seconds % 60)
 
 /** Carries on if the page is left, and saves what comes back. */
-private fun start(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, detailed: Boolean) {
+private fun start(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, full: Boolean, queued: Boolean = false) {
+    if (working.containsKey(id)) return
     failed.remove(id)
-    working[id] = "Starting"
+    working[id] = if (queued) "Waiting its turn" else "Starting"
     jobs[id] = scope.launch {
         try {
-            val answer = withContext(Dispatchers.IO) {
-                val say: (String) -> Unit = { line -> scope.launch { if (working.containsKey(id)) working[id] = line } }
-                val audio = episode?.let { upload(context, key, it.audio, say) }
-                try {
-                    say(if (audio == null) "Thinking about the book" else "Listening. This can take a minute or two")
-                    val answer = ask(key, prompt(show, episode, detailed), audio)
-                    parse(answer)?.also { file(context, id).writeText(answer) }
-                } finally {
-                    audio?.let { remove(key, it.name) }
-                }
-            } ?: error("The answer came back unreadable.")
-            made[id] = answer
+            if (queued) queue.withLock { make(context, id, key, show, episode, full) }
+            else make(context, id, key, show, episode, full)
         } catch (e: CancellationException) {
             throw e
+        } catch (e: UnknownHostException) {
+            failed[id] = "Your phone couldn't reach Google Gemini. Check your internet, or turn off any VPN, ad blocker or Private DNS, then try again."
         } catch (e: Exception) {
-            failed[id] = e.message?.take(200) ?: "That didn't work."
+            val said = e.message?.take(200) ?: "That didn't work."
+            failed[id] = said
+            // Out of free requests: nothing more is made ahead today.
+            if ("free limit" in said) context.getSharedPreferences("audiomix_highlights", Context.MODE_PRIVATE)
+                .edit().putString("stopped", java.time.LocalDate.now().toString()).apply()
         } finally {
             working.remove(id)
             jobs.remove(id)
@@ -256,19 +379,40 @@ private fun start(context: Context, id: String, key: String, show: PodcastShow, 
     }
 }
 
-private fun prompt(show: PodcastShow, episode: PodcastEpisode?, detailed: Boolean): String {
-    val what = when {
-        episode == null -> "the audiobook \u201C${show.title}\u201D by ${show.author}. Give its main ideas, characters and themes without spoiling the ending"
-        show.genre == "Audiobook" -> "this recording, \u201C${episode.title}\u201D from the audiobook \u201C${show.title}\u201D by ${show.author}"
-        else -> "this recording, the podcast episode \u201C${episode.title}\u201D from \u201C${show.title}\u201D"
+private suspend fun make(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, full: Boolean) {
+    val quick = episode != null && !full
+    made[id] = withContext(Dispatchers.IO) {
+        val say: (String) -> Unit = { line -> scope.launch { if (working.containsKey(id)) working[id] = line } }
+        say("Reaching Gemini")
+        // Before any audio is fetched, so no data is spent when Gemini can't be had.
+        client.newCall(Request.Builder().url("$GOOGLE/v1beta/models?pageSize=1").header("x-goog-api-key", key.trim()).build()).execute().use { res ->
+            if (!res.isSuccessful) error(complaint(res.code, res.body?.string().orEmpty()))
+        }
+        val audio = episode?.takeIf { full }?.let { upload(context, key, it.audio, say) }
+        try {
+            say(if (audio == null) "Writing the summary" else "Listening. This can take a minute or two")
+            val answer = ask(key, prompt(show, episode, quick), audio)
+            val json = JSONObject(answer.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim()).put("quick", quick).toString()
+            parse(json)?.also { file(context, id).writeText(json) } ?: error("The answer came back empty.")
+        } finally {
+            audio?.let { remove(key, it.name) }
+        }
     }
-    val length = if (detailed) "Be detailed: an overview of 4 to 6 sentences, then 10 to 20 points in the order they come, each with 2 to 4 sentences of real substance."
-    else "Be short: an overview of 2 sentences, then 5 to 7 points of one sentence each."
-    return "Write highlights of $what. $length Skip adverts, sponsor messages and greetings. Only say what is true of it; never invent. " +
-        "Write in plain English with no emojis. " +
-        (if (episode == null) "" else "For each point give \"at\": the number of seconds from the start of the recording where it begins. ") +
-        "Answer ONLY with JSON like {\"overview\": \"...\", \"points\": [{\"at\": 0, \"title\": \"...\", \"text\": \"...\"}]}." +
-        if (episode == null) " Leave \"at\" out. If you don't know this book, say so in the overview and give no points." else ""
+}
+
+private fun prompt(show: PodcastShow, episode: PodcastEpisode?, quick: Boolean): String {
+    val what = when {
+        episode == null -> "the audiobook \u201C${show.title}\u201D by ${show.author}, without spoiling the ending. If you don't know this book, say so in the overview and leave the rest empty"
+        show.genre == "Audiobook" -> "this recording, \u201C${episode.title}\u201D from the audiobook \u201C${show.title}\u201D by ${show.author}"
+        else -> "the podcast episode \u201C${episode.title}\u201D from \u201C${show.title}\u201D"
+    }
+    val source = if (quick) " Use only these show notes and add nothing to them:\n${episode?.about?.take(4000)}\n" else ""
+    val places = if (episode != null && !quick) "\"chapters\": every section in order (4 to 14), each {\"at\": seconds from the start, \"title\", \"text\": 1 to 3 sentences}; " +
+        "\"moments\": 3 to 6 of the most striking things said, each {\"at\": seconds, \"title\", \"text\": the words as spoken}. "
+    else "Leave \"chapters\" and \"moments\" as empty lists. "
+    return "Summarise $what.$source Skip adverts, sponsor messages and greetings. Never invent anything. Plain English, no emojis. " +
+        "Answer ONLY with JSON with these keys: \"overview\": 2 sentences; \"detail\": " + (if (quick) "an empty string; " else "2 or 3 full paragraphs; ") +
+        "\"takeaways\": 3 to 7 one-sentence points; " + places
 }
 
 private class Uploaded(val name: String, val uri: String, val type: String)
@@ -392,18 +536,20 @@ private fun ask(key: String, prompt: String, audio: Uploaded?): String {
     error(last)
 }
 
-private fun parse(answer: String): Summary? = runCatching {
-    val o = JSONObject(answer.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
-    val list = o.optJSONArray("points") ?: JSONArray()
-    val points = (0 until list.length()).map { i ->
-        val p = list.getJSONObject(i)
-        Point(p.optInt("at", -1), p.optString("title").trim(), p.optString("text").trim())
+private fun parse(json: String): Summary? = runCatching {
+    val o = JSONObject(json)
+    fun places(name: String): List<Point> {
+        val list = o.optJSONArray(name) ?: return emptyList()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { Point(it.optInt("at", -1), it.optString("title").trim(), it.optString("text").trim()) }
     }
-    Summary(o.optString("overview").trim(), points).takeIf { it.overview.isNotBlank() || points.isNotEmpty() }
+    val list = o.optJSONArray("takeaways") ?: JSONArray()
+    val takeaways = (0 until list.length()).map { list.optString(it).trim() }.filter { it.isNotBlank() }
+    Summary(o.optString("overview").trim(), o.optString("detail").trim(), takeaways, places("chapters"), places("moments"), o.optBoolean("quick"))
+        .takeIf { it.overview.isNotBlank() || takeaways.isNotEmpty() }
 }.getOrNull()
 
 private fun file(context: Context, id: String): File {
-    val dir = File(context.filesDir, "highlights").apply { mkdirs() }
+    val dir = File(context.filesDir, "highlights2").apply { mkdirs() }
     val name = java.security.MessageDigest.getInstance("SHA-1").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }
     return File(dir, "$name.json")
 }

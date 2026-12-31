@@ -610,7 +610,9 @@ private fun EpisodePage(show: PodcastShow, episode: PodcastEpisode) {
                 onShare = { PodcastNav.share?.invoke("${episode.title} \u2022 ${show.title}\n${episode.audio}") },
             )
         }
-        item { ShowExtras.highlights?.invoke(show, episode) }
+        val extra = ShowExtras.highlights
+        // Where there are AI tabs, the show notes are one of them.
+        if (extra != null) item { extra(show, episode) } else {
         item {
             Text(
                 episode.about, color = soft(), fontSize = 14.sp, lineHeight = 21.sp,
@@ -619,6 +621,7 @@ private fun EpisodePage(show: PodcastShow, episode: PodcastEpisode) {
             )
         }
         if (!all && episode.about.length > 200) item { Text("see more", color = ink(), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { all = true }.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        }
     }
 }
 

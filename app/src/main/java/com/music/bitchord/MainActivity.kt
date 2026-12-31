@@ -2403,15 +2403,23 @@ private fun BitChordApp(
     }
     val playNext: (Song) -> Unit = { song -> queueNext(song, true) }
     // TEST ONLY: a song playing, for the pictures.
+    val testPlay by androidx.compose.runtime.rememberUpdatedState(playRadio)
     LaunchedEffect(Unit) {
         val req = com.music.bitchord.data.ShotMode.request ?: return@LaunchedEffect
-        if (!req.startsWith("amx")) return@LaunchedEffect
+        if (!req.startsWith("amx") || req == "amxcast") return@LaunchedEffect
         com.music.bitchord.ui.CustomizeStore.set("player_middle", when (req) { "amxshuf" -> 2; "amxinf" -> 3; else -> 1 })
-        val top = YtMusicRepository.search("Morgan Wallen Last Night", SearchFilter.SONGS).getOrNull()
-            ?.filterIsInstance<SearchResult.Track>()?.firstOrNull()?.song ?: return@LaunchedEffect
-        playRadio(top, QueueSource("test", PlaybackSourceType.SEARCH))
-        delay(4_000)
-        if (req == "amxpl") playlistTarget = top
+        var top: Song? = null
+        for (i in 1..6) {
+            delay(2_000)
+            val res = YtMusicRepository.search("Morgan Wallen Last Night", SearchFilter.SONGS)
+            android.util.Log.d("AMX", "search $i $res".take(300))
+            top = res.getOrNull()?.filterIsInstance<SearchResult.Track>()?.firstOrNull()?.song
+            if (top != null) break
+        }
+        val song = top ?: Song(videoId = "dQw4w9WgXcQ", title = "Morgan Test Song", artist = "Morgan", thumbnailUrl = "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg")
+        testPlay(song, QueueSource("test", PlaybackSourceType.SEARCH))
+        android.util.Log.d("AMX", "played ${song.title}")
+        if (req == "amxpl") playlistTarget = song
     }
     val onSongSwipe: (Song) -> Unit = { song ->
         if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)

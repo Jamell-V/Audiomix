@@ -4351,21 +4351,22 @@ fun NowPlayingScreen(
                                     val liked = likeStatus == LikeStatus.LIKE
                                     val burn = remember { androidx.compose.animation.core.Animatable(1f) }
                                     val burnScope = rememberCoroutineScope()
-                                    Box(contentAlignment = Alignment.Center) {
-                                        if (burn.value < 1f) FireFlames(burn.value, scale = 0.72f)
-                                        CircleGlyph(
-                                            icon = if (liked) com.music.bitchord.ui.icons.PrismGlyphs.FireFilled else com.music.bitchord.ui.icons.PrismGlyphs.Fire,
-                                            contentDescription = stringResource(
-                                                if (liked) Res.string.remove_from_liked else Res.string.like,
-                                            ),
-                                            onClick = {
-                                                burnScope.launch { FireEffect.play(burn) }
-                                                onToggleLike()
-                                            },
-                                            active = liked,
-                                            haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-                                        )
-                                    }
+                                    val likeLabel = stringResource(
+                                        if (liked) Res.string.remove_from_liked else Res.string.like,
+                                    )
+                                    CircleGlyph(
+                                        icon = com.music.bitchord.ui.icons.PrismGlyphs.Fire,
+                                        contentDescription = likeLabel,
+                                        onClick = {
+                                            burnScope.launch { FireEffect.play(burn) }
+                                            onToggleLike()
+                                        },
+                                        active = liked,
+                                        haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
+                                        glyphContent = {
+                                            FireIcon(burn.value, liked, PlayerInk.color, likeLabel, Modifier.size(21.dp))
+                                        },
+                                    )
                                     Spacer(Modifier.width(8.dp))
                                 }
                                 // While the lyrics are up the menu glyph becomes the share

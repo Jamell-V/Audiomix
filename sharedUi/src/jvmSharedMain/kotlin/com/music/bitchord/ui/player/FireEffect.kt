@@ -4,23 +4,29 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.unit.dp
-import kotlin.math.PI
-import kotlin.math.cos
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import kotlin.math.sin
 
-/** Whether the flames play when a fire button is tapped; the app keeps it between runs. */
+/** Whether the fire plays when a fire button is tapped; the app keeps it between runs. */
 object FireEffect {
     var enabled by mutableStateOf(true)
 
@@ -28,7 +34,7 @@ object FireEffect {
     suspend fun play(burn: Animatable<Float, *>) {
         if (!enabled) return
         burn.snapTo(0f)
-        burn.animateTo(1f, tween(1500, easing = LinearEasing))
+        burn.animateTo(1f, tween(1800, easing = LinearEasing))
     }
 }
 
@@ -36,48 +42,73 @@ private val Ember = Color(0xFFE8391A)
 private val Flame = Color(0xFFFF7A1A)
 private val Glow = Color(0xFFFFC53D)
 
-/** Tongues of flame licking up round the button, and a few sparks; [t] runs 0 to 1. */
+/** The flame's outline, on a 24 by 24 field (path from Lucide, ISC). */
+private const val OUTLINE =
+    "M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5" +
+        "a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"
+
+/**
+ * The fire button's icon. At rest it is drawn in line, or solid once liked. While [burn] runs
+ * from 0 to 1 the lines break up, fire fills the flame from the foot, and the lines come back.
+ * Nothing is ever drawn outside the icon, so the button never moves.
+ */
 @Composable
-fun FireFlames(t: Float, scale: Float = 1f) {
-    Canvas(Modifier.requiredSize(140.dp).graphicsLayer { scaleX = scale; scaleY = scale }) {
-        val cx = size.width / 2
-        val cy = size.height / 2
-        val r = 24.dp.toPx()
-        // Up fast, as petrol catches, then dying away.
-        val heat = if (t < 0.18f) t / 0.18f else 1f - (t - 0.18f) / 0.82f
-        drawCircle(
-            Brush.radialGradient(listOf(Flame.copy(alpha = 0.55f * heat), Color.Transparent), center = center, radius = r * 2.1f),
-            radius = r * 2.1f,
-        )
-        for (i in 0 until 15) {
-            val a = (-25f + i * (230f / 14)) * (PI.toFloat() / 180f)
-            val x = cx + cos(a) * r * 0.92f
-            val y = cy + sin(a) * r * 0.92f
-            val flick = 0.75f + 0.25f * sin(t * 38f + i * 2.4f)
-            val h = (20 + (i * 7 % 5) * 6).dp.toPx() * heat * flick
-            val w = 6.5.dp.toPx() * (0.6f + 0.4f * heat)
-            val sway = sin(t * 24f + i * 1.7f) * 5.dp.toPx()
-            val tongue = Path().apply {
-                moveTo(x - w, y)
-                quadraticTo(x - w * 0.7f, y - h * 0.45f, x + sway, y - h)
-                quadraticTo(x + w * 0.9f, y - h * 0.4f, x + w, y)
-                quadraticTo(x, y + w, x - w, y)
-                close()
+fun FireIcon(burn: Float, filled: Boolean, tint: Color, description: String?, modifier: Modifier = Modifier) {
+    val flame = remember { PathParser().parsePathString(OUTLINE).toPath() }
+    Canvas(modifier.semantics { if (description != null) contentDescription = description }) {
+        val rise = when {
+            burn >= 1f -> 0f
+            burn < 0.3f -> burn / 0.3f
+            burn < 0.65f -> 1f
+            else -> (1f - burn) / 0.35f
+        }
+        val heat = rise * rise * (3f - 2f * rise)
+        val unit = size.minDimension / 24f
+        scale(unit, unit, pivot = Offset.Zero) {
+            if (filled) drawPath(flame, tint, alpha = 1f - heat)
+            if (heat > 0f) {
+                clipPath(flame) {
+                    // The fire's surface, rolling as it climbs.
+                    val level = 23f - 23f * heat
+                    val body = Path().apply {
+                        moveTo(0f, 24f)
+                        var x = 0f
+                        while (x <= 24f) {
+                            lineTo(x, level + 1.5f * sin(x * 0.6f + burn * 34f) + 0.9f * sin(x * 1.4f - burn * 52f))
+                            x += 1f
+                        }
+                        lineTo(24f, 24f)
+                        close()
+                    }
+                    drawPath(body, Brush.verticalGradient(listOf(Glow, Flame, Ember), startY = level, endY = 23f))
+                    // A bright heart that flickers at the foot.
+                    val tall = 10f * heat * (0.85f + 0.15f * sin(burn * 60f))
+                    val lean = 1.4f * sin(burn * 41f)
+                    val heart = Path().apply {
+                        moveTo(12f + lean, 21f - tall)
+                        quadraticTo(16.5f, 18.5f, 12f, 21.5f)
+                        quadraticTo(7.5f, 18.5f, 12f + lean, 21f - tall)
+                        close()
+                    }
+                    drawPath(heart, Color(0xFFFFF0B0), alpha = 0.9f * heat)
+                }
             }
+            // The lines melt into pieces in the fire's colour, then join up again.
             drawPath(
-                tongue,
-                Brush.verticalGradient(
-                    listOf(Glow.copy(alpha = 0f), Glow.copy(alpha = 0.75f * heat), Flame.copy(alpha = 0.8f * heat), Ember.copy(alpha = 0.55f * heat)),
-                    startY = y - h, endY = y + w,
+                flame,
+                lerp(tint, Flame, heat),
+                alpha = if (filled && heat == 0f) 1f else 1f - 0.55f * heat,
+                style = Stroke(
+                    width = 1.7f,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = if (heat > 0.02f) {
+                        PathEffect.dashPathEffect(floatArrayOf(4.2f - 3.4f * heat, 3.2f * heat), burn * 36f)
+                    } else {
+                        null
+                    },
                 ),
             )
-        }
-        for (i in 0 until 12) {
-            val life = (t * 1.5f - i * 0.04f).coerceIn(0f, 1f)
-            if (life <= 0f || life >= 1f) continue
-            val x = cx + ((i * 37 % 25) - 12) * 2.2.dp.toPx() + sin(life * 9f + i) * 4.dp.toPx()
-            val y = cy + r * 0.4f - life * (48 + i * 29 % 20).dp.toPx()
-            drawCircle(lerp(Glow, Ember, life).copy(alpha = 1f - life), radius = 2.2.dp.toPx() * (1f - life * 0.6f), center = androidx.compose.ui.geometry.Offset(x, y))
         }
     }
 }

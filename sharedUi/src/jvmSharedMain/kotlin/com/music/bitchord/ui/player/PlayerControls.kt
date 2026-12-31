@@ -1114,6 +1114,8 @@ internal fun CircleGlyph(
     active: Boolean = false,
     haptic: Haptic = Haptic.Tap,
     modifier: Modifier = Modifier,
+    /** Draws in place of [icon], in the player's ink. */
+    glyphContent: (@Composable () -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     val discAlpha by animateFloatAsState(
@@ -1145,17 +1147,21 @@ internal fun CircleGlyph(
         )
         // Outside the blend: the rim is light catching the edge, not ink.
         Box(Modifier.matchParentSize().glassRim(CircleShape))
-        Crossfade(
-            targetState = icon,
-            animationSpec = tween(durationMillis = 180),
-            label = "playerMenuGlyph",
-        ) { glyph ->
-            Icon(
-                imageVector = glyph,
-                contentDescription = contentDescription,
-                tint = PlayerInk.color,
-                modifier = Modifier.size(19.dp),
-            )
+        if (glyphContent != null) {
+            glyphContent()
+        } else {
+            Crossfade(
+                targetState = icon,
+                animationSpec = tween(durationMillis = 180),
+                label = "playerMenuGlyph",
+            ) { glyph ->
+                Icon(
+                    imageVector = glyph,
+                    contentDescription = contentDescription,
+                    tint = PlayerInk.color,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 }

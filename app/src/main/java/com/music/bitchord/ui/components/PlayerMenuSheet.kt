@@ -80,6 +80,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 internal fun MenuCircleButton(
     icon: ImageVector,
     active: Boolean = false,
+    /** Draws in place of [icon], given its tint. */
+    glyph: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     // Audiomix: a tonal circle in the chosen Material colour, filled once on.
@@ -106,12 +108,12 @@ internal fun MenuCircleButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White,
-            modifier = Modifier.size(22.dp),
-        )
+        val ink = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White
+        if (glyph != null) {
+            glyph(ink)
+        } else {
+            Icon(imageVector = icon, contentDescription = null, tint = ink, modifier = Modifier.size(22.dp))
+        }
     }
 }
 

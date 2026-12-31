@@ -154,18 +154,24 @@ internal fun keepScrollInList(listState: LazyListState) = object : NestedScrollC
 private val QUEUE_ROW_MOTION = tween<IntOffset>(durationMillis = 200, easing = FastOutSlowInEasing)
 
 /** Softens the list where it meets the header and the scrubber. */
-internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp): Modifier = this
+internal fun Modifier.fadingEdges(bottomInset: Dp = 0.dp, topFade: Dp = 28.dp): Modifier = this
     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
     .drawWithContent {
         val bottom = (size.height - bottomInset.toPx()).coerceAtLeast(0f)
         clipRect(bottom = bottom) {
             this@drawWithContent.drawContent()
             val fade = 28.dp.toPx()
+            val top = topFade.toPx()
             drawRect(
+                // Eased rather than straight, so a long fade has no visible start.
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color.Transparent, Color.Black),
+                    0f to Color.Transparent,
+                    0.3f to Color.Black.copy(alpha = 0.08f),
+                    0.55f to Color.Black.copy(alpha = 0.3f),
+                    0.8f to Color.Black.copy(alpha = 0.7f),
+                    1f to Color.Black,
                     startY = 0f,
-                    endY = fade,
+                    endY = top,
                 ),
                 blendMode = BlendMode.DstIn,
             )

@@ -2091,6 +2091,8 @@ internal fun LyricsPanel(
     controlsOpen: Boolean,
     onRevealControls: () -> Unit,
     onHideControls: () -> Unit,
+    /** The phone's upright player: any tap shows or hides the controls, and the top fades long. */
+    tapTogglesControls: Boolean = false,
     translationProgress: State<Float>? = null,
     /** Reports whether the lyric list is mid-scroll, so the player above it
      * can stand down its own swipe gestures for as long as it is. */
@@ -2166,6 +2168,12 @@ internal fun LyricsPanel(
     // While picking lines, the panel must not auto-scroll — the reader needs
     // the list to stay put so they can tap the lines they want.
     val browsing = browsingByDrag || picking
+    val controlsNowOpen by rememberUpdatedState(controlsOpen)
+    val toggleControls: () -> Unit = {
+        if (!picking && !listState.isScrollInProgress) {
+            if (controlsNowOpen) onHideControls() else onRevealControls()
+        }
+    }
     val onBottomHalfTap: () -> Unit = {
         // A pick has the whole panel to itself: the controls that a tap down
         // there would pull back in are the player's transport, and it must not
@@ -2338,7 +2346,11 @@ internal fun LyricsPanel(
     }
 
     if (lines.isEmpty()) {
-        val empty = modifier.revealLyricsControlsOnTap(!controlsOpen, onBottomHalfTap)
+        val empty = if (tapTogglesControls) {
+            modifier.toggleLyricsControlsOnTap(true, toggleControls)
+        } else {
+            modifier.revealLyricsControlsOnTap(!controlsOpen, onBottomHalfTap)
+        }
         // "None" is a finding, and it is only worth reporting once the lookup
         // has actually come back with it.
         if (looking) {
@@ -2365,8 +2377,14 @@ internal fun LyricsPanel(
             // the list — and picking leaves them nothing at all: the gesture
             // below takes taps at the initial pass, so while a pick is open it
             // would swallow every choice before the row ever saw it.
-            .revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
-            .fadingEdges(),
+            .then(
+                if (tapTogglesControls) {
+                    Modifier.toggleLyricsControlsOnTap(!picking, toggleControls)
+                } else {
+                    Modifier.revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
+                },
+            )
+            .fadingEdges(topFade = if (tapTogglesControls && !centered) 110.dp else 28.dp),
         // Each row carries GLOW_ROOM of its own inset for the halo, so the
         // list hands that much back — otherwise the lines would sit a glow's
         // width further apart and further in than they used to.
@@ -2376,7 +2394,8 @@ internal fun LyricsPanel(
             top = if (centered) {
                 with(LocalDensity.current) { viewportHeight.toDp() } * 0.5f
             } else {
-                40.dp - GLOW_ROOM
+                // Room above the sung line for the one before it to fade away in.
+                (if (tapTogglesControls) 100.dp else 40.dp) - GLOW_ROOM
             },
             bottom = with(LocalDensity.current) { viewportHeight.toDp() } * 0.8f,
             start = PLAYER_GUTTER - GLOW_ROOM,

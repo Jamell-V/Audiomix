@@ -96,6 +96,41 @@ internal fun Modifier.revealLyricsControlsOnTap(
 }
 
 /**
+ * A tap anywhere on the lyrics, on a line or between them, shows or hides the
+ * controls. Drags still scroll and a long press still reaches the line under it.
+ */
+@Composable
+internal fun Modifier.toggleLyricsControlsOnTap(
+    enabled: Boolean,
+    onToggle: () -> Unit,
+): Modifier {
+    val currentOnToggle = rememberUpdatedState(onToggle)
+    return pointerInput(enabled) {
+        if (!enabled) return@pointerInput
+        val tapSlop = viewConfiguration.touchSlop * TAP_SLOP_FACTOR
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                if ((change.position - down.position).getDistance() > tapSlop ||
+                    event.changes.size > 1 ||
+                    change.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis
+                ) {
+                    break
+                }
+                if (!change.pressed) {
+                    // Consumed so the line under the finger does not also seek.
+                    change.consume()
+                    currentOnToggle.value()
+                    break
+                }
+            }
+        }
+    }
+}
+
+/**
  * Toggle Spotify Canvas controls from an unhandled video tap.
  *
  * Unlike [revealLyricsControlsOnTap], this observes at the final pointer pass

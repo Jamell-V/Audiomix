@@ -4451,6 +4451,7 @@ fun NowPlayingScreen(
                                         controlsOpen = lyricsControlsOpen,
                                         onRevealControls = { lyricsControlsOpen = true },
                                         onHideControls = { lyricsControlsOpen = false },
+                                        tapTogglesControls = true,
                                         translationProgress = particleProgress,
                                         onScrollingChange = { lyricsScrolling = it },
                                         canPick = lyricsShareEnabled,

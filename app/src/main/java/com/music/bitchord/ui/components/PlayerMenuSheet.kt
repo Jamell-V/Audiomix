@@ -302,7 +302,7 @@ fun PlayerMenuSheet(
                             FireButton(liked) { onToggleLike(s) }
                             if (onShare != null) {
                                 Spacer(Modifier.width(8.dp))
-                                MenuCircleButton(icon = SfIcons.Share) { onShare(s) }
+                                MenuCircleButton(icon = com.music.bitchord.ui.icons.SongMenuIcons.Share) { onShare(s) }
                             }
                         }
                     }

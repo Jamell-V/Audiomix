@@ -494,19 +494,19 @@ fun SongActionsMenu(
                 var editing by remember { mutableStateOf(false) }
 
                 val songRows = buildList {
-                    song.artistId?.let { id -> add(PlayerRow("artist", "Go to artist", SfIcons.Person) { onOpenArtist(id) }) }
-                    song.albumId?.let { id -> add(PlayerRow("album", "Go to album", SfIcons.Album) { onOpenAlbum(id) }) }
-                    add(PlayerRow("details", stringResource(R.string.menu_song_details), SfIcons.Info) { showingSongInfo = true })
-                    add(PlayerRow("dislike", "Skip this", com.music.bitchord.ui.icons.PrismGlyphs.Skip, active = disliked, onClick = onToggleDislike))
+                    song.artistId?.let { id -> add(PlayerRow("artist", "Artist", com.music.bitchord.ui.icons.SongMenuIcons.Artist) { onOpenArtist(id) }) }
+                    song.albumId?.let { id -> add(PlayerRow("album", "Album", com.music.bitchord.ui.icons.SongMenuIcons.Album) { onOpenAlbum(id) }) }
+                    add(PlayerRow("details", "Details", com.music.bitchord.ui.icons.SongMenuIcons.Details) { showingSongInfo = true })
+                    add(PlayerRow("dislike", "Skip this", com.music.bitchord.ui.icons.SongMenuIcons.Skip, active = disliked, onClick = onToggleDislike))
                     if (!fromQueue) {
-                        add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) SfIcons.Check else SfIcons.PlayNext, onClick = next))
-                        add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) SfIcons.Check else SfIcons.PlayLast, onClick = queue))
+                        add(PlayerRow("next", stringResource(R.string.play_next), if ("next" in done) com.music.bitchord.ui.icons.SongMenuIcons.Check else com.music.bitchord.ui.icons.SongMenuIcons.PlayNext, onClick = next))
+                        add(PlayerRow("queue", stringResource(R.string.add_to_queue), if ("queue" in done) com.music.bitchord.ui.icons.SongMenuIcons.Check else com.music.bitchord.ui.icons.SongMenuIcons.Queue, onClick = queue))
                     }
                 }
                 val level = com.music.bitchord.ui.Customize.karaoke.collectAsStateWithLifecycle().value
                 val moreRows = buildList {
-                    onSing?.let { add(PlayerRow("sing", "Sing", SfIcons.Artist, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
-                    onOutput?.let { add(PlayerRow("output", "Connect", com.music.bitchord.ui.icons.AmxMenuIcons.Connect, onClick = it)) }
+                    onSing?.let { add(PlayerRow("sing", "Sing", com.music.bitchord.ui.icons.SongMenuIcons.Mic, value = if (singing) listOf("Low", "Medium", "High", "Max").getOrNull(level - 1) else "Off", active = singing, onClick = it)) }
+                    onOutput?.let { add(PlayerRow("output", "Connect", com.music.bitchord.ui.icons.SongMenuIcons.Connect, onClick = it)) }
                 }
                 val groups = listOf(stringResource(R.string.menu_this_song) to songRows + moreRows)
 
@@ -517,7 +517,7 @@ fun SongActionsMenu(
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MenuTile(
-                            if (RadioButton.on == song.videoId) SfIcons.Check else SfIcons.Radio,
+                            if (RadioButton.on == song.videoId) com.music.bitchord.ui.icons.SongMenuIcons.Check else com.music.bitchord.ui.icons.SongMenuIcons.Radio,
                             when (song.videoId) {
                                 RadioButton.loading -> "Finding"
                                 RadioButton.on -> "Radio on"
@@ -528,9 +528,9 @@ fun SongActionsMenu(
                         DownloadTile(song, isOffline, onDownload)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MenuTile(SfIcons.AddToPlaylist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
+                        MenuTile(com.music.bitchord.ui.icons.SongMenuIcons.Playlist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
                         if (showSleepTimer) {
-                            MenuTile(com.music.bitchord.ui.icons.AmxMenuIcons.Timer, "Timer", value = sleepTimerStatus()) { pickingSleepTimer = true }
+                            MenuTile(com.music.bitchord.ui.icons.SongMenuIcons.Timer, "Timer", value = sleepTimerStatus()) { pickingSleepTimer = true }
                         } else {
                             Spacer(Modifier.weight(1f))
                         }
@@ -554,8 +554,8 @@ fun SongActionsMenu(
                     Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 18.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    onPlayerSettings?.let { MenuPill(com.music.bitchord.ui.icons.PrismGlyphs.Gear, "Settings", it) }
-                    MenuPill(com.music.bitchord.ui.icons.AmxMenuIcons.Menu, "Menu") { editing = true }
+                    onPlayerSettings?.let { MenuPill(com.music.bitchord.ui.icons.SongMenuIcons.Settings, "Settings", it) }
+                    MenuPill(com.music.bitchord.ui.icons.SongMenuIcons.Menu, "Menu") { editing = true }
                 }
                 if (editing) EditMenuDialog(
                     groups.flatMap { it.second }.map { Triple(it.key, it.label, it.icon) }, hidden,
@@ -1271,10 +1271,10 @@ private fun RowScope.DownloadTile(song: Song, isOffline: Boolean, onDownload: ()
     val done = state == null && (isOffline || saved[song.videoId] != null)
     MenuTile(
         icon = when {
-            done -> SfIcons.Downloaded
+            done -> com.music.bitchord.ui.icons.SongMenuIcons.Downloaded
             state is DownloadState.Queued || state is DownloadState.Running -> androidx.compose.material.icons.Icons.Rounded.Close
             state is DownloadState.Failed -> SfIcons.ErrorOutline
-            else -> SfIcons.Download
+            else -> com.music.bitchord.ui.icons.SongMenuIcons.Download
         },
         label = when (state) {
             is DownloadState.Running -> if (state.fraction > 0f) "${(state.fraction * 100).toInt()}%" else "Starting"

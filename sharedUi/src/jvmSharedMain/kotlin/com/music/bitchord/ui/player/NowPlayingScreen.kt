@@ -4360,7 +4360,8 @@ fun NowPlayingScreen(
                                         icon = if (!heart) com.music.bitchord.ui.icons.PrismGlyphs.Fire else if (liked) com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled else com.music.bitchord.ui.icons.PrismGlyphs.Heart,
                                         contentDescription = likeLabel,
                                         onClick = {
-                                            if (!heart) burnScope.launch { FireEffect.play(burn) }
+                                            // Fire is for liking; taking a like back just puts it out.
+                                            if (!heart) burnScope.launch { if (liked) burn.snapTo(1f) else FireEffect.play(burn) }
                                             onToggleLike()
                                         },
                                         active = liked,

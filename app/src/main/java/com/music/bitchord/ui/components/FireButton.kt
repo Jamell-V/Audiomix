@@ -30,7 +30,7 @@ object FirePrefs {
     }
 }
 
-/** The like button: the flame, or the heart it was once held into; fire plays inside the flame on tap. */
+/** The like button: the flame, or the heart it was once held into; fire plays in the flame on liking. */
 @Composable
 fun FireButton(liked: Boolean, onClick: () -> Unit) {
     val burn = remember { Animatable(1f) }
@@ -43,10 +43,11 @@ fun FireButton(liked: Boolean, onClick: () -> Unit) {
         MenuCircleButton(
             icon = PrismGlyphs.Fire,
             active = liked,
-            glyph = { tint -> FireIcon(burn.value, liked, tint, if (liked) "Liked" else "Like", Modifier.size(24.dp)) },
+            glyph = { tint -> FireIcon(burn.value, liked, tint, if (liked) "Liked" else "Like", Modifier.size(24.dp), line = 2.2f, shaded = true) },
             onLongClick = swap,
         ) {
-            scope.launch { FireEffect.play(burn) }
+            // Fire is for liking; taking a like back just puts it out.
+            scope.launch { if (liked) burn.snapTo(1f) else FireEffect.play(burn) }
             onClick()
         }
     }

@@ -1,0 +1,2 @@
+artist; wait 25; tap 48 43; wait 25; shot
+homequick; shot; wait 3; shot; wait 15

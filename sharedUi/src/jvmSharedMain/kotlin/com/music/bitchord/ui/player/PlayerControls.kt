@@ -1004,7 +1004,7 @@ internal fun PlayerActionRow(
                             // a selection.
                             haptic = when (repeatMode) {
                                 RepeatModes.OFF -> Haptic.ToggleOn
-                                RepeatModes.ONE -> Haptic.ToggleOff
+                                RepeatModes.ALL -> Haptic.ToggleOff
                                 else -> Haptic.Select
                             },
                         )

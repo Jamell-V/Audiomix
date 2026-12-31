@@ -46,8 +46,8 @@ fun FireButton(liked: Boolean, onClick: () -> Unit) {
             glyph = { tint -> FireIcon(burn.value, liked, tint, if (liked) "Liked" else "Like", Modifier.size(24.dp), line = 2.2f, shaded = true) },
             onLongClick = swap,
         ) {
-            // Fire is for liking; taking a like back just puts it out.
-            scope.launch { if (liked) burn.snapTo(1f) else FireEffect.play(burn) }
+            // Fire is for liking; taking a like back drains it instead.
+            scope.launch { if (liked) FireEffect.putOut(burn) else FireEffect.play(burn) }
             onClick()
         }
     }

@@ -40,6 +40,10 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Button
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.border
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.music.bitchord.ui.components.HorizontalDivider
@@ -164,9 +168,13 @@ fun PlaylistPickerSheet(
             if (creating && !startCreating) creating = false else closeAfter {}
         }
 
+        // Audiomix: washed at the top in the cover's own colour, as the song menu is.
+        val tint = song?.let { com.music.bitchord.ui.player.rememberArtworkColors(it.thumbnailUrl).colors.firstOrNull() }
+            ?: accentNow
         Column(
             Modifier
                 .fillMaxSize()
+                .background(Brush.verticalGradient(listOf(tint.copy(alpha = 0.32f), Color.Transparent), endY = 900f))
                 .windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()),
         ) {
             if (creating) {
@@ -201,18 +209,13 @@ fun PlaylistPickerSheet(
                     HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
                 } else if (song != null) {
                     SheetTrackHeader(song, title = headerTitle)
-                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outline)
                 }
                 SheetHeading(
                     stringResource(if (song != null || songs.isNotEmpty()) R.string.add_to_playlist else R.string.your_playlists)
                         .uppercase(Locale.getDefault()),
                 )
 
-                ActionRow(
-                    icon = com.music.bitchord.ui.components.ThickIcons.Add,
-                    label = stringResource(R.string.new_playlist),
-                    onClick = { creating = true },
-                )
+                NewPlaylistCard { creating = true }
 
                 when {
                     // Only while there is nothing to show: re-fetching under a
@@ -271,24 +274,46 @@ fun PlaylistPickerSheet(
     }
 }
 
+/** "New playlist", on a card like the menu's tiles. */
+@Composable
+private fun NewPlaylistCard(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(menuCardColor())
+            .clickable(onClick = onClick)
+            .padding(horizontal = 11.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        MenuChip(com.music.bitchord.ui.components.ThickIcons.Add, 44)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            stringResource(R.string.new_playlist),
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground,
+        )
+    }
+}
+
 /** Find a playlist: the search box over the picker's list. */
 @Composable
 private fun PlaylistSearchField(query: String, onQueryChange: (String) -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 22.dp, vertical = 8.dp)
-            .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .height(54.dp)
+            .background(menuCardColor(), CircleShape).glassPane(CircleShape)
+            .border(1.5.dp, menuTones().first.copy(alpha = 0.28f), CircleShape)
+            .padding(start = 8.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            imageVector = com.music.bitchord.ui.icons.PrismGlyphs.Search,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(18.dp),
-        )
-        Spacer(Modifier.width(8.dp))
+        MenuChip(com.music.bitchord.ui.icons.PrismGlyphs.Search, 38)
+        Spacer(Modifier.width(12.dp))
         Box(Modifier.weight(1f)) {
             if (query.isEmpty()) {
                 Text(
@@ -341,7 +366,7 @@ private fun SheetTopBar(
             .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onLeading) {
+        IconButton(onClick = onLeading, modifier = Modifier.padding(4.dp).size(44.dp).clip(CircleShape).background(menuCardColor())) {
             Icon(
                 leadingIcon,
                 contentDescription = leadingDescription,
@@ -349,7 +374,12 @@ private fun SheetTopBar(
             )
         }
         title()
-        IconButton(onClick = onConfirm, enabled = confirmEnabled) {
+        IconButton(
+            onClick = onConfirm,
+            enabled = confirmEnabled,
+            modifier = Modifier.padding(4.dp).size(44.dp).clip(CircleShape)
+                .background(if (confirmEnabled) menuTones().first.copy(alpha = 0.2f) else menuCardColor()),
+        ) {
             Icon(
                 SfIcons.Check,
                 contentDescription = confirmDescription,
@@ -365,20 +395,26 @@ private fun SheetTopBar(
 
 @Composable
 private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(22.dp)
+    val accent = menuTones().first
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .clip(shape)
+            .background(if (selected) accent.copy(alpha = 0.18f) else menuCardColor())
+            .border(1.5.dp, if (selected) accent else Color.Transparent, shape)
             .clickable(onClick = onClick)
-            .padding(horizontal = 22.dp, vertical = 8.dp),
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AsyncImage(
             model = playlist.thumbnailUrl.artworkAt(ROW_ART_PX),
             contentDescription = null,
             modifier = Modifier
-                .size(44.dp)
-                .clip(com.music.bitchord.ui.artCorner(7))
-                .thumbnailBorder(com.music.bitchord.ui.artCorner(7))
+                .size(52.dp)
+                .clip(com.music.bitchord.ui.artCorner(14))
+                .thumbnailBorder(com.music.bitchord.ui.artCorner(14))
                 .background(MaterialTheme.colorScheme.surfaceVariant),
         )
         Spacer(Modifier.width(16.dp))
@@ -386,6 +422,7 @@ private fun PlaylistRow(playlist: UserPlaylist, selected: Boolean, onClick: () -
             Text(
                 text = playlist.title,
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onBackground,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -471,8 +508,8 @@ private fun NewPlaylistForm(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .background(menuCardColor(), CircleShape).glassPane(CircleShape)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.weight(1f)) {
@@ -598,8 +635,8 @@ internal fun RenamePlaylistForm(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 22.dp, vertical = 16.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, com.music.bitchord.ui.appCorner(11)).glassPane(com.music.bitchord.ui.appCorner(11))
-                .padding(horizontal = 12.dp, vertical = 12.dp),
+                .background(menuCardColor(), CircleShape).glassPane(CircleShape)
+                .padding(horizontal = 20.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BasicTextField(

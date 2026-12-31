@@ -3197,8 +3197,9 @@ private fun BitChordApp(
             onCycleRepeat = {
                 controller?.let {
                     val next = when (it.repeatMode) {
-                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                        Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                        // Audiomix: the first tap is repeat-one, so the pill and its "1" arrive together.
+                        Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ONE
+                        Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_ALL
                         else -> Player.REPEAT_MODE_OFF
                     }
                     // Persist the new repeat mode so it survives app restarts.

@@ -2093,6 +2093,8 @@ internal fun LyricsPanel(
     onHideControls: () -> Unit,
     /** The phone's upright player: any tap shows or hides the controls, and the top fades long. */
     tapTogglesControls: Boolean = false,
+    /** How far the panel has risen into the faded header's room. */
+    topLift: Dp = 0.dp,
     translationProgress: State<Float>? = null,
     /** Reports whether the lyric list is mid-scroll, so the player above it
      * can stand down its own swipe gestures for as long as it is. */
@@ -2384,7 +2386,7 @@ internal fun LyricsPanel(
                     Modifier.revealLyricsControlsOnTap(!controlsOpen && !picking, onBottomHalfTap)
                 },
             )
-            .fadingEdges(topFade = if (tapTogglesControls && !centered) 110.dp else 28.dp),
+            .fadingEdges(topFade = if (tapTogglesControls) 110.dp else 28.dp),
         // Each row carries GLOW_ROOM of its own inset for the halo, so the
         // list hands that much back — otherwise the lines would sit a glow's
         // width further apart and further in than they used to.
@@ -2395,7 +2397,7 @@ internal fun LyricsPanel(
                 with(LocalDensity.current) { viewportHeight.toDp() } * 0.5f
             } else {
                 // Room above the sung line for the one before it to fade away in.
-                (if (tapTogglesControls) 100.dp else 40.dp) - GLOW_ROOM
+                (if (tapTogglesControls) 100.dp else 40.dp) + topLift - GLOW_ROOM
             },
             bottom = with(LocalDensity.current) { viewportHeight.toDp() } * 0.8f,
             start = PLAYER_GUTTER - GLOW_ROOM,

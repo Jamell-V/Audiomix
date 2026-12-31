@@ -4423,6 +4423,19 @@ fun NowPlayingScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(top = HEADER_HEIGHT)
+                                        // As the header fades the words take its room, so
+                                        // the top fade rises to where the buttons were.
+                                        .layout { measurable, constraints ->
+                                            val lift = ((HEADER_HEIGHT + topStrip) * (1f - lyricsHeader.value))
+                                                .roundToPx()
+                                            val height = constraints.maxHeight + lift
+                                            val placeable = measurable.measure(
+                                                constraints.copy(minHeight = height, maxHeight = height),
+                                            )
+                                            layout(placeable.width, constraints.maxHeight) {
+                                                placeable.place(0, -lift)
+                                            }
+                                        }
                                         // Keep the prepared list measured but completely
                                         // outside hit-testing/drawing until it is needed.
                                         .offset {
@@ -4452,6 +4465,8 @@ fun NowPlayingScreen(
                                         onRevealControls = { lyricsControlsOpen = true },
                                         onHideControls = { lyricsControlsOpen = false },
                                         tapTogglesControls = true,
+                                        // Matches the rise above, so the sung line stays put.
+                                        topLift = (HEADER_HEIGHT + topStrip) * (1f - lyricsHeader.value),
                                         translationProgress = particleProgress,
                                         onScrollingChange = { lyricsScrolling = it },
                                         canPick = lyricsShareEnabled,

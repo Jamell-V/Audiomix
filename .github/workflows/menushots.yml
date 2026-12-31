@@ -1,0 +1,11 @@
+name: Menu pictures
+on:
+  push:
+    branches: [shots-menu]
+permissions:
+  contents: write
+jobs:
+  shots:
+    uses: ./.github/workflows/shots.yml
+    with:
+      list: .github/menushots.txt

@@ -1,0 +1,2 @@
+home; wait 30
+news; wait 40; front 8; tap 50 62; wait 18; scroll; hold 40 72; shot; swipeon Copy; shot; swipeon Select all; shot; swipeon Ask Gemini; shot; taptext Read aloud; hold 40 72; taptext Underline; shot; taptext Colour 4; shot; hold 40 72; swipeon Remove; swipeon Select all; taptext Ask ChatGPT; wait 6; shot; log

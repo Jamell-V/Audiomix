@@ -77,7 +77,9 @@ internal fun Masthead(title: String, under: String, left: @Composable RowScope.(
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             if (title.isNotEmpty()) Text(title, fontFamily = nameFace, fontSize = size, color = cs.onBackground, maxLines = 1, softWrap = false)
             // Kept clear of the two buttons on each side; a long line wraps.
-            if (under.isNotEmpty()) Text(under, fontSize = 14.sp, color = cs.onSurfaceVariant, maxLines = 2, textAlign = TextAlign.Center, modifier = Modifier.padding(horizontal = 100.dp))
+            if (under.isNotEmpty()) Text(under, fontSize = 13.sp, fontWeight = FontWeight.Light, color = cs.onSurfaceVariant, maxLines = 2, textAlign = TextAlign.Center,
+                // With no name above it, the line sits lower, clear of the camera notch.
+                modifier = Modifier.padding(start = 100.dp, end = 100.dp, top = if (title.isEmpty()) 12.dp else 0.dp))
         }
         Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), content = right)
     }

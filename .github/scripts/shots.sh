@@ -104,6 +104,15 @@ while IFS= read -r -u 3 line; do
       pull) adb shell input swipe $(( W / 2 )) $(( H * 25 / 100 )) $(( W / 2 )) $(( H * 80 / 100 )) 500; sleep 3 ;;
       scroll) adb shell input swipe $(( W / 2 )) $(( H * 74 / 100 )) $(( W / 2 )) $(( H * 24 / 100 )) 1200; sleep 3 ;;
       shot) snap "$line" ;;
+      swipeon)
+        xy=$(find_text "$arg")
+        if [ -z "$xy" ]; then echo "  could not find '$arg'"; snap "missing $arg"; continue; fi
+        adb shell input swipe $(( W * 80 / 100 )) ${xy##* } $(( W * 15 / 100 )) ${xy##* } 250 </dev/null; sleep 2 ;;
+      front) adb shell am start -W -n "$PKG/com.music.bitchord.MainActivity" --es amx_shot "$shot" </dev/null; sleep "$arg" ;;
+      burn)
+        xy=$(find_text "$arg")
+        if [ -z "$xy" ]; then echo "  could not find '$arg'"; snap "missing $arg"; continue; fi
+        adb shell input tap $xy </dev/null; snap "burning 1"; snap "burning 2"; sleep 4 ;;
       log)
         # What the player is doing, kept beside the pictures.
         n=$((n + 1))

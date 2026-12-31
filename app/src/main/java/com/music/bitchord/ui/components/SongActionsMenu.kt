@@ -516,6 +516,7 @@ fun SongActionsMenu(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        DownloadTile(song, isOffline, onDownload)
                         MenuTile(
                             if (RadioButton.on == song.videoId) com.music.bitchord.ui.icons.SongMenuIcons.Check else com.music.bitchord.ui.icons.SongMenuIcons.Radio,
                             when (song.videoId) {
@@ -525,15 +526,13 @@ fun SongActionsMenu(
                             },
                             busy = RadioButton.loading == song.videoId,
                         ) { radio() }
-                        DownloadTile(song, isOffline, onDownload)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MenuTile(com.music.bitchord.ui.icons.SongMenuIcons.Playlist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
                         if (showSleepTimer) {
                             MenuTile(com.music.bitchord.ui.icons.SongMenuIcons.Timer, "Timer", value = sleepTimerStatus()) { pickingSleepTimer = true }
-                        } else {
-                            Spacer(Modifier.weight(1f))
                         }
+                        MenuTile(com.music.bitchord.ui.icons.SongMenuIcons.Playlist, stringResource(R.string.menu_playlist)) { onAddToPlaylist() }
+                        if (!showSleepTimer) Spacer(Modifier.weight(1f))
                     }
                 }
                 groups.forEach { (title, rows) ->
@@ -1315,7 +1314,7 @@ private fun RowScope.MenuPill(icon: ImageVector, label: String, onClick: () -> U
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        Icon(icon, contentDescription = null, tint = menuTones().first, modifier = Modifier.size(20.dp))
+        Icon(icon, contentDescription = null, tint = menuTones().first, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(9.dp))
         Text(label, color = iosMenuColors().label, fontSize = 14.sp, fontWeight = FontWeight.Bold)
     }

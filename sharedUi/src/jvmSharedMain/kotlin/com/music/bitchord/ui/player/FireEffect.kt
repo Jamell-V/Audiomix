@@ -37,7 +37,7 @@ object FireEffect {
     suspend fun play(burn: Animatable<Float, *>) {
         if (!enabled) return
         burn.snapTo(0f)
-        burn.animateTo(1f, tween(700, easing = LinearEasing))
+        burn.animateTo(1f, tween(7000, easing = LinearEasing))
     }
 
     /** Taking a like back: no fire, the fill drains out of the icon. Runs [burn] from -1 to 0. */
@@ -47,7 +47,7 @@ object FireEffect {
             return
         }
         burn.snapTo(-1f)
-        burn.animateTo(0f, tween(450, easing = LinearEasing))
+        burn.animateTo(0f, tween(4500, easing = LinearEasing))
         burn.snapTo(1f)
     }
 }

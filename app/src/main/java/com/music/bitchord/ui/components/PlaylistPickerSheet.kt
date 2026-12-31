@@ -125,6 +125,12 @@ fun PlaylistPickerSheet(
     headerTitle: String? = null,
     songs: List<Song> = emptyList(),
 ) {
+    @Suppress("NAME_SHADOWING")
+    val playlists = if (com.music.bitchord.data.ShotMode.request == "amxpl") listOf(
+        UserPlaylist("a", "Top songs of 2026", "99 tracks", song?.thumbnailUrl),
+        UserPlaylist("b", "Favorite Songs", "89 tracks", song?.thumbnailUrl),
+        UserPlaylist("c", "CLASSIC COUNTRY", "250 tracks", song?.thumbnailUrl),
+    ) else playlists
     var creating by remember { mutableStateOf(startCreating) }
     // By id rather than by value: the list is re-fetched under an open sheet,
     // and a refreshed row must stay ticked.

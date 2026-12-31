@@ -1,0 +1,7 @@
+amxmenu; wait 8; shot; taptext Morgan; wait 4; shot; taptext Repeat off; wait 2; shot; taptext Repeat one; wait 2; shot
+amxmenu; wait 8; taptext Morgan; wait 4; tap 88 53; wait 3; shot
+amxmenu; wait 8; taptext Morgan; wait 4; tap 88 53; wait 3; taptext =Like; shot; shot; shot; wait 6; shot; taptext =Liked; shot; shot
+amxpl; wait 8; shot; taptext Top songs; shot
+amxcast; wait 6; shot
+amxshuf; wait 8; taptext Morgan; wait 4; taptext Shuffle off; wait 2; shot
+amxinf; wait 8; taptext Morgan; wait 4; shot; taptext AutoPlay; wait 2; shot

@@ -2402,6 +2402,17 @@ private fun BitChordApp(
         }
     }
     val playNext: (Song) -> Unit = { song -> queueNext(song, true) }
+    // TEST ONLY: a song playing, for the pictures.
+    LaunchedEffect(Unit) {
+        val req = com.music.bitchord.data.ShotMode.request ?: return@LaunchedEffect
+        if (!req.startsWith("amx")) return@LaunchedEffect
+        com.music.bitchord.ui.CustomizeStore.set("player_middle", when (req) { "amxshuf" -> 2; "amxinf" -> 3; else -> 1 })
+        val top = YtMusicRepository.search("Morgan Wallen Last Night", SearchFilter.SONGS).getOrNull()
+            ?.filterIsInstance<SearchResult.Track>()?.firstOrNull()?.song ?: return@LaunchedEffect
+        playRadio(top, QueueSource("test", PlaybackSourceType.SEARCH))
+        delay(4_000)
+        if (req == "amxpl") playlistTarget = top
+    }
     val onSongSwipe: (Song) -> Unit = { song ->
         if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
     }
@@ -5767,6 +5778,12 @@ private fun BitChordApp(
         // One sheet for both, because they are one decision: the list of
         // playlists with a way to make another. `creatingPlaylist` opens it
         // straight onto the form, which is what the Library tile means.
+        // TEST ONLY
+        if (com.music.bitchord.data.ShotMode.request == "amxcast") {
+            var testCast by remember { mutableStateOf(true) }
+            val testHaze = remember { dev.chrisbanes.haze.HazeState() }
+            if (testCast) com.music.bitchord.ui.components.CastDialog(testHaze, { testCast = false })
+        }
         if (playlistTarget != null || creatingPlaylist) {
             val target = playlistTarget
             val dismiss = {

@@ -1,1 +1,2 @@
-artist; wait 30; shot; scroll; wait 6; shot; scroll; wait 6
+artist; wait 15
+artist; wait 35; shot; log; scroll; wait 6; shot; scroll; wait 6

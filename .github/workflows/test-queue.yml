@@ -1,0 +1,11 @@
+name: Test queue
+on:
+  push:
+    branches: [test-queue]
+jobs:
+  shots:
+    uses: ./.github/workflows/shots.yml
+    permissions:
+      contents: write
+    with:
+      list: .github/uitest.txt

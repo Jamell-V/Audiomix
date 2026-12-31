@@ -1,0 +1,1 @@
+amxq; wait 60; log; wait 60; log; wait 40; log

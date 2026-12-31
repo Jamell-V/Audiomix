@@ -2402,6 +2402,41 @@ private fun BitChordApp(
         }
     }
     val playNext: (Song) -> Unit = { song -> queueNext(song, true) }
+    // TEST ONLY: does a picked song get a queue?
+    val testPlay by androidx.compose.runtime.rememberUpdatedState(playRadio)
+    val testCtl by androidx.compose.runtime.rememberUpdatedState(controller)
+    LaunchedEffect(Unit) {
+        if (com.music.bitchord.data.ShotMode.request != "amxq") return@LaunchedEffect
+        fun log(m: String) { android.util.Log.e("AMXQ", m.take(900)) }
+        suspend fun pick(q: String): Song? {
+            for (i in 1..5) {
+                delay(2_000)
+                val r = YtMusicRepository.search(q, SearchFilter.SONGS)
+                r.getOrNull()?.filterIsInstance<SearchResult.Track>()?.firstOrNull()?.song?.let { return it }
+                log("search failed $r")
+            }
+            return null
+        }
+        suspend fun watch(label: String) {
+            repeat(5) {
+                delay(5_000)
+                val c = testCtl
+                val n = c?.mediaItemCount ?: -1
+                log("$label count=$n at=${c?.currentMediaItemIndex} repeat=${c?.repeatMode} autoplay=${AppSettings.autoplay.value} state=${c?.playbackState} " +
+                    (0 until n).drop(1).take(5).joinToString("|") { c!!.getMediaItemAt(it).mediaMetadata.title.toString() })
+            }
+        }
+        val one = pick("Morgan Wallen Last Night") ?: return@LaunchedEffect
+        val radio = YtMusicRepository.radio(one.videoId)
+        log("radio size=${radio.getOrNull()?.size} error=${radio.exceptionOrNull()}")
+        testPlay(one, QueueSource("test", PlaybackSourceType.SEARCH))
+        watch("A")
+        testCtl?.let { it.repeatMode = Player.REPEAT_MODE_ALL; AppSettings.setRepeatMode(Player.REPEAT_MODE_ALL) }
+        watch("B-repeatall")
+        val two = pick("Luke Combs Fast Car") ?: return@LaunchedEffect
+        testPlay(two, QueueSource("test", PlaybackSourceType.SEARCH))
+        watch("C-newsong")
+    }
     val onSongSwipe: (Song) -> Unit = { song ->
         if (AppSettings.swipeToPlayNext.value) playNext(song) else addToQueue(song)
     }

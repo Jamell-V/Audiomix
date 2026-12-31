@@ -21,6 +21,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -76,12 +77,14 @@ import com.music.bitchord.ui.icons.SfIcons
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** One round button in the sheet's header: the heart, and Share. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun MenuCircleButton(
     icon: ImageVector,
     active: Boolean = false,
     /** Draws in place of [icon], given its tint. */
     glyph: (@Composable (Color) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     // Audiomix: a tonal circle in the chosen Material colour, filled once on.
@@ -102,10 +105,17 @@ internal fun MenuCircleButton(
             .graphicsLayer { scaleX = dip; scaleY = dip }
             .clip(CircleShape)
             .background(fill).glassPane(CircleShape)
-            .clickable(interactionSource = interaction, indication = null) {
-                haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
-                onClick()
-            },
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onLongClick = onLongClick?.let { hold ->
+                    { haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress); hold() }
+                },
+                onClick = {
+                    haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         val ink = if (!active) accent else if (accent.luminance() > 0.4f) Color(0xFF10131A) else Color.White

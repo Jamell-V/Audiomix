@@ -8,7 +8,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.music.bitchord.ui.Customize
+import com.music.bitchord.ui.CustomizeStore
 import com.music.bitchord.ui.icons.PrismGlyphs
+import com.music.bitchord.ui.icons.SfIcons
 import com.music.bitchord.ui.player.FireEffect
 import com.music.bitchord.ui.player.FireIcon
 import kotlinx.coroutines.launch
@@ -25,17 +30,24 @@ object FirePrefs {
     }
 }
 
-/** The like button: a line-drawn flame like the other header button, which catches fire inside on tap. */
+/** The like button: the flame, or the heart it was once held into; fire plays inside the flame on tap. */
 @Composable
 fun FireButton(liked: Boolean, onClick: () -> Unit) {
     val burn = remember { Animatable(1f) }
     val scope = rememberCoroutineScope()
-    MenuCircleButton(
-        icon = PrismGlyphs.Fire,
-        active = liked,
-        glyph = { tint -> FireIcon(burn.value, liked, tint, if (liked) "Liked" else "Like", Modifier.size(24.dp)) },
-    ) {
-        scope.launch { FireEffect.play(burn) }
-        onClick()
+    val heart = Customize.likeIcon.collectAsStateWithLifecycle().value == 1
+    val swap = { CustomizeStore.set("like_icon", if (heart) 0 else 1) }
+    if (heart) {
+        MenuCircleButton(icon = if (liked) SfIcons.HeartFill else SfIcons.Heart, active = liked, onLongClick = swap, onClick = onClick)
+    } else {
+        MenuCircleButton(
+            icon = PrismGlyphs.Fire,
+            active = liked,
+            glyph = { tint -> FireIcon(burn.value, liked, tint, if (liked) "Liked" else "Like", Modifier.size(24.dp)) },
+            onLongClick = swap,
+        ) {
+            scope.launch { FireEffect.play(burn) }
+            onClick()
+        }
     }
 }

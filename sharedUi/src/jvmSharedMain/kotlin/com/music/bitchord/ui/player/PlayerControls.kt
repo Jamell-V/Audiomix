@@ -53,6 +53,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -837,9 +838,10 @@ internal fun PlayerActionRow(
     ) return
     // The usual row, exactly as drawn: speech bubble, camera and queue in one glass pill.
     if (!queueOpen && !showPartyButton && !inParty) {
+        val middle by com.music.bitchord.ui.Customize.playerMiddle.collectAsStateWithLifecycle()
+        val nextMiddle = { com.music.bitchord.ui.CustomizeStore.set("player_middle", (middle + 1) % 4) }
         Row(
             Modifier
-                .playerRowHold()
                 .width(190.dp)
                 .clip(capShape)
                 .background(capFill).glassPane(capShape)
@@ -856,21 +858,58 @@ internal fun PlayerActionRow(
                         onClick = onToggleLyrics,
                         highlighted = lyricsOpen,
                         vibrant = true,
+                        modifier = Modifier.playerRowHold(),
                     )
-                    1 -> BottomGlyph(
-                        icon = BitChordIcons.VideoCamera,
-                        contentDescription = "Video",
-                        onClick = openVideo,
-                        highlighted = videoActive,
-                        vibrant = true,
-                        faded = !videoAvailable && !videoActive,
-                    )
+                    // Audiomix: holding the middle button changes what it is; a tap works it.
+                    1 -> when (middle) {
+                        1 -> BottomGlyph(
+                            icon = if (repeatMode == RepeatModes.ONE) null else com.music.bitchord.ui.icons.PrismGlyphs.Repeat,
+                            label = if (repeatMode == RepeatModes.ONE) "1" else null,
+                            contentDescription = when (repeatMode) {
+                                RepeatModes.ONE -> stringResource(Res.string.repeat_one)
+                                RepeatModes.ALL -> stringResource(Res.string.repeat_all)
+                                else -> stringResource(Res.string.repeat_off)
+                            },
+                            onClick = onCycleRepeat,
+                            onLongClick = nextMiddle,
+                            highlighted = repeatMode != RepeatModes.OFF,
+                            vibrant = true,
+                        )
+                        2 -> BottomGlyph(
+                            icon = com.music.bitchord.ui.icons.PrismGlyphs.Shuffle,
+                            contentDescription = stringResource(if (shuffleEnabled) Res.string.shuffle_on else Res.string.shuffle_off),
+                            onClick = onToggleShuffle,
+                            onLongClick = nextMiddle,
+                            highlighted = shuffleEnabled,
+                            tapWindowMs = SHUFFLE_TAP_WINDOW_MS,
+                            vibrant = true,
+                        )
+                        3 -> BottomGlyph(
+                            icon = BitChordIcons.Infinity,
+                            contentDescription = stringResource(if (autoplayEnabled) Res.string.autoplay_on else Res.string.autoplay_off),
+                            onClick = onToggleAutoplay,
+                            onLongClick = nextMiddle,
+                            highlighted = autoplayEnabled,
+                            tapWindowMs = AUTOPLAY_TAP_WINDOW_MS,
+                            vibrant = true,
+                        )
+                        else -> BottomGlyph(
+                            icon = BitChordIcons.VideoCamera,
+                            contentDescription = "Video",
+                            onClick = openVideo,
+                            onLongClick = nextMiddle,
+                            highlighted = videoActive,
+                            vibrant = true,
+                            faded = !videoAvailable && !videoActive,
+                        )
+                    }
                     else -> BottomGlyph(
                         icon = BitChordIcons.QueuePlay,
                         contentDescription = stringResource(Res.string.up_next),
                         onClick = onToggleQueue,
                         haptic = Haptic.Expand,
                         vibrant = true,
+                        modifier = Modifier.playerRowHold(),
                     )
                 }
             }
@@ -1106,6 +1145,7 @@ private fun sliderInk(): SliderInk? =
  * change left to make. The filled star carries the state as a shape too —
  * see [com.music.bitchord.ui.icons.PrismGlyphs.StarFilled].
  */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun CircleGlyph(
     icon: ImageVector,
@@ -1116,6 +1156,7 @@ internal fun CircleGlyph(
     modifier: Modifier = Modifier,
     /** Draws in place of [icon], in the player's ink. */
     glyphContent: (@Composable () -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     val discAlpha by animateFloatAsState(
@@ -1127,13 +1168,15 @@ internal fun CircleGlyph(
         modifier = modifier
             .size(34.dp)
             .clip(CircleShape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-            ) {
-                haptics.play(haptic)
-                onClick()
-            },
+                onLongClick = onLongClick?.let { hold -> { haptics.play(Haptic.Select); hold() } },
+                onClick = {
+                    haptics.play(haptic)
+                    onClick()
+                },
+            ),
         contentAlignment = Alignment.Center,
     ) {
         // The disc carries the blend, dodged as the bottom row's glyphs are, and
@@ -1789,6 +1832,7 @@ private fun rememberPartyBadge(): PartyBadge {
         .value
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 private fun BottomGlyph(
     icon: ImageVector?,
@@ -1810,6 +1854,9 @@ private fun BottomGlyph(
     vibrant: Boolean = false,
     /** Drawn faint, for a control with nothing to act on yet. */
     faded: Boolean = false,
+    modifier: Modifier = Modifier,
+    /** A hold, apart from the tap. It works even while the button is faint. */
+    onLongClick: (() -> Unit)? = null,
 ) {
     val haptics = rememberHaptics()
     // Read only from the click handler, never during composition, so writing it
@@ -1831,23 +1878,25 @@ private fun BottomGlyph(
     val press = remember { MutableInteractionSource() }
     val pressed by press.collectIsPressedAsState()
     Box(
-        modifier = Modifier
+        modifier = modifier
             .size(BOTTOM_ACTION_SIZE)
             // Audiomix: lit, as a soft see-through rounded tile behind the glyph.
             .softActive(highlighted || camera && (pressed || justTapped || VideoBusy.spinning))
-            .clickable(
-                enabled = !faded,
+            .combinedClickable(
+                enabled = !faded || onLongClick != null,
                 interactionSource = press,
                 indication = null,
-            ) {
-                val now = uptimeMillis()
-                if (now - lastTap.longValue >= tapWindowMs) {
-                    lastTap.longValue = now
-                    haptics.play(haptic)
-                    if (camera) tapped++
-                    onClick()
-                }
-            }
+                onLongClick = onLongClick?.let { hold -> { haptics.play(Haptic.Select); hold() } },
+                onClick = {
+                    val now = uptimeMillis()
+                    if (!faded && now - lastTap.longValue >= tapWindowMs) {
+                        lastTap.longValue = now
+                        haptics.play(haptic)
+                        if (camera) tapped++
+                        onClick()
+                    }
+                },
+            )
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {

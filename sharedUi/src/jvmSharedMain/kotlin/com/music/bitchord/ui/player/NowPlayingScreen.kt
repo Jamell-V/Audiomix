@@ -4354,18 +4354,21 @@ fun NowPlayingScreen(
                                     val likeLabel = stringResource(
                                         if (liked) Res.string.remove_from_liked else Res.string.like,
                                     )
+                                    // Audiomix: holding it swaps the flame for the heart, and back.
+                                    val heart = com.music.bitchord.ui.Customize.likeIcon.collectAsStateWithLifecycle().value == 1
                                     CircleGlyph(
-                                        icon = com.music.bitchord.ui.icons.PrismGlyphs.Fire,
+                                        icon = if (!heart) com.music.bitchord.ui.icons.PrismGlyphs.Fire else if (liked) com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled else com.music.bitchord.ui.icons.PrismGlyphs.Heart,
                                         contentDescription = likeLabel,
                                         onClick = {
-                                            burnScope.launch { FireEffect.play(burn) }
+                                            if (!heart) burnScope.launch { FireEffect.play(burn) }
                                             onToggleLike()
                                         },
                                         active = liked,
                                         haptic = if (liked) Haptic.ToggleOff else Haptic.ToggleOn,
-                                        glyphContent = {
-                                            FireIcon(burn.value, liked, PlayerInk.color, likeLabel, Modifier.size(21.dp))
+                                        glyphContent = if (heart) null else {
+                                            { FireIcon(burn.value, liked, PlayerInk.color, likeLabel, Modifier.size(21.dp)) }
                                         },
+                                        onLongClick = { com.music.bitchord.ui.CustomizeStore.set("like_icon", if (heart) 0 else 1) },
                                     )
                                     Spacer(Modifier.width(8.dp))
                                 }

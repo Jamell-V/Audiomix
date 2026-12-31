@@ -113,6 +113,8 @@ object ShowExtras {
     var row: (@Composable (PodcastShow) -> Unit)? = null
     /** A book's PDF button, beside its download button. */
     var pdf: (@Composable (PodcastShow) -> Unit)? = null
+    /** AI highlights of one episode or chapter. */
+    var highlights: (@Composable (PodcastShow, PodcastEpisode) -> Unit)? = null
 }
 
 /** The podcast pages open over the app, the last on top. */
@@ -134,6 +136,8 @@ object PodcastNav {
     var playingId by mutableStateOf<String?>(null)
     var playing by mutableStateOf(false)
     var toggle: (() -> Unit)? = null
+    /** Moves what is playing to a time, in milliseconds; set by the app. */
+    var seek: ((Long) -> Unit)? = null
     /** Saves these for listening offline, filed under the show's name; set by the app. */
     var download: ((List<Song>, String) -> Unit)? = null
     /** Stops these part way; set by the app. */
@@ -264,7 +268,7 @@ private fun clock(seconds: Int) = if (seconds <= 0) null else
     else "%d:%02d".format(seconds / 60, seconds % 60)
 
 /** An episode wears its show's published cover. */
-internal fun PodcastEpisode.song(show: PodcastShow): Song {
+fun PodcastEpisode.song(show: PodcastShow): Song {
     PodcastNav.owners[audio] = show
     return Song(audio, title, show.title, show.art, clock(seconds))
 }
@@ -606,6 +610,7 @@ private fun EpisodePage(show: PodcastShow, episode: PodcastEpisode) {
                 onShare = { PodcastNav.share?.invoke("${episode.title} \u2022 ${show.title}\n${episode.audio}") },
             )
         }
+        item { ShowExtras.highlights?.invoke(show, episode) }
         item {
             Text(
                 episode.about, color = soft(), fontSize = 14.sp, lineHeight = 21.sp,

@@ -41,6 +41,7 @@ object BetaStore {
         prefs = app.getSharedPreferences("audiomix_beta", Context.MODE_PRIVATE)
         com.music.bitchord.ui.podcasts.ShowExtras.row = { ShowRow(it) }
         com.music.bitchord.ui.podcasts.ShowExtras.pdf = { PdfButton(it) }
+        com.music.bitchord.ui.podcasts.ShowExtras.highlights = { show, episode -> HighlightsCard(show, episode) }
         com.music.bitchord.ui.screens.HomeSlots.radio = { slot, round -> HomeRadioCard(slot, round) }
         com.music.bitchord.ui.screens.HomeSlots.news = { slot, round -> HomeNewsCard(slot, round) }
     }

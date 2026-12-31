@@ -61,6 +61,7 @@ import java.io.File
 internal fun ShowRow(show: PodcastShow) {
     val context = LocalContext.current
     val book = show.genre == "Audiobook"
+    if (book) HighlightsCard(show, null)
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),

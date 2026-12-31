@@ -71,7 +71,7 @@ internal fun Masthead(title: String, under: String, left: @Composable RowScope.(
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontFamily = nameFace, fontSize = size, color = cs.onBackground, maxLines = 1, softWrap = false)
             Box(Modifier.padding(top = 2.dp).size(width = 28.dp, height = 2.dp).clip(CircleShape).background(cs.primary))
-            if (under.isNotEmpty()) Text(under, fontSize = 11.sp, color = cs.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 3.dp))
+            if (under.isNotEmpty()) Text(under, fontSize = 11.sp, fontWeight = FontWeight.Light, color = cs.onSurfaceVariant, maxLines = 1, textAlign = TextAlign.Center, modifier = Modifier.padding(top = if (title.isEmpty()) 12.dp else 3.dp))
         }
         Row(Modifier.align(Alignment.CenterEnd), horizontalArrangement = Arrangement.spacedBy(8.dp), content = right)
     }

@@ -75,11 +75,9 @@ import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 
 /** What a long press has picked: a place in one paragraph, and where on the screen it was. */
-private data class Picked(val block: Block, val at: Int, val x: Int, val y: Int)
+internal data class Picked(val block: Block, val at: Int, val x: Int, val y: Int, val whole: Boolean = false)
 
-private val reaches = listOf("Word", "Sentence", "Paragraph")
-
-private fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
+internal fun reach(text: String, at: Int, kind: Int): Pair<Int, Int> {
     val i = at.coerceIn(0, (text.length - 1).coerceAtLeast(0))
     if (kind == 2) return 0 to text.length
     var from = i
@@ -188,7 +186,7 @@ private fun ReaderPage(story: Story, list: LazyListState, onOpen: (Story) -> Uni
                             if (block.caption.isNotBlank()) Text(block.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant, modifier = Modifier.padding(top = 6.dp))
                         }
                     } else {
-                        val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, kind) }
+                        val picking = picked?.takeIf { it.block === block }?.let { reach(block.text, it.at, if (it.whole) 2 else kind) }
                         Words(story.link, block, size, picking, follow) { at, x, y -> picked = Picked(block, at, x, y) }
                     }
                 }
@@ -211,7 +209,7 @@ private fun ReaderPage(story: Story, list: LazyListState, onOpen: (Story) -> Uni
         if (following) CircularProgressIndicator(Modifier.align(Alignment.Center).size(34.dp), color = cs.primary, strokeWidth = 3.dp)
         }
     }
-    picked?.let { p -> Tools(story, p, kind, { kind = it }) { picked = null } }
+    picked?.let { p -> Tools(story, p, kind, { kind = it; picked = p.copy(whole = false) }, { picked = p.copy(whole = true) }) { picked = null } }
 }
 
 @Composable
@@ -283,11 +281,7 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
                     val left = laid.getBoundingBox(from).left
                     val right = laid.getBoundingBox(to - 1).right
                     val base = laid.getLineBaseline(line)
-                    val em = style.fontSize.toPx()
-                    drawRoundRect(
-                        Marks.colors[mark.color.coerceIn(0, 3)].copy(alpha = strength),
-                        Offset(left - 2.dp.toPx(), base - em * 0.86f), Size(right - left + 4.dp.toPx(), em * 1.12f), CornerRadius(5.dp.toPx()),
-                    )
+                    ink(mark, strength, left, right, base, style.fontSize.toPx())
                 }
             }
         }
@@ -311,78 +305,6 @@ private fun Words(link: String, block: Block, size: Float, picking: Pair<Int, In
     }
 }
 
-/** The small box of tools over what was held: how much, a colour, a note, copy, share, remove. */
-@Composable
-private fun Tools(story: Story, picked: Picked, kind: Int, onKind: (Int) -> Unit, onClose: () -> Unit) {
-    val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val (from, to) = reach(picked.block.text, picked.at, kind)
-    val words = picked.block.text.substring(from, to)
-    val there = Marks.over(story.link, picked.block.text, from, to)
-    var writing by remember(picked) { mutableStateOf(false) }
-    var note by remember(picked) { mutableStateOf(there.firstOrNull { it.note.isNotBlank() }?.note.orEmpty()) }
-    val spot = remember(picked) {
-        object : PopupPositionProvider {
-            override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
-                val x = (picked.x - popupContentSize.width / 2).coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
-                val above = picked.y - popupContentSize.height - 70
-                val y = if (above > 80) above else picked.y + 70
-                return IntOffset(x, y.coerceIn(0, (windowSize.height - popupContentSize.height).coerceAtLeast(0)))
-            }
-        }
-    }
-    Popup(popupPositionProvider = spot, onDismissRequest = onClose, properties = PopupProperties(focusable = true)) {
-        val shape = RoundedCornerShape(18.dp)
-        Column(
-            Modifier.padding(10.dp).width(228.dp).shadow(10.dp, shape).clip(shape).background(cs.surface)
-                .border(1.dp, cs.onSurface.copy(alpha = 0.08f), shape).padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Marks.colors.forEachIndexed { i, color ->
-                    val on = there.any { it.color == i }
-                    Box(
-                        Modifier.size(30.dp).clip(CircleShape).clickable { Marks.put(context, story, picked.block.text, from, to, i, note.ifBlank { null }); onClose() },
-                        contentAlignment = Alignment.Center,
-                    ) { Box(Modifier.size(if (on) 24.dp else 20.dp).clip(CircleShape).background(color).border(if (on) 2.dp else 0.dp, if (on) cs.onSurface else Color.Transparent, CircleShape)) }
-                }
-                Box(Modifier.width(1.dp).height(18.dp).background(cs.onSurface.copy(alpha = 0.12f)))
-                // One button steps through how much is picked.
-                Box(
-                    Modifier.width(72.dp).height(26.dp).clip(CircleShape).background(cs.onSurface.copy(alpha = 0.07f)).clickable { onKind((kind + 1) % reaches.size) },
-                    contentAlignment = Alignment.Center,
-                ) { Text(reaches[kind], fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = cs.onSurface, maxLines = 1) }
-            }
-            if (writing) {
-                OutlinedTextField(note, { note = it }, Modifier.fillMaxWidth(), placeholder = { Text("Your note", fontSize = 13.sp) }, maxLines = 4, textStyle = TextStyle(fontSize = 13.sp, color = cs.onSurface))
-                Box(
-                    Modifier.fillMaxWidth().height(32.dp).clip(CircleShape).background(cs.primary.copy(alpha = 0.18f))
-                        .clickable { Marks.put(context, story, picked.block.text, from, to, there.firstOrNull()?.color ?: 0, note); onClose() },
-                    contentAlignment = Alignment.Center,
-                ) { Text("Save note", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onSurface) }
-            } else {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    Tool(Icons.Outlined.EditNote, "Note") { writing = true }
-                    Tool(Icons.Outlined.ContentCopy, "Copy") {
-                        (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText("News", words))
-                        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-                        onClose()
-                    }
-                    Tool(Icons.Outlined.Share, "Share") { share(context, "\u201C$words\u201D\n\n${story.title}\n${story.link}"); onClose() }
-                    if (there.isNotEmpty()) Tool(Icons.Outlined.Delete, "Remove") { Marks.remove(context, there); onClose() }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun Tool(icon: ImageVector, label: String, onClick: () -> Unit) {
-    Box(Modifier.size(34.dp).clip(CircleShape).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Icon(icon, label, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(18.dp))
-    }
-}
-
 /** The small round buttons over a story. */
 @Composable
 private fun Small(label: String, onClick: () -> Unit, content: @Composable () -> Unit) {
@@ -403,7 +325,7 @@ private val Highlighter: ImageVector by lazy {
     }.build()
 }
 
-private fun share(context: Context, text: String) {
+internal fun share(context: Context, text: String) {
     runCatching {
         context.startActivity(
             Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "Share")
@@ -438,7 +360,8 @@ internal fun Highlights(onOpen: (Story) -> Unit, onBack: () -> Unit) {
                     Box(Modifier.height(30.dp).clip(CircleShape).background(cs.onBackground.copy(alpha = if (only == null) 0.16f else 0.05f)).clickable { only = null }.padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
                         Text("All", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = cs.onBackground)
                     }
-                    Marks.colors.forEachIndexed { i, color ->
+                    Marks.order.forEach { i ->
+                        val color = Marks.colors[i]
                         Box(Modifier.size(30.dp).clip(CircleShape).background(color).border(if (only == i) 3.dp else 0.dp, if (only == i) cs.onBackground else Color.Transparent, CircleShape).clickable { only = i })
                     }
                 }
@@ -448,7 +371,7 @@ internal fun Highlights(onOpen: (Story) -> Unit, onBack: () -> Unit) {
                 val shape = RoundedCornerShape(20.dp)
                 Column(
                     Modifier.appear().fillMaxWidth().clip(shape).background(cs.onBackground.copy(alpha = 0.04f)).clickable { onOpen(mark.story) }
-                        .drawBehind { drawRect(Marks.colors[mark.color.coerceIn(0, 3)], Offset.Zero, Size(6.dp.toPx(), size.height)) }
+                        .drawBehind { drawRect(Marks.color(mark.color), Offset.Zero, Size(6.dp.toPx(), size.height)) }
                         .padding(start = 20.dp, end = 12.dp, top = 14.dp, bottom = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

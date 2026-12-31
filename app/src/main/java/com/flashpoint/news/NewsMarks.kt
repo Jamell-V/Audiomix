@@ -8,11 +8,18 @@ import org.json.JSONObject
 import java.io.File
 
 /** A piece of a story the reader marked, with its colour and any note. */
-internal data class Mark(val story: Story, val text: String, val color: Int, val note: String, val at: Long, val paragraph: Int, val start: Int)
+internal data class Mark(val story: Story, val text: String, val color: Int, val note: String, val at: Long, val paragraph: Int, val start: Int, val style: Int = 0)
 
 /** The reader's highlights, kept on the phone. */
 internal object Marks {
-    val colors = listOf(Color(0xFFFFD84D), Color(0xFF7FE08A), Color(0xFF7CC4FF), Color(0xFFFF9EC4))
+    // Soft orange, sage, sky, mauve and grey; [order] is how they are laid out to choose from.
+    val colors = listOf(Color(0xFFE39A62), Color(0xFFA9B46A), Color(0xFF7FB8E6), Color(0xFFD191B4), Color(0xFFA9ABB8))
+    val order = listOf(1, 0, 3, 4, 2)
+    fun color(index: Int) = colors[index.coerceIn(0, colors.lastIndex)]
+
+    /** The colour and line style last chosen, used by the next highlight. */
+    var lastColor = 1
+    var lastStyle = 0
     val all = mutableStateListOf<Mark>()
     private var loaded = false
 
@@ -26,7 +33,7 @@ internal object Marks {
             for (i in 0 until rows.length()) rows.getJSONObject(i).let { o ->
                 val story = Story(o.getString("title"), o.getString("link"), o.getString("source"), o.optString("about"),
                     o.optString("image").ifEmpty { null }, o.optLong("published"), o.optString("body"))
-                all.add(Mark(story, o.getString("text"), o.optInt("color"), o.optString("note"), o.optLong("at"), o.optInt("paragraph"), o.optInt("start")))
+                all.add(Mark(story, o.getString("text"), o.optInt("color"), o.optString("note"), o.optLong("at"), o.optInt("paragraph"), o.optInt("start"), o.optInt("style")))
             }
         }
     }
@@ -36,7 +43,7 @@ internal object Marks {
         all.forEach {
             rows.put(JSONObject().put("title", it.story.title).put("link", it.story.link).put("source", it.story.source)
                 .put("about", it.story.about).put("image", it.story.image.orEmpty()).put("published", it.story.at).put("body", it.story.body)
-                .put("text", it.text).put("color", it.color).put("note", it.note).put("at", it.at).put("paragraph", it.paragraph).put("start", it.start))
+                .put("text", it.text).put("color", it.color).put("note", it.note).put("at", it.at).put("paragraph", it.paragraph).put("start", it.start).put("style", it.style))
         }
         runCatching { file(context).writeText(rows.toString()) }
     }
@@ -56,11 +63,13 @@ internal object Marks {
     fun over(link: String, paragraph: String, from: Int, to: Int): List<Mark> =
         all.filter { m -> m.story.link == link && place(paragraph, m)?.let { it.first < to && it.last >= from } == true }
 
-    fun put(context: Context, story: Story, paragraph: String, from: Int, to: Int, color: Int, note: String? = null) {
+    fun put(context: Context, story: Story, paragraph: String, from: Int, to: Int, color: Int, note: String? = null, style: Int = lastStyle) {
         val old = over(story.link, paragraph, from, to)
         val kept = note ?: old.firstOrNull { it.note.isNotBlank() }?.note.orEmpty()
         all.removeAll(old)
-        all.add(0, Mark(story, paragraph.substring(from, to), color, kept, System.currentTimeMillis(), paragraph.hashCode(), from))
+        all.add(0, Mark(story, paragraph.substring(from, to), color, kept, System.currentTimeMillis(), paragraph.hashCode(), from, style))
+        lastColor = color
+        lastStyle = style
         save(context)
     }
 

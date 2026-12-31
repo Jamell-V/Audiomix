@@ -57,12 +57,12 @@ import java.util.concurrent.TimeUnit
 /** One thing worth knowing: where it is heard (-1 when there is no time), a heading and a few words. */
 private class Point(val at: Int, val title: String, val text: String)
 
-private class Highlights(val overview: String, val points: List<Point>)
+private class Summary(val overview: String, val points: List<Point>)
 
 /** What is being made, by key, and what it is doing now. */
 private val working = mutableStateMapOf<String, String>()
 private val failed = mutableStateMapOf<String, String>()
-private val made = mutableStateMapOf<String, Highlights>()
+private val made = mutableStateMapOf<String, Summary>()
 private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 private val jobs = HashMap<String, Job>()
 
@@ -158,7 +158,7 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
 }
 
 @Composable
-private fun Result(got: Highlights, show: PodcastShow, episode: PodcastEpisode?, ink: Color, soft: Color) {
+private fun Result(got: Summary, show: PodcastShow, episode: PodcastEpisode?, ink: Color, soft: Color) {
     val play = rememberCoroutineScope()
     if (got.overview.isNotBlank()) Text(got.overview, color = ink, fontSize = 15.sp, lineHeight = 22.sp, modifier = Modifier.padding(top = 16.dp))
     got.points.forEach { point ->
@@ -392,14 +392,14 @@ private fun ask(key: String, prompt: String, audio: Uploaded?): String {
     error(last)
 }
 
-private fun parse(answer: String): Highlights? = runCatching {
+private fun parse(answer: String): Summary? = runCatching {
     val o = JSONObject(answer.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
     val list = o.optJSONArray("points") ?: JSONArray()
     val points = (0 until list.length()).map { i ->
         val p = list.getJSONObject(i)
         Point(p.optInt("at", -1), p.optString("title").trim(), p.optString("text").trim())
     }
-    Highlights(o.optString("overview").trim(), points).takeIf { it.overview.isNotBlank() || points.isNotEmpty() }
+    Summary(o.optString("overview").trim(), points).takeIf { it.overview.isNotBlank() || points.isNotEmpty() }
 }.getOrNull()
 
 private fun file(context: Context, id: String): File {
@@ -408,5 +408,5 @@ private fun file(context: Context, id: String): File {
     return File(dir, "$name.json")
 }
 
-private fun read(context: Context, id: String): Highlights? =
+private fun read(context: Context, id: String): Summary? =
     file(context, id).takeIf { it.exists() }?.let { parse(it.readText()) }

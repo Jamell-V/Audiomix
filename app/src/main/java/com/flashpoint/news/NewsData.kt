@@ -49,13 +49,37 @@ private val fox = Feed("Fox News", "https://moxie.foxnews.com/google-publisher/w
 private val foxUs = Feed("Fox News", "https://moxie.foxnews.com/google-publisher/us.xml")
 private val nationalReview = Feed("National Review", "https://www.nationalreview.com/feed/")
 
+private val zambian = listOf(
+    Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"),
+    Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
+    Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
+    Feed("News Diggers", "https://diggers.news/feed/"),
+    Feed("Zambia Monitor", "https://www.zambiamonitor.com/feed/"),
+    Feed("Zambian Eye", "https://zambianeye.com/feed/"),
+    Feed("Tumfweko", "https://tumfweko.com/feed/"),
+    Feed("Daily Nation", "https://dailynationzambia.com/feed/"),
+    Feed("ZNBC", "https://znbc.co.zm/news/feed/"),
+    Feed("Zambia Daily Mail", "https://www.daily-mail.co.zm/feed/"),
+    Feed("Times of Zambia", "https://www.times.co.zm/?feed=rss2"),
+    Feed("The Mast", "https://www.themastonline.com/feed/"),
+    Feed("Zambia Reports", "https://zambiareports.news/feed/"),
+    Feed("Lusaka Star", "https://lusakastar.com/feed/"),
+    Feed("Kitwe Online", "https://kitweonline.com/feed/"),
+)
+
 /** A filter on the News page and the publishers' feeds that fill it. */
 class NewsTopic internal constructor(
     val name: String, private val feeds: List<Any>, internal val words: List<String> = emptyList(),
     /** Only long reads are listed, a few at a time. */
     internal val long: Boolean = false,
 ) {
-    internal val sources: List<Any> get() = feeds
+    internal val sources: List<Any> by lazy {
+        // World carries the Zambian publishers too.
+        val more = listOf(name) + if (name == "World") listOf("Zambia") else emptyList()
+        val local = if (name == "World") zambian else emptyList()
+        (feeds as List<Feed> + local + more.flatMap { moreFeeds[it].orEmpty() }.map { Feed(it.first, it.second) })
+            .distinctBy { it.url }
+    }
 }
 
 object News {
@@ -73,23 +97,7 @@ object News {
 
     /** Local publishers by country code. */
     private val countries: Map<String, NewsTopic> = mapOf(
-        "ZM" to NewsTopic("Zambia", listOf(
-            Feed("Lusaka Times", "https://www.lusakatimes.com/feed/"),
-            Feed("Mwebantu", "https://www.mwebantu.com/feed/"),
-            Feed("Zambian Observer", "https://zambianobserver.com/feed/"),
-            Feed("News Diggers", "https://diggers.news/feed/"),
-            Feed("Zambia Monitor", "https://www.zambiamonitor.com/feed/"),
-            Feed("Zambian Eye", "https://zambianeye.com/feed/"),
-            Feed("Tumfweko", "https://tumfweko.com/feed/"),
-            Feed("Daily Nation", "https://dailynationzambia.com/feed/"),
-            Feed("ZNBC", "https://znbc.co.zm/news/feed/"),
-            Feed("Zambia Daily Mail", "https://www.daily-mail.co.zm/feed/"),
-            Feed("Times of Zambia", "https://www.times.co.zm/?feed=rss2"),
-            Feed("The Mast", "https://www.themastonline.com/feed/"),
-            Feed("Zambia Reports", "https://zambiareports.news/feed/"),
-            Feed("Lusaka Star", "https://lusakastar.com/feed/"),
-            Feed("Kitwe Online", "https://kitweonline.com/feed/"),
-        )),
+        "ZM" to NewsTopic("Zambia", zambian),
         "NG" to NewsTopic("Nigeria", listOf(
             Feed("Punch", "https://punchng.com/feed/"),
             Feed("Vanguard", "https://www.vanguardngr.com/feed/"),
@@ -180,12 +188,6 @@ object News {
         NewsTopic("Technology", listOf(bbc("news/technology"), guardian("technology"), npr(1019))),
         NewsTopic("Health", listOf(bbc("news/health"), guardian("society/health"), npr(1128))),
         NewsTopic("Science", listOf(bbc("news/science_and_environment"), guardian("science"), npr(1007))),
-        NewsTopic("Research", listOf(
-            Feed("PLOS Medicine", "https://journals.plos.org/plosmedicine/feed/atom"),
-            Feed("eLife", "https://elifesciences.org/rss/recent.xml"),
-            Feed("ScienceDaily", "https://www.sciencedaily.com/rss/health_medicine.xml"),
-            Feed("PLOS Biology", "https://journals.plos.org/plosbiology/feed/atom"),
-        ), long = true),
         NewsTopic("Blogs & Ideas", listOf(
             Feed("Aeon", "https://aeon.co/feed.rss"),
             Feed("Psyche", "https://psyche.co/feed.rss"),
@@ -199,6 +201,13 @@ object News {
     internal val client by lazy {
         OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
     }
+
+    private val quick by lazy { client.newBuilder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(9, TimeUnit.SECONDS).build() }
+
+    private fun fetchFeed(url: String): String? = runCatching {
+        quick.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Audiomix").build()).execute()
+            .use { if (it.isSuccessful) it.body?.string() else null }
+    }.getOrNull()
 
     internal fun fetch(url: String): String? = runCatching {
         client.newCall(Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Android) Flashpoint").build()).execute()
@@ -223,7 +232,7 @@ object News {
         val rows = (keys.drop(from) + keys.take(from)).map { bySource.getValue(it) }
         val out = ArrayList<Story>()
         var i = 0
-        while (out.size < 120 && rows.any { i < it.size }) {
+        while (out.size < 180 && rows.any { i < it.size }) {
             rows.forEach { row -> row.getOrNull(i)?.let(out::add) }
             i++
         }
@@ -237,7 +246,7 @@ object News {
                 val feed = any as Feed
                 val kept = file(context, feed.url)
                 if (force || System.currentTimeMillis() - kept.lastModified() > FRESH) {
-                    fetch(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
+                    fetchFeed(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
                 }
                 // Without a connection the last copy still reads.
                 if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
@@ -265,7 +274,7 @@ object News {
             async(Dispatchers.IO) {
                 val kept = file(context, feed.url)
                 if (fresh && System.currentTimeMillis() - kept.lastModified() > FRESH) {
-                    fetch(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
+                    fetchFeed(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
                 }
                 feed.url to if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
             }
@@ -276,12 +285,14 @@ object News {
     }
 
     /** The stories already on the phone, with no connection asked for. */
-    suspend fun saved(context: Context, topic: NewsTopic): List<Story> = withContext(Dispatchers.IO) {
-        topic.sources.flatMap { any ->
-            val feed = any as Feed
-            val kept = file(context, feed.url)
-            if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
-        }.let(::mixed)
+    suspend fun saved(context: Context, topic: NewsTopic): List<Story> = coroutineScope {
+        topic.sources.map { any ->
+            async(Dispatchers.IO) {
+                val feed = any as Feed
+                val kept = file(context, feed.url)
+                if (kept.exists()) parse(kept.readText(), feed.source) else emptyList()
+            }
+        }.awaitAll().flatten().let(::mixed)
     }
 
     private var warming: Job? = null
@@ -311,7 +322,8 @@ object News {
         // On mobile data the feeds are not asked again within half an hour of the last time.
         val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
         val lists = coroutineScope {
-            (if (metered) regions.take(1) else regions + subjects.filter { it.name == "Research" || it.name == "Blogs & Ideas" }).map { topic ->
+            // On mobile data only a dozen of World's sources, to spare the bundle.
+            (if (metered) listOf(NewsTopic("World, light", regions.first().sources.shuffled().take(12))) else regions + subjects.filter { it.name == "Health" || it.name == "Blogs & Ideas" }).map { topic ->
                 async { runCatching { stories(app, topic, again) }.getOrDefault(emptyList()) }
             }.awaitAll()
         }
@@ -391,7 +403,7 @@ object News {
             parser.setInput(StringReader(xml.trimStart()))
             var fields: HashMap<String, String>? = null
             var event = parser.eventType
-            while (event != XmlPullParser.END_DOCUMENT) {
+            while (event != XmlPullParser.END_DOCUMENT && out.size < 30) {
                 if (event == XmlPullParser.START_TAG) {
                     val tag = parser.name
                     val into = fields

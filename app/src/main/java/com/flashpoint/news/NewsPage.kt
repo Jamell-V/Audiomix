@@ -21,7 +21,6 @@ import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material.icons.rounded.BusinessCenter
-import androidx.compose.material.icons.rounded.Biotech
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Devices
 import androidx.compose.material.icons.rounded.EmojiEvents
@@ -468,7 +467,7 @@ private val subjectIcons = mapOf(
     "Football" to Icons.Rounded.SportsSoccer, "Sports" to Icons.Rounded.EmojiEvents, "Music" to Icons.Rounded.MusicNote,
     "Film" to Icons.Rounded.Movie, "Business" to Icons.Rounded.BusinessCenter, "Technology" to Icons.Rounded.Devices,
     "Health" to Icons.Rounded.MonitorHeart, "Science" to Icons.Rounded.Science,
-    "Research" to Icons.Rounded.Biotech, "Blogs & Ideas" to Icons.Rounded.Lightbulb,
+    "Blogs & Ideas" to Icons.Rounded.Lightbulb,
 )
 
 /** A small heading inside a panel. */
@@ -504,6 +503,7 @@ private fun Subjects(topic: NewsTopic, onSubject: (NewsTopic) -> Unit) {
                     }
                 }
             }
+            if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
     }
     Heading("Layout")

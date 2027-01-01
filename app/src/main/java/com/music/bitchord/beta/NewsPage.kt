@@ -117,13 +117,11 @@ object NewsNav {
         com.music.bitchord.ui.screens.NewsEntry.open = { open = true }
         // The News card carries a photograph from a headline.
         com.music.bitchord.ui.screens.NewsEntry.picture = {
-            val world = News.regions.first()
-            News.saved(app, world).ifEmpty { News.stories(app, world, false) }.firstNotNullOfOrNull { it.image }
+            News.teaser(app).firstNotNullOfOrNull { it.image }
         }
         // Story cards for "Discover something new": a tap opens a feed of headlines.
         com.music.bitchord.ui.screens.NewsEntry.snips = {
-            val world = News.regions.first()
-            val stories = News.saved(app, world).ifEmpty { News.stories(app, world, false) }.filter { it.image != null }
+            val stories = News.teaser(app).filter { it.image != null }
             stories.shuffled().take(5).map { first ->
                 com.music.bitchord.ui.screens.Snip(first.title, first.image) {
                     com.music.bitchord.ui.discover.DiscoverEntry.openList("news") { add ->

@@ -199,8 +199,19 @@ object News {
     )
 
     internal val client by lazy {
-        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS).build()
+        // HTTP/1.1 and a small pool: News reads many sites, and each HTTP/2 one would keep a thread of its own.
+        OkHttpClient.Builder().connectTimeout(10, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).callTimeout(30, TimeUnit.SECONDS)
+            .protocols(listOf(okhttp3.Protocol.HTTP_1_1))
+            .connectionPool(okhttp3.ConnectionPool(4, 30, TimeUnit.SECONDS))
+            .build()
     }
+
+    /**
+     * News's own few workers, shared by everything News fetches. Asking hundreds of feeds at once on
+     * the app's background workers left songs loading and could bring the app down.
+     */
+    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+    private val wire = Dispatchers.IO.limitedParallelism(6)
 
     private val quick by lazy { client.newBuilder().connectTimeout(6, TimeUnit.SECONDS).callTimeout(9, TimeUnit.SECONDS).build() }
 
@@ -242,7 +253,7 @@ object News {
     /** This topic's stories, newest first. Feeds older than half an hour, or all with [force], are asked again. */
     suspend fun stories(context: Context, topic: NewsTopic, force: Boolean): List<Story> = coroutineScope {
         topic.sources.map { any ->
-            async(Dispatchers.IO) {
+            async(wire) {
                 val feed = any as Feed
                 val kept = file(context, feed.url)
                 if (force || System.currentTimeMillis() - kept.lastModified() > FRESH) {
@@ -271,7 +282,7 @@ object News {
             topic.sources.map { it as Feed }.filter { sameAgency(it.source, source) }.map { it to topic.name }
         }
         val read = feeds.map { it.first }.distinctBy { it.url }.map { feed ->
-            async(Dispatchers.IO) {
+            async(wire) {
                 val kept = file(context, feed.url)
                 if (fresh && System.currentTimeMillis() - kept.lastModified() > FRESH) {
                     fetchFeed(feed.url)?.takeIf { it.contains("<item") || it.contains("<entry") }?.let { kept.writeText(it) }
@@ -295,6 +306,12 @@ object News {
         }.awaitAll().flatten().let(::mixed)
     }
 
+    /** A headline or two for Home: what is on the phone, or else only a few World sources. */
+    suspend fun teaser(context: Context): List<Story> {
+        val world = regions.first()
+        return saved(context, world).ifEmpty { stories(context, NewsTopic("World, light", world.sources.take(8)), false) }
+    }
+
     private var warming: Job? = null
 
     /** Saved ahead shortly after the app opens, so News is already there when asked for. */
@@ -302,7 +319,8 @@ object News {
         val app = context.applicationContext
         if (warming?.isActive == true) return
         warming = background.launch {
-            kotlinx.coroutines.delay(6_000)
+            // Well after opening, so that the first song has the network to itself.
+            kotlinx.coroutines.delay(45_000)
             prefetch(app, force = false)
         }
     }
@@ -323,16 +341,13 @@ object News {
         if (choice == 2 || (choice == 1 && metered)) return
         // On mobile data the feeds are not asked again within half an hour of the last time.
         val again = force && (!metered || System.currentTimeMillis() - fetchedAt(app, regions.first()) > FRESH)
-        val lists = coroutineScope {
-            // On mobile data only a dozen of World's sources, to spare the bundle.
-            (if (metered) listOf(NewsTopic("World, light", regions.first().sources.shuffled().take(12))) else regions + subjects.filter { it.name == "Health" || it.name == "Blogs & Ideas" }).map { topic ->
-                async { runCatching { stories(app, topic, again) }.getOrDefault(emptyList()) }
-            }.awaitAll()
-        }
+        // Only the top of World is fetched ahead; every other filter is fetched when it is opened.
+        val light = NewsTopic("World, light", regions.first().sources.take(if (metered) 8 else 16))
+        val lists = listOf(runCatching { stories(app, light, again) }.getOrDefault(emptyList()))
         // The top of every region first, then further down each.
         val order = if (metered) lists.flatten().take(15)
-        else lists.flatMap { it.take(6) } + lists.flatMap { it.drop(6).take(12) }
-        val gate = Semaphore(4)
+        else lists.flatten().take(18)
+        val gate = Semaphore(2)
         coroutineScope {
             order.distinctBy { it.link }.forEachIndexed { i, story ->
                 launch { gate.withPermit { keep(app, story, pictures = !metered || i < 6) } }

@@ -216,7 +216,8 @@ object AppUpdateChecker {
             val body = updateClient.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) null else response.body?.string()
             } ?: return@runCatching checkWithoutApi()
-            // Audiomix: the version right after this one, so that none is ever skipped.
+            // Audiomix: the newest version, so that one update brings the app all the way up.
+            // "What's new" still tells what every version in between changed.
             val release = (json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonArray ?: return@runCatching)
                 .mapNotNull { it as? JsonObject }
                 .filter { next ->
@@ -228,7 +229,7 @@ object AppUpdateChecker {
                 .reduceOrNull { first, next ->
                     val a = first["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty().removePrefix("v")
                     val b = next["tag_name"]?.jsonPrimitive?.contentOrNull.orEmpty().removePrefix("v")
-                    if (isNewer(a, b)) next else first
+                    if (isNewer(b, a)) next else first
                 } ?: return@runCatching
             val tag = release["tag_name"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
             val url = release["html_url"]?.jsonPrimitive?.contentOrNull ?: return@runCatching
@@ -259,15 +260,8 @@ object AppUpdateChecker {
     private fun checkWithoutApi() {
         val client = updateClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
         val req = Request.Builder().url("https://github.com/Jamell-V/Audiomix/releases/latest").build()
-        val build = BuildConfig.VERSION_NAME.substringAfterLast('.').toIntOrNull()
-        val following = build?.let { "v" + BuildConfig.VERSION_NAME.substringBeforeLast('.') + "." + (it + 1) }
-        val there = following != null && client.newCall(
-            Request.Builder().head().url("https://github.com/Jamell-V/Audiomix/releases/download/$following/Audiomix-app.apk").build(),
-        ).execute().use { it.code in 300..399 }
-        val tag = if (there) following!! else {
-            val location = client.newCall(req).execute().use { it.header("Location") } ?: return
-            location.substringAfterLast("/tag/", "").takeIf { it.startsWith("v") } ?: return
-        }
+        val location = client.newCall(req).execute().use { it.header("Location") } ?: return
+        val tag = location.substringAfterLast("/tag/", "").takeIf { it.startsWith("v") } ?: return
         val latest = tag.removePrefix("v")
         if (!isNewer(latest, BuildConfig.VERSION_NAME)) return
         val base = "https://github.com/Jamell-V/Audiomix/releases/download/$tag/"

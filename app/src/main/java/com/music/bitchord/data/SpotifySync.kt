@@ -103,7 +103,10 @@ object SpotifySync {
     private const val BUSY_MS = 5 * 60_000L
     /** Track ids of the likes made lately in either app, newest first. */
     private const val FRESH_LIKES = "fresh_likes"
-    private const val CATCH_UP_MS = 60_000L
+    /** How many of the newest Spotify likes are kept playable at the top of Liked Songs. */
+    private const val NEWEST = 30
+    private const val LIKES_MS = 5_000L
+    private const val LIKES_AWAY_MS = 20_000L
     private const val LIKED_ORDER = "liked_order"
 
     private lateinit var prefs: SharedPreferences
@@ -121,6 +124,15 @@ object SpotifySync {
     /** When each playlist was last written to from here. */
     private val pushedAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val passing = Mutex()
+    /** One look at the newest likes at a time. */
+    private val liking = Mutex()
+    /** Held while a playlist copy and its record are rewritten; never across a wait. */
+    private val writing = Any()
+    /** Likes just brought here, so that a list read a moment earlier does not take them out. */
+    private val justLiked = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    /** The long search's last words, for Refresh to go back to. */
+    @Volatile
+    private var syncText: String? = null
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private var extrasAt = 0L
 
@@ -248,6 +260,7 @@ object SpotifySync {
                 step { pushLocal() }
             }
         }
+        launch { watchLikes() }
         // Songs still waiting from last time carry on at once, from where they were.
         scope.launch { matchRest() }
         var lastFull = 0L
@@ -269,6 +282,7 @@ object SpotifySync {
     /** What the scheduled job runs while the app is shut. */
     suspend fun background() {
         if (!signedIn || !_auto.value) return
+        runCatching { newLikes() }
         look(full = true)
         matchRest()
     }
@@ -332,7 +346,6 @@ object SpotifySync {
         val seenRevisions = JSONObject(prefs.getString(REVS, null) ?: "{}")
         val liked = likedHead != prefs.getString(LIKED_HEAD, null)
         step { dropGone(playlists) }
-        step { catchUpLikes() }
         val wanted = if (full) playlists else {
             val changed = playlists.filter {
                 if (it.id == SpotifyLibrary.LIKED_ID) liked
@@ -496,10 +509,13 @@ object SpotifySync {
         _paused.value = false
         extrasAt = 0L
         wake.trySend(Unit)
+        scope.launch { runCatching { newLikes() } }
         scope.launch {
             look(full = true)
-            matchRest()
+            // "Refreshing" never stays up: back to how far the long search is, or done.
+            if (_status.value == "Refreshing") _status.value = syncText.takeIf { matching.isLocked } ?: "Up to date"
         }
+        scope.launch { matchRest() }
     }
 
     /** For the service: returns when every song has been looked for, whoever is doing the looking. */
@@ -536,7 +552,8 @@ object SpotifySync {
                 fun show() {
                     val now = before + done.get()
                     _progress.value = now.toFloat() / total
-                    _status.value = "Syncing ${now * 100 / total}% \u00B7 $now of $total songs"
+                    syncText = "Syncing ${now * 100 / total}% \u00B7 $now of $total songs"
+                    _status.value = syncText
                 }
                 show()
                 val missing = java.util.Collections.synchronizedSet(HashSet<String>())
@@ -601,7 +618,7 @@ object SpotifySync {
     }
 
     /** Puts the songs found in the places that were waiting for them. */
-    private fun putFound(missing: Set<String>) {
+    private fun putFound(missing: Set<String>): Unit = synchronized(writing) {
         val links = links()
         val changed = ArrayList<LocalPlaylist>()
         for (copy in LocalPlaylistStore.playlists.value) {
@@ -743,6 +760,40 @@ object SpotifySync {
         link.tracks = link.tracks + add - remove
     }
 
+    /** [pull] for a copy kept on the phone: read and rewritten in one go. */
+    private fun pullLocal(app: String, playlist: SpotifyPlaylist, tracks: List<SpotifyTrack>) = synchronized(writing) {
+        val liked = playlist.id == SpotifyLibrary.LIKED_ID
+        val links = links()
+        // Just made by [pull] and not saved yet.
+        val link = links[app] ?: Link(app, playlist.id, "", emptySet(), emptySet()).also { links[app] = it }
+        val change = SpotifyMirror.changes(link.tracks, tracks.map { it.id })
+        val recent = System.currentTimeMillis() - 2 * 60_000L
+        val removed = change.removed.filterTo(HashSet()) { !liked || (justLiked[it] ?: 0L) < recent }
+        val name = if (liked) "Liked Songs (Spotify)" else playlist.name
+        val id = app.removePrefix("local:")
+        val byId = tracks.associateBy { it.id }
+        val local = LocalPlaylistStore.getPlaylist(id)
+        // A copy the listener deleted is on its way off Spotify too; Liked Songs is put back.
+        if (local == null && link.name.isNotEmpty() && !liked) return@synchronized
+        val gone = local?.songs.orEmpty().filter { trackOf(it.videoId) in removed }.mapTo(HashSet()) { it.videoId }
+        val held = local?.songs.orEmpty().filterNot { it.videoId in gone }
+        val there = held.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
+        val songs = change.added.filter { it !in there }.mapNotNull { added -> known(added) ?: byId[added]?.let(::placeholder) }
+        // Liked Songs go by the day they were liked, newest first, which is how Spotify
+        // lists them. One liked here and not there yet stays on top.
+        val all = held + songs
+        val next = if (!liked) all else {
+            val place = HashMap<String, Int>()
+            tracks.forEachIndexed { i, track -> place[track.id] = i }
+            all.sortedBy { song -> trackOf(song.videoId)?.let { place[it] } ?: -1 }
+        }
+        LocalPlaylistStore.mirror(id, name, next)
+        link.videos = link.videos - gone + songs.map { it.videoId }
+        link.tracks = link.tracks - removed + change.added
+        link.name = name
+        save(links)
+    }
+
     /** Brings one Spotify playlist's changes here. */
     private suspend fun pull(playlist: SpotifyPlaylist, tracks: List<SpotifyTrack>) {
         val liked = playlist.id == SpotifyLibrary.LIKED_ID
@@ -760,43 +811,21 @@ object SpotifySync {
         // A like just made there is searched for at once, ahead of everything waiting.
         val before = if (liked) prefs.getString(LIKED_ORDER, null)?.split(",").orEmpty().toHashSet() else HashSet()
         val newLikes = if (before.size > 1) tracks.filter { it.id !in before } else emptyList()
-        if (newLikes.isNotEmpty()) {
-            noteFresh(newLikes.map { it.id })
-            newLikes.take(15).filter { known(it.id) == null }.forEach { track ->
-                runCatching { find(track, tapped = true) }.getOrNull()?.let { remember(track.id, it) }
-            }
-            saveMatches()
-        }
-        if (targets.any { it.app.startsWith("yt:") }) match(tracks)
-        else if (fresh.size <= 15) runCatching { match(fresh) }
+        if (newLikes.isNotEmpty()) noteFresh(newLikes.map { it.id })
+        // Only a few here, so that a long list never keeps the rest of the syncing waiting.
+        runCatching { match(fresh.take(5)) }
         val byId = tracks.associateBy { it.id }
-        for (link in targets) {
+        for (target in targets) {
+            if (target.app.startsWith("local:")) {
+                pullLocal(target.app, playlist, tracks)
+                continue
+            }
+            // Read afresh: likes may have been brought in while the searching above ran.
+            val links = links()
+            val link = links[target.app] ?: target
             val change = SpotifyMirror.changes(link.tracks, tracks.map { it.id })
             val removed = change.removed.toHashSet()
-            val name = if (liked) "Liked Songs (Spotify)" else playlist.name
-            if (link.app.startsWith("local:")) {
-                val id = link.app.removePrefix("local:")
-                val local = LocalPlaylistStore.getPlaylist(id)
-                // A copy the listener deleted is on its way off Spotify too; Liked Songs is put back.
-                if (local == null && link.name.isNotEmpty() && !liked) continue
-                val gone = local?.songs.orEmpty().filter { trackOf(it.videoId) in removed }.mapTo(HashSet()) { it.videoId }
-                val held = local?.songs.orEmpty().filterNot { it.videoId in gone }
-                val there = held.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
-                val songs = change.added.filter { it !in there }.mapNotNull { added ->
-                    known(added) ?: byId[added]?.let(::placeholder)
-                }
-                // Liked Songs go by the day they were liked, newest first, which is how Spotify
-                // lists them. One liked here and not there yet stays on top.
-                val all = held + songs
-                val next = if (!liked) all else {
-                    val place = HashMap<String, Int>()
-                    tracks.forEachIndexed { i, track -> place[track.id] = i }
-                    all.sortedBy { song -> trackOf(song.videoId)?.let { place[it] } ?: -1 }
-                }
-                LocalPlaylistStore.mirror(id, if (liked) name else playlist.name, next)
-                link.videos = link.videos - gone + songs.map { it.videoId }
-                link.tracks = link.tracks - removed + change.added
-            } else if (!liked) {
+            if (!liked) {
                 val id = link.app.removePrefix("yt:")
                 val added = change.added.mapNotNull { track -> known(track)?.let { track to it } }
                 val gone = removed.mapNotNullTo(HashSet()) { known(it)?.videoId }
@@ -811,7 +840,7 @@ object SpotifySync {
                 if (link.name != playlist.name) YtMusicRepository.renamePlaylist(id, playlist.name).getOrThrow()
                 link.tracks = link.tracks - removed + added.map { it.first }
             }
-            link.name = name
+            link.name = playlist.name
             save(links)
         }
         if (liked) {
@@ -849,25 +878,86 @@ object SpotifySync {
         rateHere(song.videoId, LikeStatus.LIKE)
     }
 
-    private var caughtUpAt = 0L
-
-    /** New likes that could not be found the first time are tried again, a few each minute. */
-    private suspend fun catchUpLikes() {
-        if (System.currentTimeMillis() - caughtUpAt < CATCH_UP_MS) return
-        val waiting = LocalPlaylistStore.getPlaylist(PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID)?.songs.orEmpty()
-            .filter { it.isMatchPending }.associateBy { it.videoId.removePrefix(SPOTIFY_PENDING_PREFIX) }
-        val late = freshLikes().filter { it in waiting && it !in unfound }.take(5)
-        if (late.isEmpty()) return
-        caughtUpAt = System.currentTimeMillis()
-        late.forEach { id ->
-            val song = known(id)
-                ?: runCatching { find(spotifyTrack(waiting.getValue(id)), tapped = true) }.getOrNull()
-                ?: return@forEach
-            remember(id, song)
+    /**
+     * Likes made on Spotify come in here, on their own: they wait for none of the rest of the
+     * syncing, however long that takes.
+     */
+    private suspend fun watchLikes() {
+        while (true) {
+            val rest = try {
+                newLikes()
+                val onScreen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                if (onScreen) LIKES_MS else LIKES_AWAY_MS
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (e.message.orEmpty().contains("(429)")) BUSY_MS else LIKES_AWAY_MS
+            }
+            delay(rest)
         }
-        saveMatches()
-        putFound(emptySet())
-        late.asReversed().forEach(::likedThere)
+    }
+
+    /** Finds any of the newest Spotify likes not yet playable here, and puts them on top. */
+    private suspend fun newLikes() = liking.withLock {
+        if (!signedIn || !_auto.value) return@withLock
+        // A new sign-in is cleared for first by the main sync.
+        if (prefs.getInt(ACCOUNT, 0) != account()) return@withLock
+        val newest = SpotifyLibrary.newestLikes().take(NEWEST)
+        val copy = LocalPlaylistStore.getPlaylist(PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID) ?: return@withLock
+        val here = copy.songs.filterNot { it.isUnresolvedSpotify }.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
+        var searched = 0
+        var found = false
+        for (track in newest) {
+            if (track.id in here || track.id in unfound || known(track.id) != null || searched >= 5) continue
+            searched++
+            // One refused now is asked for again at the next look.
+            val answer = runCatching { find(track, tapped = true) }
+            if (answer.isFailure) continue
+            val song = answer.getOrNull()
+            if (song == null) {
+                unfound += track.id
+            } else {
+                remember(track.id, song)
+                found = true
+            }
+        }
+        if (found) saveMatches()
+        place(newest.map { it.id })
+    }
+
+    /** Puts those of [newest] that can play at the top of Liked Songs, in Spotify's order. */
+    private fun place(newest: List<String>) {
+        val arrived = synchronized(writing) {
+            val copyId = PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID
+            val copy = LocalPlaylistStore.getPlaylist(copyId) ?: return
+            val links = links()
+            val link = links["local:$copyId"] ?: return
+            // One unliked here and not sent yet stays unliked.
+            val pending = JSONObject(prefs.getString(PENDING, null) ?: "{}")
+            val unliked = pending.keys().asSequence().filter { !pending.optBoolean(it) }.mapNotNullTo(HashSet()) { trackOf(it) }
+            val held = copy.songs.filterNot { it.isUnresolvedSpotify }.associateBy { trackOf(it.videoId) }
+            val top = newest.filter { it !in unliked }.mapNotNull { id -> (held[id] ?: known(id)?.let(::whole))?.let { id to it } }
+            val ids = top.mapTo(HashSet()) { it.first }
+            val songs = top.map { it.second }
+            val videos = songs.mapTo(HashSet()) { it.videoId }
+            val next = (songs + copy.songs.filterNot { it.videoId in videos || trackOf(it.videoId) in ids }).distinctBy { it.videoId }
+            val arrived = top.filter { it.first !in held.keys }.map { it.first }
+            if (next != copy.songs) {
+                val gone = copy.songs.mapTo(HashSet()) { it.videoId } - next.mapTo(HashSet()) { it.videoId }
+                link.videos = link.videos - gone + videos
+                link.tracks = link.tracks + ids
+                save(links)
+                val now = System.currentTimeMillis()
+                arrived.forEach { justLiked[it] = now }
+                val order = prefs.getString(LIKED_ORDER, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
+                prefs.edit().putString(LIKED_ORDER, (newest + order.filterNot { it in newest }).joinToString(",")).apply()
+                noteFresh(top.map { it.first })
+                LocalPlaylistStore.mirror(copyId, copy.title, next)
+            }
+            arrived
+        }
+        // Oldest first, as they were liked.
+        arrived.asReversed().forEach(::likedThere)
     }
 
     /** Playlists deleted or unfollowed on Spotify. Copies go; playlists made here stay. */
@@ -1069,9 +1159,11 @@ object SpotifySync {
             }
         }
         val byId = albums.associateBy { it.id }
+        var looked = 0
         change.added.forEach { id ->
             val album = byId[id] ?: return@forEach
-            if (id in unfound) return@forEach
+            if (id in unfound || looked >= 3) return@forEach
+            looked++
             val found = paced { YtMusicRepository.search("${album.name} ${album.artist}", SearchFilter.ALBUMS) }
                 .filterIsInstance<SearchResult.Browse>().map { it.item }
                 .firstOrNull { SpotifyMirror.sameAlbum(album.name, album.artist, it.title, it.subtitle) }
@@ -1219,16 +1311,16 @@ object SpotifySync {
     }
 
     /** Puts a like made here into the copy of Liked Songs, or takes it out. */
-    private fun noteLiked(id: String, liked: Boolean) {
+    private fun noteLiked(id: String, liked: Boolean): Unit = synchronized(writing) {
         val copyId = PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID
-        val copy = LocalPlaylistStore.getPlaylist(copyId) ?: return
+        val copy = LocalPlaylistStore.getPlaylist(copyId) ?: return@synchronized
         val links = links()
-        val link = links["local:$copyId"] ?: return
+        val link = links["local:$copyId"] ?: return@synchronized
         val old = copy.songs.filter { trackOf(it.videoId) == id }.mapTo(HashSet()) { it.videoId }
         val rest = copy.songs.filterNot { it.videoId in old }
         // The app's own copy of it if there is one, so that it keeps its cover.
         val song = if (liked) known(id)?.let(::whole) else null
-        if (liked && song == null) return
+        if (liked && song == null) return@synchronized
         noteFresh(listOf(id), liked)
         link.videos = link.videos - old + listOfNotNull(song?.videoId)
         link.tracks = if (liked) link.tracks + id else link.tracks - id

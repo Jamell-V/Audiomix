@@ -268,6 +268,11 @@ object SpotifyLibrary {
         collected
     }
 
+    /** The latest likes, newest first: one request. */
+    suspend fun newestLikes(): List<SpotifyTrack> = withContext(Dispatchers.IO) {
+        likedPage(authHeaders(), 0).first
+    }
+
     /** The newest Liked Songs and how many there are: one request, to see whether anything moved. */
     suspend fun likedHead(): String = withContext(Dispatchers.IO) {
         val (items, total, _) = likedPage(authHeaders(), 0)

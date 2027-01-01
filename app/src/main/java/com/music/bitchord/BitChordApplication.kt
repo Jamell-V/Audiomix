@@ -249,6 +249,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // suspend call chain that reaches it (a track's canvas lookup) has
             // one to hand — see SpotifyToken's doc for why.
             SpotifyToken.init(this)
+            com.music.bitchord.data.SpotifySync.init(this)
             // Initialize LastFM with saved settings if available
             initLastfm()
         }

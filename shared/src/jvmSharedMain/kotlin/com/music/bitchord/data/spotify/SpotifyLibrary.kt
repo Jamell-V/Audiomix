@@ -64,6 +64,9 @@ object SpotifyLibrary {
     /** Spotify's own Liked Songs artwork, the purple heart; the collection has no cover of its own. */
     private const val LIKED_COVER = "https://misc.scdn.co/liked-songs/liked-songs-640.png"
     private const val LIKED = "087278b20b743578a6262c2b0b4bcd20d879c503cc359a2285baf083ef944240"
+    // These two as the Meld app sends them (GPL-3.0).
+    private const val SAVE = "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148"
+    private const val SEARCH = "dd4baf2c2759133c5422531bda654eadd8363589991778e0496abb8b9d9a40bc"
     /** The phone's canvas client sent this one; kept so its requests look unchanged. */
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -171,6 +174,30 @@ object SpotifyLibrary {
             put("limit", 100)
         }
         return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
+    }
+
+    /** Saves [trackId] to the account's Liked Songs, or takes it out. */
+    suspend fun setLiked(trackId: String, liked: Boolean) {
+        withContext(Dispatchers.IO) {
+            val variables = buildJsonObject { putJsonArray("libraryItemUris") { add("spotify:track:$trackId") } }
+            gql(if (liked) "addToLibrary" else "removeFromLibrary", SAVE, variables, authHeaders())
+        }
+    }
+
+    /** Spotify's own track search, for finding the song that was liked here. */
+    suspend fun search(query: String): List<SpotifyTrack> = withContext(Dispatchers.IO) {
+        val variables = buildJsonObject {
+            put("searchTerm", query.take(100))
+            put("offset", 0)
+            put("limit", 10)
+            put("numberOfTopResults", 5)
+            put("includeAudiobooks", false)
+            put("includeArtistHasConcertsField", false)
+            put("includePreReleases", false)
+            put("includeLocalConcertsField", false)
+            put("includeAuthors", false)
+        }
+        parseSearchTracks(gql("searchDesktop", SEARCH, variables, authHeaders()))
     }
 
     private suspend fun authHeaders(): Map<String, String> {
@@ -292,6 +319,27 @@ internal fun parseLikedPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, I
     }
     return Triple(items, tracks.int("totalCount") ?: rawItems.size, rawItems.size)
 }
+
+/** The tracks of a search answer: `searchV2.tracksV2`, each under `item.data`. */
+internal fun parseSearchTracks(root: JsonObject): List<SpotifyTrack> =
+    root.obj("data")?.obj("searchV2")?.obj("tracksV2")?.arr("items").orEmpty().mapNotNull { element ->
+        val wrapper = element.jsonObject.obj("item") ?: return@mapNotNull null
+        val data = wrapper.obj("data") ?: return@mapNotNull null
+        val title = data.str("name").orEmpty()
+        if (title.isBlank()) return@mapNotNull null
+        val uri = data.str("uri") ?: wrapper.str("_uri") ?: return@mapNotNull null
+        if (!uri.startsWith("spotify:track:")) return@mapNotNull null
+        SpotifyTrack(
+            id = uri.substringAfterLast(":"),
+            title = title,
+            artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
+                artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
+            }.joinToString(", "),
+            album = data.obj("albumOfTrack")?.str("name"),
+            durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
+            imageUrl = null,
+        )
+    }
 
 /**
  * The widest source of an image's first entry. Spotify lists a playlist's

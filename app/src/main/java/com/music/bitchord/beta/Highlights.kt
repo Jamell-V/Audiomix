@@ -32,6 +32,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.layout.ContentScale
+import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -72,7 +74,50 @@ private class Summary(
     val chapters: List<Point>,
     val moments: List<Point>,
     val quick: Boolean,
+    val topics: List<String>,
 )
+
+/**
+ * Audiomix's own small service on Cloudflare: it listens to followed shows before they are
+ * opened, so their highlights arrive at once and no audio is fetched to the phone.
+ */
+private const val SERVICE = "https://audiomix-highlights.vernonnsofwa606.workers.dev"
+
+/** The service's answer, or null when it can't be reached or turns the phone away. */
+private suspend fun service(key: String, path: String, body: JSONObject): JSONObject? = withContext(Dispatchers.IO) {
+    runCatching {
+        val request = Request.Builder().url(SERVICE + path).header("x-key", key.trim())
+            .post(body.toString().toRequestBody("application/json".toMediaType())).build()
+        client.newCall(request).execute().use { res -> if (res.isSuccessful) JSONObject(res.body?.string().orEmpty()) else null }
+    }.getOrNull()
+}
+
+private val feedsFound = HashMap<Long, String>()
+
+/** The show's feed, looked up in Apple's directory when the show came without one. */
+private suspend fun feedOf(show: PodcastShow): String? = show.feed ?: feedsFound[show.id] ?: withContext(Dispatchers.IO) {
+    runCatching {
+        Http.client.newCall(Request.Builder().url("https://itunes.apple.com/lookup?id=${show.id}").build()).execute().use { res ->
+            JSONObject(res.body?.string().orEmpty()).getJSONArray("results").getJSONObject(0).optString("feedUrl").ifBlank { null }
+        }
+    }.getOrNull()
+}?.also { feedsFound[show.id] = it }
+
+/** Asks the service about one episode. With [wait] it listens now; without, it takes its turn. */
+private suspend fun askService(key: String, show: PodcastShow, episode: PodcastEpisode, wait: Boolean): JSONObject? = service(
+    key, "/episode",
+    JSONObject().put("audio", episode.audio).put("show", show.title).put("title", episode.title)
+        .put("feed", feedOf(show).orEmpty()).put("wait", wait),
+)
+
+/** Keeps what the service made, if it has finished. */
+private suspend fun keepResult(context: Context, id: String, answer: JSONObject): Boolean {
+    val result = answer.optJSONObject("result")?.toString() ?: return false
+    val got = parse(result) ?: return false
+    withContext(Dispatchers.IO) { file(context, id).writeText(result) }
+    made[id] = got
+    return true
+}
 
 /** What is being made, by key, and what it is doing now. */
 private val working = mutableStateMapOf<String, String>()
@@ -129,13 +174,18 @@ private fun allow(context: Context, full: Boolean): Boolean {
     return true
 }
 
-/** Makes one before it is asked for: listened to on Wi-Fi, from the show notes on mobile data. */
+/** Makes one before it is asked for: the service does the listening; without it, the phone does. */
 private suspend fun ahead(context: Context, key: String, show: PodcastShow, episode: PodcastEpisode) {
     val id = idOf(show, episode)
-    val full = unmetered(context)
     val had = made[id] ?: withContext(Dispatchers.IO) { read(context, id) }?.also { made[id] = it }
-    if (had != null && (!had.quick || !full)) return
-    if (working.containsKey(id) || failed.containsKey(id) || !allow(context, full)) return
+    if ((had != null && !had.quick) || working.containsKey(id)) return
+    val answer = askService(key, show, episode, wait = false)
+    if (answer != null) {
+        keepResult(context, id, answer)
+        return
+    }
+    val full = unmetered(context)
+    if ((had != null && !full) || failed.containsKey(id) || !allow(context, full)) return
     start(context, id, key, show, episode, full, queued = true)
 }
 
@@ -155,10 +205,15 @@ internal fun HighlightsAhead(show: PodcastShow) {
 /** After the app opens, the newest episode of a few followed shows is made ready. */
 internal fun highlightsAtStart(context: Context) {
     scope.launch {
-        delay(30_000)
+        delay(15_000)
         val key = AppSettings.geminiApiKey.value
-        if (key.isBlank() || !unmetered(context)) return@launch
-        com.music.bitchord.ui.home.Loved.shows.filter { it.genre != "Audiobook" }.take(3).forEach { show ->
+        if (key.isBlank()) return@launch
+        val followed = com.music.bitchord.ui.home.Loved.shows.filter { it.genre != "Audiobook" }
+        // Telling the service what is followed lets it get new episodes ready while the app is shut.
+        val list = JSONArray()
+        followed.take(20).forEach { show -> feedOf(show)?.let { list.put(JSONObject().put("feed", it).put("title", show.title)) } }
+        service(key, "/sync", JSONObject().put("shows", list))
+        followed.take(3).forEach { show ->
             val newest = runCatching { Podcasts.feed(show)?.episodes?.firstOrNull() }.getOrNull() ?: return@forEach
             ahead(context, key, show, newest)
         }
@@ -169,6 +224,7 @@ internal fun highlightsAtStart(context: Context) {
  * An episode's or chapter's summary, chapters, best moments and notes under tabs. Without an
  * [episode] it is about the whole book, from what the model knows of it.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
     val context = LocalContext.current.applicationContext
@@ -179,14 +235,8 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
         if (made[id] == null) withContext(Dispatchers.IO) { read(context, id) }?.let { made[id] = it }
         if (key.isBlank() || working.containsKey(id)) return@LaunchedEffect
         val had = made[id]
-        // Nothing to tap: it starts by itself. Mobile data only gets the small one.
-        if (episode == null) {
-            if (had == null) start(context, id, key, show, null, true)
-        } else if (unmetered(context)) {
-            if (had == null || had.quick) start(context, id, key, show, episode, true)
-        } else if (had == null) {
-            start(context, id, key, show, episode, false)
-        }
+        // Nothing to tap: it starts by itself.
+        if (had == null || (episode != null && had.quick)) start(context, id, key, show, episode, true)
     }
     val ink = MaterialTheme.colorScheme.onBackground
     val soft = ink.copy(alpha = 0.68f)
@@ -195,11 +245,11 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
     Column(Modifier.fillMaxWidth().padding(top = 8.dp).animateContentSize()) {
         if (episode == null) Text("About this book", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
         else {
-            val tabs = listOf("Summary", "Chapters", "Moments", "Notes")
-            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            val tabs = listOf("Summary", "Chapters", "Moments", "Notes", "Read more")
+            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
                 tabs.forEachIndexed { i, name ->
                     Column(Modifier.width(IntrinsicSize.Max).clickable { tab = i }.padding(top = 8.dp)) {
-                        Text(name, color = if (tab == i) ink else soft, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                        Text(name, color = if (tab == i) ink else soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(7.dp))
                         Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(if (tab == i) Lilac else Color.Transparent))
                     }
@@ -211,8 +261,13 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
                 Text(episode.about.ifBlank { "No show notes for this episode." }, color = soft, fontSize = 14.sp, lineHeight = 21.sp)
                 return@Column
             }
+            if (tab == 4 && episode != null) {
+                ReadMore(show, episode, got?.topics.orEmpty(), ink, soft)
+                return@Column
+            }
             if (key.isBlank()) {
                 KeyField(ink, soft)
+                if (episode == null) ReadMore(show, null, got?.topics.orEmpty(), ink, soft)
                 return@Column
             }
             if (doing != null) Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -222,7 +277,7 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
             }
             failed[id]?.let {
                 Text(it, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 8.dp))
-                Action("Try again") { start(context, id, key, show, episode, true) }
+                Action("Try again") { start(context, id, key, show, episode, true, tapped = true) }
             }
             if (got != null) when (tab) {
                 0 -> SummaryTab(got, ink, soft)
@@ -231,19 +286,20 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
             }
             if (episode != null && doing == null && failed[id] == null && (got == null || got.quick)) {
                 Text(
-                    "Chapters and moments need the app to listen. That uses data, so on mobile data it waits for you.",
+                    "Chapters and moments aren't ready yet. If the Audiomix service can't be reached, your phone does the listening, which uses data.",
                     color = soft, fontSize = 12.sp, lineHeight = 17.sp, modifier = Modifier.padding(top = 10.dp),
                 )
-                Action("Listen to this episode") { start(context, id, key, show, episode, true) }
+                Action("Get chapters and moments") { start(context, id, key, show, episode, true, tapped = true) }
             }
             if (got != null) Text(
                 when {
                     episode == null -> "Made by AI from what it knows about this book. It can be wrong."
                     got.quick -> "Made by AI from the show notes. It can be wrong."
-                    else -> "Made by AI from the audio. It can get details wrong."
+                    else -> "Made by AI from the episode. It can get details wrong."
                 },
                 color = soft, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
             )
+            if (episode == null) ReadMore(show, null, got?.topics.orEmpty(), ink, soft)
         }
     }
 }
@@ -354,14 +410,17 @@ private fun clock(seconds: Int): String =
     else "%d:%02d".format(seconds / 60, seconds % 60)
 
 /** Carries on if the page is left, and saves what comes back. */
-private fun start(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, full: Boolean, queued: Boolean = false) {
+private fun start(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, full: Boolean, queued: Boolean = false, tapped: Boolean = false) {
     if (working.containsKey(id)) return
     failed.remove(id)
     working[id] = if (queued) "Waiting its turn" else "Starting"
     jobs[id] = scope.launch {
         try {
             if (queued) queue.withLock { make(context, id, key, show, episode, full) }
-            else make(context, id, key, show, episode, full)
+            else if (episode == null || !fromService(context, id, key, show, episode)) {
+                // Audio is only fetched to the phone unasked on Wi-Fi.
+                make(context, id, key, show, episode, episode == null || (full && (tapped || unmetered(context))))
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: UnknownHostException) {
@@ -377,6 +436,38 @@ private fun start(context: Context, id: String, key: String, show: PodcastShow, 
             jobs.remove(id)
         }
     }
+}
+
+/** The highlights by way of the service; false when it can't be had, so the phone takes over. */
+private suspend fun fromService(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode): Boolean {
+    working[id] = "Looking for it"
+    var answer = askService(key, show, episode, wait = false) ?: return false
+    if (keepResult(context, id, answer)) return true
+    // Something to read meanwhile, from the show notes.
+    if (made[id] == null && episode.about.length > 200) {
+        working[id] = "Reading the show notes"
+        try {
+            make(context, id, key, show, episode, false)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
+    working[id] = "Listening for you. This can take a minute or two"
+    var misses = 0
+    repeat(40) {
+        val next = askService(key, show, episode, wait = true)
+        if (next == null) {
+            if (++misses >= 3) return false
+        } else {
+            answer = next
+            if (keepResult(context, id, answer)) return true
+            val said = answer.optString("error")
+            if (answer.optString("state") != "working" && said.isNotBlank()) error(said)
+        }
+        delay(15_000)
+    }
+    error("Still working on it. Come back in a few minutes.")
 }
 
 private suspend fun make(context: Context, id: String, key: String, show: PodcastShow, episode: PodcastEpisode?, full: Boolean) {
@@ -412,7 +503,8 @@ private fun prompt(show: PodcastShow, episode: PodcastEpisode?, quick: Boolean):
     else "Leave \"chapters\" and \"moments\" as empty lists. "
     return "Summarise $what.$source Skip adverts, sponsor messages and greetings. Never invent anything. Plain English, no emojis. " +
         "Answer ONLY with JSON with these keys: \"overview\": 2 sentences; \"detail\": " + (if (quick) "an empty string; " else "2 or 3 full paragraphs; ") +
-        "\"takeaways\": 3 to 7 one-sentence points; " + places
+        "\"takeaways\": 3 to 7 one-sentence points; " +
+        "\"topics\": 3 to 5 subjects, people or books discussed, named as their Wikipedia article would be titled; " + places
 }
 
 private class Uploaded(val name: String, val uri: String, val type: String)
@@ -544,7 +636,9 @@ private fun parse(json: String): Summary? = runCatching {
     }
     val list = o.optJSONArray("takeaways") ?: JSONArray()
     val takeaways = (0 until list.length()).map { list.optString(it).trim() }.filter { it.isNotBlank() }
-    Summary(o.optString("overview").trim(), o.optString("detail").trim(), takeaways, places("chapters"), places("moments"), o.optBoolean("quick"))
+    val about = o.optJSONArray("topics") ?: JSONArray()
+    val topics = (0 until about.length()).map { about.optString(it).trim() }.filter { it.isNotBlank() }
+    Summary(o.optString("overview").trim(), o.optString("detail").trim(), takeaways, places("chapters"), places("moments"), o.optBoolean("quick"), topics)
         .takeIf { it.overview.isNotBlank() || takeaways.isNotEmpty() }
 }.getOrNull()
 
@@ -556,3 +650,77 @@ private fun file(context: Context, id: String): File {
 
 private fun read(context: Context, id: String): Summary? =
     file(context, id).takeIf { it.exists() }?.let { parse(it.readText()) }
+
+/** One Wikipedia article. */
+private class Article(val title: String, val about: String, val url: String, val art: String?)
+
+private val articles = mutableStateMapOf<String, List<Article>>()
+
+private fun wikipedia(query: String): Article? {
+    val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1" +
+        "&prop=pageimages%7Cdescription%7Cinfo&inprop=url&pithumbsize=200&gsrsearch=" + Uri.encode(query.take(200))
+    val request = Request.Builder().url(url).header("User-Agent", "Audiomix (https://github.com/Jamell-V/Audiomix)").build()
+    return client.newCall(request).execute().use { res ->
+        if (!res.isSuccessful) error("Wikipedia said ${res.code}")
+        val pages = JSONObject(res.body?.string().orEmpty()).optJSONObject("query")?.optJSONObject("pages") ?: return null
+        val page = pages.optJSONObject(pages.keys().next()) ?: return null
+        Article(page.optString("title"), page.optString("description"), page.optString("fullurl"), page.optJSONObject("thumbnail")?.optString("source"))
+    }
+}
+
+/** Where to read further: Wikipedia on what is talked about, then articles, news and research. */
+@Composable
+private fun ReadMore(show: PodcastShow, episode: PodcastEpisode?, topics: List<String>, ink: Color, soft: Color) {
+    val context = LocalContext.current
+    val book = episode == null || show.genre == "Audiobook"
+    val queries = remember(show.id, episode?.audio, topics) {
+        val main = if (book) listOf(show.title, show.author) else if (topics.isEmpty()) listOf(show.title, episode!!.title) else listOf(show.title)
+        (topics.take(5) + main).filter { it.isNotBlank() }.distinct()
+    }
+    val found by produceState(articles[queries.joinToString("|")], queries) {
+        val name = queries.joinToString("|")
+        value = articles[name]
+        if (value == null) value = withContext(Dispatchers.IO) {
+            val answers = queries.map { runCatching { wikipedia(it) } }
+            // A list is kept only when Wikipedia was reached.
+            val list = answers.mapNotNull { it.getOrNull() }.distinctBy { it.url }
+            if (answers.any { it.isSuccess }) articles[name] = list
+            list
+        }
+    }
+    fun open(url: String) {
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+    }
+    val subject = if (book) "${show.title} ${show.author}" else topics.firstOrNull() ?: episode!!.title
+    Text("On Wikipedia", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
+    val list = found
+    if (list == null) Text("Finding articles", color = soft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    else if (list.isEmpty()) Text("No Wikipedia article came up. Try the searches below.", color = soft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+    list?.forEach { article ->
+        Row(
+            Modifier.fillMaxWidth().padding(top = 10.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).clickable { open(article.url) }.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Lilac.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
+                Text(article.title.take(1), color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                if (article.art != null) AsyncImage(article.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(article.title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
+                if (article.about.isNotBlank()) Text(article.about, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+            }
+        }
+    }
+    Text("More on the web", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
+    listOf(
+        "Articles" to "https://www.google.com/search?q=",
+        "News coverage" to "https://news.google.com/search?q=",
+        "Research papers" to "https://scholar.google.com/scholar?q=",
+    ).forEach { (name, search) ->
+        Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).clickable { open(search + Uri.encode(subject)) }.padding(14.dp)) {
+            Text(name, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            Text(subject, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+}

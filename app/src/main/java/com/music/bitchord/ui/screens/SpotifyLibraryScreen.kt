@@ -109,7 +109,7 @@ fun SpotifyLibraryScreen(
             }
         } else {
             item {
-                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
                     SpotifySyncProgress()
                     Text(
                         text = if (!auto) "Syncing is off" else syncStatus ?: "Syncing by itself",
@@ -128,6 +128,14 @@ fun SpotifyLibraryScreen(
                             checked = auto,
                             onCheckedChange = { com.music.bitchord.data.SpotifySync.setAuto(it) },
                         )
+                    }
+                    val paused by com.music.bitchord.data.SpotifySync.paused.collectAsStateWithLifecycle()
+                    if (paused && auto) {
+                        Spacer(Modifier.height(20.dp))
+                        Button(
+                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            onClick = { com.music.bitchord.data.SpotifySync.resume() },
+                        ) { Text("Resume sync") }
                     }
                     Spacer(Modifier.height(20.dp))
                     OutlinedButton(

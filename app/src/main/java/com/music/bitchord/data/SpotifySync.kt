@@ -118,6 +118,12 @@ object SpotifySync {
     private val _progress = MutableStateFlow<Float?>(null)
     val progress = _progress.asStateFlow()
 
+    /** True when songs are still waiting and nothing is looking for them. */
+    private val _paused = MutableStateFlow(false)
+    val paused = _paused.asStateFlow()
+
+    private var app: Context? = null
+
     private var turn = 0
 
     private val _auto = MutableStateFlow(true)
@@ -126,6 +132,7 @@ object SpotifySync {
     private val signedIn: Boolean get() = AppSettings.spotifySpdcToken.value.isNotBlank()
 
     fun init(context: Context) {
+        app = context.applicationContext
         appContext = context.applicationContext
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _auto.value = prefs.getBoolean(AUTO, true)
@@ -377,9 +384,30 @@ object SpotifySync {
         )
     }
 
+    private fun anyWaiting(): Boolean = LocalPlaylistStore.playlists.value.any { copy ->
+        copy.id.startsWith(PLAYLIST_PREFIX) && copy.songs.any { it.isMatchPending }
+    }
+
+    /** Takes up a sync that stopped part way. */
+    fun resume() {
+        _paused.value = false
+        wake.trySend(Unit)
+        scope.launch { matchRest() }
+    }
+
+    /** For the service: returns when every song has been looked for, whoever is doing the looking. */
+    suspend fun finish() {
+        while (signedIn && _auto.value) {
+            matchRest()
+            if (!matching.isLocked) break
+            delay(3_000)
+        }
+    }
+
     /** Searches for every song still waiting, Liked Songs and the tops of playlists first. */
     private suspend fun matchRest() {
         if (!matching.tryLock()) return
+        _paused.value = false
         try {
             val tried = HashSet<String>()
             while (signedIn && _auto.value) {
@@ -390,6 +418,8 @@ object SpotifySync {
                     .distinctBy { it.videoId }
                 val queue = pending.filter { it.videoId !in tried }
                 if (queue.isEmpty()) break
+                // Carries on as a service of its own, so that closing the app does not stop it.
+                app?.let(SpotifySyncWorker::keepGoing)
                 // Counted from what is kept on the phone, so an update or a restart carries on
                 // from the same figure instead of starting again.
                 val total = copies.flatMapTo(HashSet()) { copy -> copy.songs.map { it.videoId } }.size
@@ -453,6 +483,8 @@ object SpotifySync {
             }
         } finally {
             _progress.value = null
+            // Songs still waiting mean it stopped part way: no connection, or Android stopped it.
+            _paused.value = signedIn && _auto.value && anyWaiting()
             matching.unlock()
         }
     }

@@ -71,7 +71,7 @@ object SpotifySync {
     private const val LIKED_HEAD = "liked_head"
     private const val LIBRARY_SEEN = "library_seen"
     /** How often the app looks for changes made on Spotify, and how often at every song of every playlist. */
-    private const val QUICK_MS = 4_000L
+    private const val QUICK_MS = 20_000L
     private const val FULL_MS = 10 * 60_000L
     /** Between the full looks, this many playlists are checked at each quick one, in turn. */
     private const val TURN = 4
@@ -98,6 +98,7 @@ object SpotifySync {
     /** Spotify can be a few seconds behind its own changes; a list read in that time is not trusted. */
     private const val SETTLE_MS = 8_000L
     private const val AWAY_MS = 5 * 60_000L
+    private const val QUIET_MS = 10_000L
     private const val LIKED_ORDER = "liked_order"
 
     private lateinit var prefs: SharedPreferences
@@ -163,8 +164,26 @@ object SpotifySync {
         return "Paused: YouTube asked the app to slow down. What has synced is safe. It carries on at $at."
     }
 
+    /** Syncing holds back until this time, so that a page being opened has the network to itself. */
+    @Volatile
+    private var quietUntil = 0L
+
+    /** Told when the listener opens a page. */
+    fun standAside() {
+        quietUntil = System.currentTimeMillis() + QUIET_MS
+    }
+
+    private suspend fun waitForQuiet() {
+        while (true) {
+            val left = quietUntil - System.currentTimeMillis()
+            if (left <= 0L) return
+            delay(left)
+        }
+    }
+
     /** One search at a time in the queue, spaced out. None at all while blocked. */
     private suspend fun <T> paced(search: suspend () -> Result<T>): T {
+        waitForQuiet()
         pace.withLock {
             if (blocked()) throw Blocked()
             delay((searchedAt + SEARCH_GAP_MS - System.currentTimeMillis()).coerceIn(0L, SEARCH_GAP_MS))
@@ -205,6 +224,7 @@ object SpotifySync {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _auto.value = prefs.getBoolean(AUTO, true)
         runCatching { loadMatches() }
+        scope.launch { runCatching { mendCovers() } }
         scope.launch(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) wake.trySend(Unit) },
@@ -254,6 +274,7 @@ object SpotifySync {
         scope.launch { matchRest() }
         var lastFull = 0L
         while (true) {
+            waitForQuiet()
             val full = System.currentTimeMillis() - lastFull >= FULL_MS
             val worked = look(full)
             if (full && worked) lastFull = System.currentTimeMillis()
@@ -349,6 +370,7 @@ object SpotifySync {
         var done = 0
         val failed = HashSet<String>()
         wanted.chunked(6).forEach { batch ->
+            waitForQuiet()
             if (first) {
                 _progress.value = done.toFloat() / wanted.size
                 _status.value = "Bringing your playlists ${done * 100 / wanted.size}% \u00B7 $done of ${wanted.size}"
@@ -1193,9 +1215,61 @@ object SpotifySync {
         }
         val found = SpotifyLibrary.search("$title ${author.removeSuffix(" - Topic")}")
         val track = SpotifyMirror.sameSong(title, author, found) ?: return null
-        remember(track.id, song.copy(title = title, artist = author))
+        // A like is noted by its id alone: what is kept has to have its cover and length too.
+        val kept = if (!song.thumbnailUrl.isNullOrBlank()) song.copy(title = title, artist = author)
+        else details(song.videoId) ?: song.copy(
+            title = title,
+            artist = author.removeSuffix(" - Topic"),
+            thumbnailUrl = frameOf(song.videoId),
+        )
+        remember(track.id, kept)
         saveMatches()
         return track.id
+    }
+
+    /** The song as YouTube Music shows it, cover and length with it. */
+    private suspend fun details(videoId: String): Song? =
+        YtMusicRepository.radio(videoId).getOrNull()
+            ?.firstOrNull { it.videoId == videoId && !it.thumbnailUrl.isNullOrBlank() }
+
+    private fun frameOf(videoId: String) = "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
+
+    /**
+     * Songs an earlier version kept with no cover are given one: at once from the video,
+     * then the proper one with the length and the artist's name.
+     */
+    private suspend fun mendCovers() {
+        val id = Regex("[A-Za-z0-9_-]{11}")
+        fun bare(song: Song) = id.matches(song.videoId) &&
+            (song.thumbnailUrl.isNullOrBlank() || (song.thumbnailUrl == frameOf(song.videoId) && song.durationText == null))
+        val wanted = LinkedHashMap<String, Song>()
+        LocalPlaylistStore.playlists.value.forEach { list -> list.songs.filter(::bare).forEach { wanted[it.videoId] = it } }
+        synchronized(matches) { matches.values.filter(::bare).forEach { wanted[it.videoId] = it } }
+        if (wanted.isEmpty()) return
+        fun put(mended: Map<String, Song>) {
+            synchronized(matches) {
+                matches.entries.forEach { entry -> mended[entry.value.videoId]?.let { entry.setValue(it) } }
+            }
+            saveMatches()
+            LocalPlaylistStore.mirrorAll(
+                LocalPlaylistStore.playlists.value.mapNotNull { list ->
+                    if (list.songs.none { it.videoId in mended }) null
+                    else list.copy(songs = list.songs.map { mended[it.videoId] ?: it })
+                },
+            )
+        }
+        put(wanted.mapValues { (videoId, song) -> song.copy(thumbnailUrl = frameOf(videoId), artist = song.artist.removeSuffix(" - Topic")) })
+        val proper = HashMap<String, Song>()
+        for (videoId in wanted.keys.take(200)) {
+            waitForQuiet()
+            details(videoId)?.let { proper[videoId] = it }
+            if (proper.size == 10) {
+                put(HashMap(proper))
+                proper.clear()
+            }
+            delay(SEARCH_GAP_MS)
+        }
+        if (proper.isNotEmpty()) put(proper)
     }
 
     private fun loadMatches() {

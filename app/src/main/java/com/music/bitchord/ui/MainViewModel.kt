@@ -1673,11 +1673,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect {
                 _detailStack.value.map { it.browseId }.filter { it.startsWith("local:playlist:") }.forEach(::reloadLocalDetail)
                 // And an open Liked Songs, as likes come and go on Spotify.
-                _detailStack.value = _detailStack.value.map { page ->
-                    val shown = (page.songs as? UiState.Success)?.data
-                    if (page.browseId.removePrefix("VL") != "LM" || shown == null) page
-                    else com.music.bitchord.data.SpotifySync.likedInOrder(shown)
-                        ?.let { page.copy(songs = UiState.Success(it)) } ?: page
+                // Sorting two thousand songs is kept off the screen's own thread.
+                val liked = _detailStack.value.firstOrNull { it.browseId.removePrefix("VL") == "LM" }
+                val shown = (liked?.songs as? UiState.Success)?.data
+                if (shown != null) {
+                    val ordered = withContext(Dispatchers.Default) { com.music.bitchord.data.SpotifySync.likedInOrder(shown) }
+                    if (ordered != null && ordered != shown) {
+                        _detailStack.value = _detailStack.value.map {
+                            if (it.browseId == liked.browseId) it.copy(songs = UiState.Success(ordered)) else it
+                        }
+                    }
                 }
             }
         }
@@ -3260,6 +3265,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
+        // Audiomix: syncing waits while a page loads.
+        com.music.bitchord.data.SpotifySync.standAside()
         // Audiomix: a Spotify album or artist opens as the same one in this app's catalogue.
         val isAlbum = browseId.startsWith(com.music.bitchord.data.SpotifyContent.ALBUM_PREFIX)
         if (isAlbum || browseId.startsWith(com.music.bitchord.data.SpotifyContent.ARTIST_PREFIX)) {

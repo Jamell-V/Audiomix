@@ -35,6 +35,13 @@ object SpotifyMirror {
         }
     }
 
+    /** Whether two album names are one album, and [artists] (however listed) credits [artist]. */
+    fun sameAlbum(name: String, artist: String, otherName: String, artists: String): Boolean {
+        val first = plain(artist.split(",").first())
+        return plain(name) == plain(otherName) && plain(name).isNotEmpty() &&
+            first.isNotEmpty() && " ${plain(artists)} ".contains(" $first ")
+    }
+
     /** Lower case, without brackets, featured names or punctuation. */
     private fun plain(text: String): String = text.lowercase()
         .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")

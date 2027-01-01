@@ -38,7 +38,11 @@ data class SpotifyTrack(
     val album: String?,
     val durationMs: Int,
     val imageUrl: String?,
+    /** Where this entry sits in the playlist it was read from; removing it names this. */
+    val uid: String? = null,
 )
+
+data class SpotifyAlbum(val id: String, val name: String, val artist: String)
 
 object SpotifyLibrary {
     /** The web player's bearer, and its client token when there is one. */
@@ -67,6 +71,10 @@ object SpotifyLibrary {
     // These two as the Meld app sends them (GPL-3.0).
     private const val SAVE = "896ebcb47815681340860d121cb5d494e157e2a78d3950385cd54e0393c67148"
     private const val SEARCH = "dd4baf2c2759133c5422531bda654eadd8363589991778e0496abb8b9d9a40bc"
+    private const val PROFILE = "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0"
+    private const val PLAYLIST_ITEMS = "b907ad6b088d5bf7680fa81198996d58398c2d55dfcdf59fcc959e0be98a418a"
+    private const val PLAYLIST_SERVICE = "https://spclient.wg.spotify.com/playlist/v2"
+    private const val APP_VERSION = "1.2.96.390.gd46a85db"
     /** The phone's canvas client sent this one; kept so its requests look unchanged. */
     private const val USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
@@ -117,23 +125,7 @@ object SpotifyLibrary {
     }
 
     private fun playlistPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyPlaylist>, Int, Int> {
-        val variables = buildJsonObject {
-            putJsonArray("filters") { add("Playlists") }
-            put("order", null as String?)
-            put("textFilter", "")
-            putJsonArray("features") {
-                add("LIKED_SONGS")
-                add("YOUR_EPISODES_V2")
-                add("PRERELEASES")
-                add("EVENTS")
-            }
-            put("limit", 50)
-            put("offset", offset)
-            put("flatten", true)
-            putJsonArray("expandedFolders") {}
-            put("folderUri", null as String?)
-            put("includeFoldersWhenFlattening", false)
-        }
+        val variables = libraryVariables("Playlists", offset)
         return parsePlaylistPage(gql("libraryV3", LIBRARY, variables, headers))
     }
 
@@ -186,18 +178,195 @@ object SpotifyLibrary {
 
     /** Spotify's own track search, for finding the song that was liked here. */
     suspend fun search(query: String): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        val variables = buildJsonObject {
-            put("searchTerm", query.take(100))
-            put("offset", 0)
-            put("limit", 10)
-            put("numberOfTopResults", 5)
-            put("includeAudiobooks", false)
-            put("includeArtistHasConcertsField", false)
-            put("includePreReleases", false)
-            put("includeLocalConcertsField", false)
-            put("includeAuthors", false)
+        parseSearchTracks(gql("searchDesktop", SEARCH, searchVariables(query), authHeaders()))
+    }
+
+    // Writing, as the web player does it and the Meld app sends it (GPL-3.0).
+
+    /** The albums saved to the library. */
+    suspend fun albums(): List<SpotifyAlbum> = withContext(Dispatchers.IO) {
+        val headers = authHeaders()
+        val collected = mutableListOf<SpotifyAlbum>()
+        var offset = 0
+        while (true) {
+            val variables = libraryVariables("Albums", offset)
+            val (items, total, raw) = parseAlbumLibrary(gql("libraryV3", LIBRARY, variables, headers))
+            collected += items
+            offset += raw
+            if (raw == 0 || offset >= total) break
         }
-        parseSearchTracks(gql("searchDesktop", SEARCH, variables, authHeaders()))
+        collected
+    }
+
+    /** The newest Liked Songs and how many there are: one request, to see whether anything moved. */
+    suspend fun likedHead(): String = withContext(Dispatchers.IO) {
+        val (items, total, _) = likedPage(authHeaders(), 0)
+        "$total:" + items.take(20).joinToString(",") { it.id }
+    }
+
+    suspend fun searchAlbums(query: String): List<SpotifyAlbum> = withContext(Dispatchers.IO) {
+        parseSearchAlbums(gql("searchDesktop", SEARCH, searchVariables(query), authHeaders()))
+    }
+
+    suspend fun setAlbumSaved(albumId: String, saved: Boolean) {
+        withContext(Dispatchers.IO) {
+            val variables = buildJsonObject { putJsonArray("libraryItemUris") { add("spotify:album:$albumId") } }
+            gql(if (saved) "addToLibrary" else "removeFromLibrary", SAVE, variables, authHeaders())
+        }
+    }
+
+    suspend fun addToPlaylist(playlistId: String, trackIds: List<String>) {
+        withContext(Dispatchers.IO) {
+            val headers = authHeaders()
+            trackIds.chunked(100).forEach { batch ->
+                val variables = buildJsonObject {
+                    put("playlistUri", "spotify:playlist:$playlistId")
+                    putJsonArray("playlistItemUris") { batch.forEach { add("spotify:track:$it") } }
+                    putJsonObject("newPosition") {
+                        put("moveType", "BOTTOM_OF_PLAYLIST")
+                        put("fromUid", null as String?)
+                    }
+                }
+                gql("addToPlaylist", PLAYLIST_ITEMS, variables, headers)
+            }
+        }
+    }
+
+    suspend fun removeFromPlaylist(playlistId: String, trackIds: Set<String>) {
+        val uids = tracks(playlistId).filter { it.id in trackIds }.mapNotNull { it.uid }
+        if (uids.isEmpty()) return
+        withContext(Dispatchers.IO) {
+            val variables = buildJsonObject {
+                put("playlistUri", "spotify:playlist:$playlistId")
+                putJsonArray("uids") { uids.forEach { add(it) } }
+            }
+            gql("removeFromPlaylist", PLAYLIST_ITEMS, variables, authHeaders())
+        }
+    }
+
+    /** Makes an empty playlist at the top of the library and returns its id. */
+    suspend fun createPlaylist(name: String): String = withContext(Dispatchers.IO) {
+        val headers = authHeaders()
+        val username = username(headers)
+        val created = write("playlist", deltas(nameOp(name)), headers)
+        val uri = json.parseToJsonElement(created).jsonObject.str("uri")
+            ?: throw IllegalStateException("Spotify did not make the playlist")
+        // The playlist exists now, but is in no library until this second request.
+        val add = buildJsonObject {
+            put("kind", "ADD")
+            putJsonObject("add") {
+                putJsonArray("items") {
+                    add(
+                        buildJsonObject {
+                            put("uri", uri)
+                            putJsonObject("attributes") { put("timestamp", System.currentTimeMillis().toString()) }
+                        },
+                    )
+                }
+                put("addFirst", true)
+            }
+        }
+        write(rootlist(username), deltas(add), headers)
+        uri.substringAfterLast(":")
+    }
+
+    suspend fun renamePlaylist(playlistId: String, name: String) {
+        withContext(Dispatchers.IO) { write("playlist/$playlistId/changes", deltas(nameOp(name)), authHeaders()) }
+    }
+
+    /** Takes the playlist out of the library, which is all Spotify's own "Delete" does. */
+    suspend fun deletePlaylist(playlistId: String) {
+        withContext(Dispatchers.IO) {
+            val headers = authHeaders()
+            val remove = buildJsonObject {
+                put("kind", "REM")
+                putJsonObject("rem") {
+                    putJsonArray("items") {
+                        add(buildJsonObject { put("uri", "spotify:playlist:$playlistId") })
+                    }
+                    put("itemsAsKey", true)
+                }
+            }
+            write(rootlist(username(headers)), deltas(remove), headers)
+        }
+    }
+
+    private fun rootlist(username: String) =
+        "user/${java.net.URLEncoder.encode(username, "UTF-8")}/rootlist/changes"
+
+    private fun username(headers: Map<String, String>): String {
+        val profile = gql("profileAttributes", PROFILE, buildJsonObject {}, headers)
+            .obj("data")?.obj("me")?.obj("profile")
+        return profile?.str("username")
+            ?: profile?.str("uri")?.substringAfterLast(":")
+            ?: throw IllegalStateException("Spotify did not say who is signed in")
+    }
+
+    private fun nameOp(name: String) = buildJsonObject {
+        put("kind", "UPDATE_LIST_ATTRIBUTES")
+        putJsonObject("updateListAttributes") {
+            putJsonObject("newAttributes") { putJsonObject("values") { put("name", name) } }
+        }
+    }
+
+    private fun deltas(op: JsonObject) = buildJsonObject {
+        putJsonArray("deltas") {
+            add(
+                buildJsonObject {
+                    putJsonArray("ops") { add(op) }
+                    putJsonObject("info") { putJsonObject("source") { put("client", "WEBPLAYER") } }
+                },
+            )
+        }
+    }
+
+    private fun write(path: String, body: JsonObject, headers: Map<String, String>): String {
+        // Making a playlist takes its ops bare; every other change wraps them in deltas.
+        val sent = if (path == "playlist") {
+            buildJsonObject { put("ops", body.arr("deltas")!!.first().jsonObject.arr("ops")!!) }
+        } else {
+            body
+        }
+        val request = Request.Builder()
+            .url("$PLAYLIST_SERVICE/$path")
+            .post(sent.toString().toRequestBody(mediaType))
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .header("spotify-app-version", APP_VERSION)
+            .build()
+        return Http.client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Spotify playlist change failed (${response.code})")
+            response.body?.string().orEmpty()
+        }
+    }
+
+    private fun libraryVariables(filter: String, offset: Int) = buildJsonObject {
+        putJsonArray("filters") { add(filter) }
+        put("order", null as String?)
+        put("textFilter", "")
+        putJsonArray("features") {
+            add("LIKED_SONGS")
+            add("YOUR_EPISODES_V2")
+            add("PRERELEASES")
+            add("EVENTS")
+        }
+        put("limit", 50)
+        put("offset", offset)
+        put("flatten", true)
+        putJsonArray("expandedFolders") {}
+        put("folderUri", null as String?)
+        put("includeFoldersWhenFlattening", false)
+    }
+
+    private fun searchVariables(query: String) = buildJsonObject {
+        put("searchTerm", query.take(100))
+        put("offset", 0)
+        put("limit", 10)
+        put("numberOfTopResults", 5)
+        put("includeAudiobooks", false)
+        put("includeArtistHasConcertsField", false)
+        put("includePreReleases", false)
+        put("includeLocalConcertsField", false)
+        put("includeAuthors", false)
     }
 
     private suspend fun authHeaders(): Map<String, String> {
@@ -289,6 +458,7 @@ internal fun parseTrackPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, I
             album = album?.str("name"),
             durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
             imageUrl = album?.obj("coverArt")?.arr("sources")?.lastUrl(),
+            uid = element.jsonObject.str("uid"),
         )
     }
     return Triple(items, content.int("totalCount") ?: rawItems.size, rawItems.size)
@@ -339,6 +509,34 @@ internal fun parseSearchTracks(root: JsonObject): List<SpotifyTrack> =
             durationMs = data.obj("duration")?.int("totalMilliseconds") ?: 0,
             imageUrl = null,
         )
+    }
+
+private fun albumOf(data: JsonObject, uri: String?): SpotifyAlbum? {
+    if (uri == null || !uri.startsWith("spotify:album:")) return null
+    val name = data.str("name")?.takeIf { it.isNotBlank() } ?: return null
+    val artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
+        artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
+    }.joinToString(", ")
+    return SpotifyAlbum(uri.substringAfterLast(":"), name, artist)
+}
+
+/** The saved albums of one library page, its total, and how many entries it held. */
+internal fun parseAlbumLibrary(root: JsonObject): Triple<List<SpotifyAlbum>, Int, Int> {
+    val library = root.obj("data")?.obj("me")?.obj("libraryV3")
+        ?: throw IllegalStateException("Spotify library response was empty")
+    val rawItems = library.arr("items").orEmpty()
+    val items = rawItems.mapNotNull { element ->
+        val wrapper = element.jsonObject.obj("item") ?: return@mapNotNull null
+        val data = wrapper.obj("data") ?: return@mapNotNull null
+        albumOf(data, wrapper.str("_uri") ?: data.str("uri"))
+    }
+    return Triple(items, library.int("totalCount") ?: rawItems.size, rawItems.size)
+}
+
+internal fun parseSearchAlbums(root: JsonObject): List<SpotifyAlbum> =
+    root.obj("data")?.obj("searchV2")?.obj("albumsV2")?.arr("items").orEmpty().mapNotNull { element ->
+        val data = element.jsonObject.obj("data") ?: return@mapNotNull null
+        albumOf(data, data.str("uri"))
     }
 
 /**

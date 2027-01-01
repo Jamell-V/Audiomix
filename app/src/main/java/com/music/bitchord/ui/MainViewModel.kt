@@ -728,6 +728,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _releaseLibrary.value += (browseId to current.copy(saved = target))
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
                 libraryStale = true
+                val card = _detailStack.value.asSequence().flatMap { it.sections }.flatMap { it.items }
+                    .firstOrNull { it.browseId == browseId }
+                com.music.bitchord.data.SpotifySync.albumSaved(browseId, card?.title, card?.subtitle, current.playlistId, target)
             } else {
                 _releaseLibrary.value += (browseId to current)
             }
@@ -892,6 +895,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
                 // The Library tab's Albums/Playlists shelf is now out of date.
                 libraryStale = true
+                val page = _detailStack.value.firstOrNull { it.browseId == browseId }
+                if (page?.type == com.music.bitchord.data.model.BrowseType.ALBUM) {
+                    com.music.bitchord.data.SpotifySync.albumSaved(browseId, page.title, page.subtitle, current.playlistId, target)
+                }
             } else {
                 setSavedOnPage(browseId, current.saved)
             }
@@ -1119,6 +1126,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
                         onSuccess = { returned ->
                             libraryStale = true
+                            com.music.bitchord.data.SpotifySync.added(playlist.playlistId, playlist.title, chunk)
                             addedCount += chunk.size
                             chunk.forEach { song ->
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
@@ -1143,6 +1151,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
+                com.music.bitchord.data.SpotifySync.added(playlist.playlistId, playlist.title, listOf(song))
                 // The playlist's page may be open behind the picker — it is
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
@@ -1168,6 +1177,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
+                    com.music.bitchord.data.SpotifySync.created(playlistId, name, listOfNotNull(song))
                     publishCreatedPlaylist(
                         playlistId = playlistId,
                         title = name,
@@ -1224,6 +1234,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ),
                 thumbnailUrl = uniqueSongs.firstOrNull { it.videoId in accepted }?.thumbnailUrl,
             )
+            com.music.bitchord.data.SpotifySync.created(playlistId, name, uniqueSongs.filter { it.videoId in accepted })
             val counted = HashSet<String>()
             var added = 0
             var alreadyThere = 0
@@ -1295,6 +1306,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
+                        com.music.bitchord.data.SpotifySync.created(
+                            playlistId,
+                            name,
+                            songs.ifEmpty { videoIds.map { Song(videoId = it, title = "", artist = "", thumbnailUrl = null) } },
+                        )
                         val created = UserPlaylist(
                             playlistId = playlistId,
                             title = name,
@@ -1343,6 +1359,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ).fold(
                 onSuccess = {
                     libraryStale = true
+                    com.music.bitchord.data.SpotifySync.removed(playlistId, song)
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
                         if (page.browseId != browseId || songs == null) {
@@ -1395,6 +1412,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     }
+                    com.music.bitchord.data.SpotifySync.added(
+                        playlistId,
+                        _detailStack.value.firstOrNull { it.browseId == browseId }?.title.orEmpty(),
+                        listOf(song),
+                    )
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
                 },
                 onFailure = {},
@@ -1451,6 +1473,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.renamePlaylist(playlist.playlistId, name).fold(
                 onSuccess = {
+                    com.music.bitchord.data.SpotifySync.renamed(playlist.playlistId, name)
                     setPlaylistTitle(playlist, name)
                     libraryStale = true
                 },
@@ -1510,6 +1533,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
+                    com.music.bitchord.data.SpotifySync.deleted(playlist.playlistId)
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
                     // The card in the library tab, which is the surface the

@@ -33,6 +33,12 @@ class SpotifyMirrorTest {
     }
 
     @Test
+    fun albumsAreMatchedByNameAndArtist() {
+        assertEquals(true, SpotifyMirror.sameAlbum("Born To Die", "Lana Del Rey", "Born to Die (Deluxe)", "Album \u2022 Lana Del Rey"))
+        assertEquals(false, SpotifyMirror.sameAlbum("Born To Die", "Lana Del Rey", "Born To Die", "Someone Else"))
+    }
+
+    @Test
     fun searchAnswersAreRead() {
         val json = """{"data":{"searchV2":{"tracksV2":{"items":[{"item":{"data":{"uri":"spotify:track:abc",
             "name":"Dealer","artists":{"items":[{"profile":{"name":"Ayo Maff"}}]},

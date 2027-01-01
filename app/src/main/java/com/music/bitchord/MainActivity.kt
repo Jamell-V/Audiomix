@@ -2098,14 +2098,12 @@ private fun BitChordApp(
     // Audiomix: Spotify keeps itself in step while the app is in front.
     val spotifyOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     val spotifyAccount by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    LaunchedEffect(spotifyOwner, spotifyAccount) {
+    val spotifyAuto by com.music.bitchord.data.SpotifySync.auto.collectAsStateWithLifecycle()
+    LaunchedEffect(spotifyOwner, spotifyAccount, spotifyAuto) {
         spotifyOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
             // Not in the way of the app opening.
-            delay(8_000)
-            while (true) {
-                com.music.bitchord.data.SpotifySync.syncIfDue()
-                delay(60_000)
-            }
+            delay(4_000)
+            com.music.bitchord.data.SpotifySync.keepInStep()
         }
     }
     // Audiomix: "Your year in music" on Home, from this phone's own listening.

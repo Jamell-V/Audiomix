@@ -2425,18 +2425,6 @@ fun SettingsScreen(
                 )
                 SpotifySyncProgress(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
-            row("Spotify content", "spotify", "home", "wrapped") {
-                val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
-                SettingsRow(
-                    icon = Icons.Rounded.CloudSync,
-                    title = "Spotify content",
-                    subtitle = if (spotifyContent) "On" else "Off",
-                    onClick = {
-                        if (spotifyCookie.isBlank()) com.music.bitchord.data.AudiomixSync.openSpotify?.invoke()
-                        else com.music.bitchord.data.SpotifyContent.set(!spotifyContent)
-                    },
-                )
-            }
         }
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
             row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {

@@ -43,7 +43,8 @@ object SpotifyContent {
 
     fun init(context: Context) {
         prefs = context.getSharedPreferences("audiomix_spotify_content", Context.MODE_PRIVATE)
-        _on.value = prefs.getBoolean(ON, false)
+        // The switch is gone from Settings: the app shows its own content, whatever was set before.
+        _on.value = false
         runCatching { _shelves.value = read(prefs.getString(KEPT, null) ?: "[]") }
     }
 

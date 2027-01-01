@@ -2,6 +2,7 @@ package com.music.bitchord.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.music.bitchord.data.model.isMatchMissing
 import com.music.bitchord.data.model.LikeStatus
 import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
@@ -331,6 +332,38 @@ object SpotifySync {
         durationText = track.durationMs.takeIf { it > 0 }?.let { "%d:%02d".format(it / 60000, it / 1000 % 60) },
         albumName = track.album,
     )
+
+    /**
+     * For a tap on a song not matched yet: it, and the few after it, are found there and
+     * then, so that it plays at once instead of waiting its turn in the sync.
+     */
+    suspend fun playable(songs: List<Song>, index: Int): List<Song> = withContext(Dispatchers.IO) {
+        val wanted = songs.drop(index).take(4).filter { it.isMatchPending }
+        val found = coroutineScope {
+            wanted.map { waiting ->
+                async {
+                    val track = spotifyTrack(waiting)
+                    waiting.videoId to runCatching { known(track.id) ?: find(track)?.also { remember(track.id, it) } }.getOrNull()
+                }
+            }.awaitAll()
+        }.toMap()
+        if (found.values.any { it != null }) saveMatches()
+        songs.map { found[it.videoId] ?: it }
+    }
+
+    /**
+     * Liked Songs newest like first, by the day each was liked, as Spotify keeps them. Those
+     * only on YouTube Music follow. Null when there is no Spotify list to order by.
+     */
+    fun likedInOrder(own: List<Song>): List<Song>? {
+        if (!signedIn) return null
+        val spotify = LocalPlaylistStore.getPlaylist(PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID)?.songs
+        if (spotify.isNullOrEmpty()) return null
+        val ids = spotify.mapTo(HashSet()) { it.videoId }
+        val tracks = spotify.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
+        return spotify.filterNot { it.isMatchMissing } +
+            own.filter { it.videoId !in ids && trackOf(it.videoId).let { id -> id == null || id !in tracks } }
+    }
 
     private fun spotifyTrack(song: Song): SpotifyTrack {
         val parts = song.durationText?.split(":")?.mapNotNull { it.toIntOrNull() }.orEmpty()

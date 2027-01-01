@@ -131,6 +131,7 @@ fun SpotifyLibraryScreen(
                     }
                     Spacer(Modifier.height(20.dp))
                     OutlinedButton(
+                        modifier = Modifier.align(Alignment.CenterHorizontally),
                         onClick = {
                             com.music.bitchord.data.SpotifyContent.set(false)
                             AppSettings.setSpotifySpdcToken("")

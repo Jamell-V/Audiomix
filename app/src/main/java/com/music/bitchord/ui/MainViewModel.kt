@@ -1671,6 +1671,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect {
                 _detailStack.value.map { it.browseId }.filter { it.startsWith("local:playlist:") }.forEach(::reloadLocalDetail)
+                // And an open Liked Songs, as likes come and go on Spotify.
+                _detailStack.value = _detailStack.value.map { page ->
+                    val shown = (page.songs as? UiState.Success)?.data
+                    if (page.browseId.removePrefix("VL") != "LM" || shown == null) page
+                    else com.music.bitchord.data.SpotifySync.likedInOrder(shown)
+                        ?.let { page.copy(songs = UiState.Success(it)) } ?: page
+                }
             }
         }
         // Audiomix: liked songs are quietly kept for offline.
@@ -2305,7 +2312,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 com.music.bitchord.ui.home.Loved.rememberLiked(page.likedSongs)
                 com.music.bitchord.data.stats.TasteMemory.rememberSaved(page.likedSongs + page.librarySongs)
                 if (page.isEmpty) UiState.Error(text(R.string.library_empty))
-                else UiState.Success(page.copy(likedContinuation = null))
+                else UiState.Success(
+                    page.copy(
+                        likedContinuation = null,
+                        likedSongs = com.music.bitchord.data.SpotifySync.likedInOrder(page.likedSongs) ?: page.likedSongs,
+                    ),
+                )
             },
             onFailure = { UiState.Error(it.friendly()) },
         )
@@ -3259,6 +3271,28 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 openDetail(found.browseId, found.title, found.subtitle, found.thumbnailUrl, found.type)
             }
             return
+        }
+        // Audiomix: with Spotify synced, Liked Songs is up at once, in the order liked.
+        if (browseId.removePrefix("VL") == "LM") {
+            val known = (_library.value as? UiState.Success)?.data?.likedSongs.orEmpty()
+            com.music.bitchord.data.SpotifySync.likedInOrder(known)?.let { first ->
+                _detailStack.value += DetailPage(
+                    browseId = browseId,
+                    title = title,
+                    subtitle = subtitle,
+                    thumbnailUrl = thumbnailUrl,
+                    songs = UiState.Success(first),
+                    type = BrowseType.PLAYLIST,
+                )
+                viewModelScope.launch {
+                    val all = YtMusicRepository.allSongs(browseId).getOrNull() ?: return@launch
+                    val ordered = com.music.bitchord.data.SpotifySync.likedInOrder(all) ?: return@launch
+                    _detailStack.value = _detailStack.value.map {
+                        if (it.browseId == browseId) it.copy(songs = UiState.Success(ordered)) else it
+                    }
+                }
+                return
+            }
         }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)

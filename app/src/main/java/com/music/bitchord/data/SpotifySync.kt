@@ -165,7 +165,7 @@ object SpotifySync {
         val query = "${track.title} ${track.artist}".trim()
         // A search that fails is not a song that is missing: it ends this playlist's turn.
         val found = YtMusicRepository.search(query, SearchFilter.SONGS).getOrThrow()
-            .filterIsInstance<SearchResult.Track>()?.map { it.song }
+            .filterIsInstance<SearchResult.Track>().map { it.song }
         return TrackMatcher.best(
             found,
             TrackMatcher.Target(

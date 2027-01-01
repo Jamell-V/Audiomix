@@ -108,6 +108,15 @@ fun WarmWhileShown(videoId: String?) {
     }
 }
 
+/** What the app adds near the top of a show's or book's page. */
+object ShowExtras {
+    var row: (@Composable (PodcastShow) -> Unit)? = null
+    /** A book's PDF button, beside its download button. */
+    var pdf: (@Composable (PodcastShow) -> Unit)? = null
+    /** AI highlights of one episode or chapter. */
+    var highlights: (@Composable (PodcastShow, PodcastEpisode) -> Unit)? = null
+}
+
 /** The podcast pages open over the app, the last on top. */
 object PodcastNav {
     val stack = mutableStateListOf<PodcastPage>()
@@ -127,6 +136,8 @@ object PodcastNav {
     var playingId by mutableStateOf<String?>(null)
     var playing by mutableStateOf(false)
     var toggle: (() -> Unit)? = null
+    /** Moves what is playing to a time, in milliseconds; set by the app. */
+    var seek: ((Long) -> Unit)? = null
     /** Saves these for listening offline, filed under the show's name; set by the app. */
     var download: ((List<Song>, String) -> Unit)? = null
     /** Stops these part way; set by the app. */
@@ -257,7 +268,7 @@ private fun clock(seconds: Int) = if (seconds <= 0) null else
     else "%d:%02d".format(seconds / 60, seconds % 60)
 
 /** An episode wears its show's published cover. */
-internal fun PodcastEpisode.song(show: PodcastShow): Song {
+fun PodcastEpisode.song(show: PodcastShow): Song {
     PodcastNav.owners[audio] = show
     return Song(audio, title, show.title, show.art, clock(seconds))
 }
@@ -520,8 +531,10 @@ private fun ShowPage(show: PodcastShow) {
                 }
                 Spacer(Modifier.width(12.dp))
                 DownloadButton(episodes.map { it.song(show) }, show.title, "Download all episodes")
+                if (book) ShowExtras.pdf?.let { button -> Spacer(Modifier.width(12.dp)); button(show) }
             }
         }
+        item { ShowExtras.row?.invoke(show) }
         item {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
                 (if (book) listOf("Chapters", "About") else listOf("Episodes", "About", "More like this")).forEachIndexed { i, name ->
@@ -597,6 +610,9 @@ private fun EpisodePage(show: PodcastShow, episode: PodcastEpisode) {
                 onShare = { PodcastNav.share?.invoke("${episode.title} \u2022 ${show.title}\n${episode.audio}") },
             )
         }
+        val extra = ShowExtras.highlights
+        // Where there are AI tabs, the show notes are one of them.
+        if (extra != null) item { extra(show, episode) } else {
         item {
             Text(
                 episode.about, color = soft(), fontSize = 14.sp, lineHeight = 21.sp,
@@ -605,6 +621,7 @@ private fun EpisodePage(show: PodcastShow, episode: PodcastEpisode) {
             )
         }
         if (!all && episode.about.length > 200) item { Text("see more", color = ink(), fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.clickable { all = true }.padding(horizontal = 16.dp, vertical = 8.dp)) }
+        }
     }
 }
 

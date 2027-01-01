@@ -80,6 +80,8 @@ object TasteMemory {
         }
     }
 
+    fun skipCounts(): Map<String, Int> = synchronized(lock) { HashMap(skips) }
+
     /** Every song this device has finished or skipped: songs the listener already knows. */
     fun knownIds(): Set<String> = synchronized(lock) { skips.keys + done.keys }
 

@@ -93,6 +93,7 @@ object ListeningRecorder {
         if (counts) { playCounted = true; TasteMemory.finished(song) }
 
         ListeningStats.record(enriched(song), step, counts)
+        com.music.bitchord.beta.BetaStore.heard(song, step, playedThisTrack, length)
 
         if (++samplesSinceFlush >= FLUSH_EVERY) {
             samplesSinceFlush = 0

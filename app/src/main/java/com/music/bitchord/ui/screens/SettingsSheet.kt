@@ -700,7 +700,10 @@ fun SettingsScreen(
             }
             if (section == SettingsCategory.PLAYBACK) {
                 PlaybackSwitches()
+                com.music.bitchord.beta.PlaybackBetaRows()
             }
+            if (section == SettingsCategory.HOME_SCREEN) com.music.bitchord.beta.HomeBetaRows()
+            if (section == SettingsCategory.DOWNLOADS) com.music.bitchord.beta.DownloadBetaRows()
             if (shows(SettingsCategory.MISCELLANEOUS) && !searching) {
                 val updateScope = rememberCoroutineScope()
                 var checkingUpdate by remember { mutableStateOf(false) }

@@ -617,6 +617,9 @@ private fun names(songs: List<Song>, max: Int = 3): String {
 /** What the app itself draws on this page. */
 object HomeSlots {
     var lyrics by mutableStateOf<(@Composable () -> Unit)?>(null)
+    /** A radio or news card; the first number says which of the two, the second is the deal. */
+    var radio by mutableStateOf<(@Composable (Int, Int) -> Unit)?>(null)
+    var news by mutableStateOf<(@Composable (Int, Int) -> Unit)?>(null)
 }
 
 /** One section of the page. */
@@ -1122,9 +1125,13 @@ internal fun SpotifyHomePage(
     row("Albums featuring songs you like", take("t4", albums("${turned(0)} album${angled(0)}") + albums("${turned(1)} album"), 8))
     row("Jump back in", take("t5", artists(turned(0)).take(1) + clean(playlists("${turned(0)} mix${angled(1)}").take(3)).take(1) + artists(turned(2)).take(1) + clean(playlists("${turned(1)} mix${angled(2)}").take(3)).take(1) + artists(turned(3)).take(1), 8))
 
+    sections += Section("news-1") { HomeSlots.news?.invoke(0, round) }
+
     spokenCard("episode", book = false)
 
     sections += Section("New episodes") { com.music.bitchord.ui.podcasts.NewEpisodes(mixBooks = true) }
+
+    sections += Section("radio-1") { HomeSlots.radio?.invoke(0, round) }
 
     fun avatarHeader(small: String, name: String): @Composable () -> Unit {
         val photo = artists(name).firstOrNull()
@@ -1192,6 +1199,8 @@ internal fun SpotifyHomePage(
 
     station(seeds.getOrNull(2), "Made for you", seedName(2), "made-1")
 
+    sections += Section("news-2") { HomeSlots.news?.invoke(1, round) }
+
     val fans = take("t13", clean(playlists("${seedName(2)} mix${angled(3)}").take(3) + playlists("${turned(0)} mix${angled(1)}").take(3) + playlists("${turned(1)} mix${angled(2)}").take(3)), 1).firstOrNull()
     preview("fans", "A playlist for you", releasePreview(fans, fans?.title.orEmpty(), "Playlist", "playlist"))
 
@@ -1214,6 +1223,8 @@ internal fun SpotifyHomePage(
     row("Your top mixes", allMixes.map { it.second }, showTitle = false, art = { card, index ->
         StripeArt(card.art, allMixes.firstOrNull { it.second.key == card.key }?.let { "${it.first} Mix" } ?: card.title, MixStripes[index.coerceAtLeast(0) % MixStripes.size])
     })
+
+    sections += Section("radio-2") { HomeSlots.radio?.invoke(1, round) }
 
     station(seeds.getOrNull(3), "Made for you", seedName(3), "made-2")
     val single = more(3).mapNotNull { it.song }.firstOrNull { !Freshness.seen("s:" + it.sameAs()) }

@@ -70,7 +70,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.music.bitchord.BuildConfig
 import com.music.bitchord.R
 import com.music.bitchord.data.AppUpdateChecker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** A new version, told by a card at the top of Home rather than a pop-up. */
 @Composable
@@ -164,10 +169,19 @@ fun WhatsNewTour() {
             done()
             return@LaunchedEffect
         }
-        // Unreachable GitHub: asked again next time.
-        val notes = AppUpdateChecker.changesSince(seen) ?: return@LaunchedEffect
-        changes = parseChanges(notes)
-        if (changes.isEmpty()) done()
+        // GitHub has every release since the last one seen, with pictures. The app also
+        // carries its own release's notes, so this shows with no or a slow connection too.
+        val asked = CoroutineScope(Dispatchers.IO).async { AppUpdateChecker.changesSince(seen) }
+        val online = parseChanges(withTimeoutOrNull(4_000) { asked.await() })
+        val found = online.ifEmpty {
+            parseChanges(
+                withContext(Dispatchers.IO) {
+                    runCatching { context.assets.open("whats_new.md").bufferedReader().use { it.readText() } }.getOrNull()
+                },
+            )
+        }
+        // Nothing to show yet is not marked as seen: it is asked for again next time.
+        changes = found
     }
     if (changes.isEmpty()) return
     val pages = changes

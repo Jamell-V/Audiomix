@@ -430,7 +430,13 @@ fun SettingsScreen(
             otherAppStatus = runCatching {
                 com.music.bitchord.data.AudiomixSync.importLikedFromBackup(context, uri)
             }.fold(
-                onSuccess = { if (it.isEmpty()) "No liked songs found in that file" else "Added ${it.size} liked songs" },
+                onSuccess = {
+                    when {
+                        it.songs.isEmpty() -> "No liked songs found in that file"
+                        it.liked -> "Added ${it.songs.size} liked songs"
+                        else -> "BitChord backups hold no likes. Added your ${it.songs.size} most played songs as a playlist"
+                    }
+                },
                 onFailure = { "Couldn\u2019t read that file" },
             )
         }
@@ -2439,11 +2445,11 @@ fun SettingsScreen(
             }
         }
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
-            row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {
+            row("Liked songs from other apps", "liked", "import", "bitchord", "prism", "metrolist", "innertune", "vimusic", "other apps", "backup") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled,
                     title = "Liked songs from other apps",
-                    subtitle = otherAppStatus ?: "Pick a backup from Metrolist, InnerTune, OuterTune or ViMusic",
+                    subtitle = otherAppStatus ?: "Pick a backup from BitChord, Prism, Metrolist, InnerTune, OuterTune or ViMusic",
                     onClick = { otherAppPicker.launch(arrayOf("*/*")) },
                 )
             }
@@ -4765,7 +4771,7 @@ private fun FlowBarPicker() {
         )
         com.music.bitchord.ui.components.FLOW_BAR_NAMES.forEachIndexed { style, name ->
             val on = if (where == 0) main == style && mini == style else chosen == style
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+            val shape = SETTINGS_CARD
             Column(
                 Modifier
                     .padding(top = 10.dp)

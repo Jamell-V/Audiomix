@@ -138,8 +138,8 @@ internal fun Modifier.settingsGlassCard(shape: RoundedCornerShape): Modifier =
     clip(shape).background(com.music.bitchord.ui.glassFill(if (isDarkBg()) Color(0xFF1C1C1F) else if (com.music.bitchord.ui.GlassLook.white) Color(0xFFF1F1F3) else Color.White))
         .then(Modifier.glassPane(shape))
 
-/** Every white card in Settings: generously round, on every page. */
-internal val SETTINGS_CARD = RoundedCornerShape(30.dp)
+/** Every white card in Settings: softly rounded, on every page. */
+internal val SETTINGS_CARD = RoundedCornerShape(16.dp)
 
 /** Behind the whole of Settings: one soft grey, so the white cards stand out. */
 @Composable

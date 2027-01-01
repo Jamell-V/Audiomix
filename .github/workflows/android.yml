@@ -77,6 +77,14 @@ jobs:
     - name: Grant execute permission for gradlew
       run: chmod +x gradlew
 
+    # The app carries its own release's notes, so "What's new" never depends on the network.
+    - name: Put this release's notes inside the app
+      run: |
+        git log -1 --format=%B | grep -v -e '^Co-Authored-By' -e '^Claude-Session' > body.txt || true
+        tail -n +2 body.txt | grep '^[-•*]' | sed 's/^[•*]/-/' > app/src/main/assets/whats_new.md || true
+        [ -s app/src/main/assets/whats_new.md ] || echo "- Better: $(head -n1 body.txt)" > app/src/main/assets/whats_new.md
+        cat app/src/main/assets/whats_new.md
+
     - name: Build Signed Prod Release APK
       run: ./gradlew assembleProdRelease
 

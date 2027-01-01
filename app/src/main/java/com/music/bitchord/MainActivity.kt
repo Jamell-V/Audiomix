@@ -2107,7 +2107,7 @@ private fun BitChordApp(
     LaunchedEffect(Unit) {
         for (id in likeQueue) {
             if (viewModel.likeStatusOf(id) != LikeStatus.LIKE) {
-                viewModel.setLike(id, LikeStatus.LIKE)
+                viewModel.importLike(id)
                 delay(350)
             }
         }

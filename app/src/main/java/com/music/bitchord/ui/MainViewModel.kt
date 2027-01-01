@@ -780,6 +780,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun likeStatusOf(videoId: String): LikeStatus =
         likeStatuses.value[videoId] ?: LikeStatus.INDIFFERENT
 
+    /** A like brought in from another app: to the account when signed in, otherwise kept on the phone. */
+    fun importLike(videoId: String) {
+        if (authStore.isSignedIn) setLike(videoId, LikeStatus.LIKE) else LikeState.set(videoId, LikeStatus.LIKE)
+    }
+
     /**
      * Sets (or clears) the thumbs rating on [videoId].
      *

@@ -19,6 +19,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.net.toUri
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import com.music.bitchord.data.web.QuietWebChromeClient
 
 private const val LOGIN_URL =
@@ -41,7 +44,61 @@ private fun hostMatches(uri: Uri?, suffixes: List<String>): Boolean {
     return suffixes.any { host == it || host.endsWith(".$it") }
 }
 
-private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES)
+/** Google signs in through its country sites too, accounts.google.co.zm among them. */
+private val GOOGLE_COUNTRY_ACCOUNTS = Regex("accounts\\.google\\.(com?\\.)?[a-z]{2,3}")
+
+private fun isLoginHost(uri: Uri?) = hostMatches(uri, LOGIN_HOST_SUFFIXES) ||
+    uri?.scheme == "https" && uri.host?.lowercase()?.let {
+        it == "accounts.youtube.com" || GOOGLE_COUNTRY_ACCOUNTS.matches(it)
+    } == true
+
+/**
+ * A WebView names the app in `X-Requested-With` on every request, and since
+ * December 2026 Spotify refuses sign-in steps that carry one: the buttons are
+ * pressed and nothing happens. As the Meld app does (GPL-3.0): leave the header
+ * out where the WebView can, and otherwise have Spotify's pages set it to what
+ * a browser would send.
+ */
+private fun hideAppName(webView: WebView) {
+    when {
+        WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST) ->
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) ->
+            WebViewCompat.addDocumentStartJavaScript(webView, REQUESTED_WITH_JS, setOf("https://*.spotify.com"))
+    }
+}
+
+private const val REQUESTED_WITH_JS = """
+(() => {
+  if (window.__amxRequestedWith) return;
+  window.__amxRequestedWith = true;
+  const value = 'XMLHttpRequest';
+  const sameOrigin = (url) => {
+    try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; }
+  };
+  const originalFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const request = new Request(input, init);
+    if (!sameOrigin(request.url) || request.headers.has('X-Requested-With')) return originalFetch.call(this, request);
+    const headers = new Headers(request.headers);
+    headers.set('X-Requested-With', value);
+    return originalFetch.call(this, new Request(request, { headers }));
+  };
+  const open = XMLHttpRequest.prototype.open;
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__amxSameOrigin = sameOrigin(url);
+    return open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (this.__amxSameOrigin) {
+      try { this.setRequestHeader('X-Requested-With', value); } catch (e) {}
+    }
+    return send.apply(this, arguments);
+  };
+})();
+"""
 
 /**
  * Signs the login WebView out of Spotify. Disconnecting only forgot the
@@ -111,6 +168,7 @@ fun SpotifyLoginScreen(
                 setBackgroundColor(0xFF121212.toInt())
                 CookieManager.getInstance().setAcceptCookie(true)
                 CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                hideAppName(this)
 
                 webChromeClient = QuietWebChromeClient()
                 var sent = false
@@ -120,7 +178,8 @@ fun SpotifyLoginScreen(
                     override fun shouldOverrideUrlLoading(
                         view: WebView,
                         request: WebResourceRequest,
-                    ): Boolean = !isLoginHost(request.url)
+                    // Frames inside a page, the robot check among them, are left alone.
+                    ): Boolean = request.isForMainFrame && !isLoginHost(request.url)
 
                     override fun onPageFinished(view: WebView, url: String?) {
                         canGoBack = view.canGoBack()

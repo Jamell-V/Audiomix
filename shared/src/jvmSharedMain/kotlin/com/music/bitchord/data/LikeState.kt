@@ -31,8 +31,17 @@ object LikeState {
         _overrides.value = saved + _overrides.value
     }
 
-    @Synchronized
+    /** Told of each rating made here — not of those only read back from the account. */
+    @Volatile
+    var onRated: ((videoId: String, status: LikeStatus) -> Unit)? = null
+
     fun set(videoId: String, status: LikeStatus) {
+        note(videoId, status)
+        onRated?.invoke(videoId, status)
+    }
+
+    @Synchronized
+    private fun note(videoId: String, status: LikeStatus) {
         restored -= videoId
         publish(_overrides.value + (videoId to status))
     }
@@ -52,7 +61,7 @@ object LikeState {
      */
     fun rememberStated(videoId: String, stated: LikeStatus?) {
         if (stated != null && stated != LikeStatus.INDIFFERENT && videoId !in _overrides.value) {
-            set(videoId, stated)
+            note(videoId, stated)
         }
     }
 

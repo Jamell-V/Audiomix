@@ -130,7 +130,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
-    val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
+    /** Audiomix: Spotify's rows stand in for YouTube Music's while "Use Spotify content" is on. */
+    val home: StateFlow<UiState<List<HomeShelf>>> = combine(
+        _home,
+        com.music.bitchord.data.SpotifyContent.on,
+        com.music.bitchord.data.SpotifyContent.shelves,
+        com.music.bitchord.data.spotify.LocalPlaylistStore.playlists,
+    ) { own, on, spotify, _ ->
+        val content = com.music.bitchord.data.SpotifyContent
+        if (on && spotify.isNotEmpty()) UiState.Success(content.home(spotify)) else own
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _home.value)
 
     /**
      * Token for the next page of Home shelves; null once there's nothing
@@ -734,6 +743,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             _releaseLibrary.value += (browseId to current.copy(saved = target))
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
                 libraryStale = true
+                val card = _detailStack.value.asSequence().flatMap { it.sections }.flatMap { it.items }
+                    .firstOrNull { it.browseId == browseId }
+                com.music.bitchord.data.SpotifySync.albumSaved(browseId, card?.title, card?.subtitle, current.playlistId, target)
             } else {
                 _releaseLibrary.value += (browseId to current)
             }
@@ -898,6 +910,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             if (YtMusicRepository.setSaved(current.playlistId, target).isSuccess) {
                 // The Library tab's Albums/Playlists shelf is now out of date.
                 libraryStale = true
+                val page = _detailStack.value.firstOrNull { it.browseId == browseId }
+                if (page?.type == com.music.bitchord.data.model.BrowseType.ALBUM) {
+                    com.music.bitchord.data.SpotifySync.albumSaved(browseId, page.title, page.subtitle, current.playlistId, target)
+                }
             } else {
                 setSavedOnPage(browseId, current.saved)
             }
@@ -1125,6 +1141,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     YtMusicRepository.addToPlaylist(playlist.playlistId, chunk.map { it.videoId }).fold(
                         onSuccess = { returned ->
                             libraryStale = true
+                            com.music.bitchord.data.SpotifySync.added(playlist.playlistId, playlist.title, chunk)
                             addedCount += chunk.size
                             chunk.forEach { song ->
                                 appendToOpenPlaylist(playlist.browseId, song, returned[song.videoId])
@@ -1149,6 +1166,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         return YtMusicRepository.addToPlaylist(playlist.playlistId, listOf(song.videoId)).fold(
             onSuccess = { added ->
                 libraryStale = true
+                com.music.bitchord.data.SpotifySync.added(playlist.playlistId, playlist.title, listOf(song))
                 // The playlist's page may be open behind the picker — it is
                 // reachable from a row's own menu on it — so the track goes
                 // into it for the same reason [addSuggestedSong] does.
@@ -1174,6 +1192,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 videoIds = listOfNotNull(song?.videoId),
             ).fold(
                 onSuccess = { playlistId ->
+                    com.music.bitchord.data.SpotifySync.created(playlistId, name, listOfNotNull(song))
                     publishCreatedPlaylist(
                         playlistId = playlistId,
                         title = name,
@@ -1230,6 +1249,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 ),
                 thumbnailUrl = uniqueSongs.firstOrNull { it.videoId in accepted }?.thumbnailUrl,
             )
+            com.music.bitchord.data.SpotifySync.created(playlistId, name, uniqueSongs.filter { it.videoId in accepted })
             val counted = HashSet<String>()
             var added = 0
             var alreadyThere = 0
@@ -1301,6 +1321,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                         }
                         setPlaylistOwned("VL$playlistId", true)
                         libraryStale = true
+                        com.music.bitchord.data.SpotifySync.created(
+                            playlistId,
+                            name,
+                            songs.ifEmpty { videoIds.map { Song(videoId = it, title = "", artist = "", thumbnailUrl = null) } },
+                        )
                         val created = UserPlaylist(
                             playlistId = playlistId,
                             title = name,
@@ -1349,6 +1374,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             ).fold(
                 onSuccess = {
                     libraryStale = true
+                    com.music.bitchord.data.SpotifySync.removed(playlistId, song)
                     _detailStack.value = _detailStack.value.map { page ->
                         val songs = (page.songs as? UiState.Success)?.data
                         if (page.browseId != browseId || songs == null) {
@@ -1401,6 +1427,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                             )
                         }
                     }
+                    com.music.bitchord.data.SpotifySync.added(
+                        playlistId,
+                        _detailStack.value.firstOrNull { it.browseId == browseId }?.title.orEmpty(),
+                        listOf(song),
+                    )
                     appendToOpenPlaylist(browseId, song, added[song.videoId])
                 },
                 onFailure = {},
@@ -1457,6 +1488,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.renamePlaylist(playlist.playlistId, name).fold(
                 onSuccess = {
+                    com.music.bitchord.data.SpotifySync.renamed(playlist.playlistId, name)
                     setPlaylistTitle(playlist, name)
                     libraryStale = true
                 },
@@ -1516,6 +1548,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             YtMusicRepository.deletePlaylist(playlist.playlistId).fold(
                 onSuccess = {
+                    com.music.bitchord.data.SpotifySync.deleted(playlist.playlistId)
                     _playlists.value = _playlists.value
                         .filterNot { it.playlistId == playlist.playlistId }
                     // The card in the library tab, which is the surface the
@@ -1634,6 +1667,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Audiomix: an open playlist page changes as the playlist does, syncing included.
+        viewModelScope.launch {
+            com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect {
+                _detailStack.value.map { it.browseId }.filter { it.startsWith("local:playlist:") }.forEach(::reloadLocalDetail)
+            }
+        }
         // Audiomix: liked songs are quietly kept for offline.
         com.music.bitchord.download.LikedSaves.install(app)
         // Audiomix: and so is what you are likely to play next, for when there is no connection.
@@ -3208,6 +3247,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
+        // Audiomix: a Spotify album or artist opens as the same one in this app's catalogue.
+        val isAlbum = browseId.startsWith(com.music.bitchord.data.SpotifyContent.ALBUM_PREFIX)
+        if (isAlbum || browseId.startsWith(com.music.bitchord.data.SpotifyContent.ARTIST_PREFIX)) {
+            viewModelScope.launch {
+                val credit = if (isAlbum) subtitle else ""
+                val found = YtMusicRepository.search(
+                    "$title $credit".trim(),
+                    if (isAlbum) SearchFilter.ALBUMS else SearchFilter.ARTISTS,
+                ).getOrNull()?.filterIsInstance<SearchResult.Browse>()?.firstOrNull()?.item ?: return@launch
+                openDetail(found.browseId, found.title, found.subtitle, found.thumbnailUrl, found.type)
+            }
+            return
+        }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return

@@ -75,11 +75,44 @@ object LocalPlaylistStore {
     /** Audiomix: saves [songs] under [title], adding to the playlist of that name if there is one. */
     fun keep(title: String, songs: List<Song>) {
         val old = _playlists.value.firstOrNull { it.title == title }
-        if (old != null) deletePlaylist(old.id)
-        savePlaylist(title, (songs + old?.songs.orEmpty()).distinctBy { it.videoId })
+        // Added to where it is, so that it stays the same playlist to Spotify.
+        if (old == null) savePlaylist(title, songs.distinctBy { it.videoId })
+        else mirror(old.id, title, (songs + old.songs).distinctBy { it.videoId })
     }
 
+    /** Audiomix: a copy of a Spotify playlist, replaced in place each time it syncs. */
+    @Synchronized
+    fun mirror(id: String, title: String, songs: List<Song>) {
+        val list = _playlists.value
+        val next = LocalPlaylist(id, title, songs)
+        val updated = if (list.any { it.id == id }) list.map { if (it.id == id) next else it } else list + next
+        if (updated == list) return
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    /** [mirror] for many at once, written to storage once. */
+    @Synchronized
+    fun mirrorAll(playlists: List<LocalPlaylist>) {
+        if (playlists.isEmpty()) return
+        val next = playlists.associateBy { it.id }
+        val updated = _playlists.value.map { next[it.id] ?: it }
+        _playlists.value = updated
+        persist(updated)
+    }
+
+    /** Told when the listener deletes a playlist, so that Spotify can follow. */
+    @Volatile
+    var onDeleted: ((id: String) -> Unit)? = null
+
     fun deletePlaylist(id: String) {
+        getPlaylist(id)?.let { onDeleted?.invoke(it.id) }
+        drop(id)
+    }
+
+    /** Removes a playlist without that being taken for the listener's own doing. */
+    @Synchronized
+    fun drop(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated
         persist(updated)

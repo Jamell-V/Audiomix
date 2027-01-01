@@ -42,7 +42,12 @@ data class SpotifyTrack(
     val uid: String? = null,
 )
 
-data class SpotifyAlbum(val id: String, val name: String, val artist: String)
+data class SpotifyAlbum(val id: String, val name: String, val artist: String, val imageUrl: String? = null)
+
+/** One card of Spotify's Home. [kind] is "playlist", "album" or "artist". */
+data class SpotifyCard(val kind: String, val id: String, val title: String, val subtitle: String, val imageUrl: String?)
+
+data class SpotifyShelf(val title: String, val cards: List<SpotifyCard>)
 
 object SpotifyLibrary {
     /** The web player's bearer, and its client token when there is one. */
@@ -73,6 +78,7 @@ object SpotifyLibrary {
     private const val SEARCH = "dd4baf2c2759133c5422531bda654eadd8363589991778e0496abb8b9d9a40bc"
     private const val PROFILE = "08ffb4730af3746e04a8301396f20875dbbce10c75243803091a9274eacc8ac0"
     private const val PLAYLIST_ITEMS = "b907ad6b088d5bf7680fa81198996d58398c2d55dfcdf59fcc959e0be98a418a"
+    private const val HOME = "e8cedfc1aa7cc8bad7a83a3f39456164fbca7eb92dd626640a5910991ec898c0"
     private const val PLAYLIST_SERVICE = "https://spclient.wg.spotify.com/playlist/v2"
     private const val APP_VERSION = "1.2.96.390.gd46a85db"
     /** The phone's canvas client sent this one; kept so its requests look unchanged. */
@@ -179,6 +185,19 @@ object SpotifyLibrary {
     /** Spotify's own track search, for finding the song that was liked here. */
     suspend fun search(query: String): List<SpotifyTrack> = withContext(Dispatchers.IO) {
         parseSearchTracks(gql("searchDesktop", SEARCH, searchVariables(query), authHeaders()))
+    }
+
+    /** The rows of Spotify's own Home, as this account sees it. */
+    suspend fun home(): List<SpotifyShelf> = withContext(Dispatchers.IO) {
+        val variables = buildJsonObject {
+            put("homeEndUserIntegration", "INTEGRATION_WEB_PLAYER")
+            put("timeZone", java.util.TimeZone.getDefault().id)
+            put("sp_t", "")
+            put("facet", "")
+            put("sectionItemsLimit", 20)
+            put("includeEpisodeContentRatingsV2", false)
+        }
+        parseHomeShelves(gql("home", HOME, variables, authHeaders()))
     }
 
     // Writing, as the web player does it and the Meld app sends it (GPL-3.0).
@@ -517,7 +536,7 @@ private fun albumOf(data: JsonObject, uri: String?): SpotifyAlbum? {
     val artist = data.obj("artists")?.arr("items").orEmpty().mapNotNull { artist ->
         artist.jsonObject.obj("profile")?.str("name")?.takeIf { it.isNotBlank() }
     }.joinToString(", ")
-    return SpotifyAlbum(uri.substringAfterLast(":"), name, artist)
+    return SpotifyAlbum(uri.substringAfterLast(":"), name, artist, data.obj("coverArt")?.arr("sources")?.lastUrl())
 }
 
 /** The saved albums of one library page, its total, and how many entries it held. */
@@ -538,6 +557,39 @@ internal fun parseSearchAlbums(root: JsonObject): List<SpotifyAlbum> =
         val data = element.jsonObject.obj("data") ?: return@mapNotNull null
         albumOf(data, data.str("uri"))
     }
+
+internal fun parseHomeShelves(root: JsonObject): List<SpotifyShelf> =
+    root.obj("data")?.obj("home")?.obj("sectionContainer")?.obj("sections")?.arr("items").orEmpty().mapNotNull { element ->
+        val section = element.jsonObject
+        val cards = section.obj("sectionItems")?.arr("items").orEmpty().mapNotNull { item ->
+            item.jsonObject.obj("content")?.let(::homeCard)
+        }.distinctBy { it.kind + it.id }
+        val heading = section.obj("data")?.obj("title")
+        val title = heading?.str("transformedLabel") ?: heading?.str("translatedBaseText") ?: heading?.str("text")
+        // The row at the very top has no heading of its own.
+        if (cards.isEmpty()) null else SpotifyShelf(title?.takeIf { it.isNotBlank() } ?: "Jump back in", cards)
+    }
+
+private fun homeCard(content: JsonObject): SpotifyCard? {
+    val data = content.obj("data") ?: return null
+    val uri = data.str("uri") ?: return null
+    val id = uri.substringAfterLast(":")
+    return when {
+        uri.startsWith("spotify:playlist:") -> {
+            val image = data.obj("images")?.arr("items")?.firstOrNull()?.jsonObject?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
+            SpotifyCard("playlist", id, data.str("name") ?: return null, data.obj("ownerV2")?.obj("data")?.str("name").orEmpty(), image)
+        }
+        uri.startsWith("spotify:album:") -> albumOf(data, uri)?.let {
+            SpotifyCard("album", id, it.name, it.artist, data.obj("coverArt")?.arr("sources")?.lastUrl())
+        }
+        uri.startsWith("spotify:artist:") -> {
+            val name = data.obj("profile")?.str("name") ?: return null
+            val image = data.obj("visuals")?.obj("avatarImage")?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
+            SpotifyCard("artist", id, name, "Artist", image)
+        }
+        else -> null
+    }
+}
 
 /**
  * The widest source of an image's first entry. Spotify lists a playlist's

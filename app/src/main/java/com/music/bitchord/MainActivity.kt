@@ -962,6 +962,13 @@ private fun BitChordApp(
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
+    // Audiomix: with "Use Spotify content" on, Home's own cards are filled from Spotify too.
+    val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
+    val spotifyCopies by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
+    val spotifyLiked = remember(spotifyContent, spotifyCopies) {
+        if (spotifyContent) com.music.bitchord.data.SpotifyContent.likedSongs().shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay())) else emptyList()
+    }
+    LaunchedEffect(spotifyContent) { com.music.bitchord.data.SpotifyContent.refresh() }
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
     val updateAvailable by viewModel.updateAvailable.collectAsStateWithLifecycle()
@@ -3666,7 +3673,12 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Replay) {
-                            com.music.bitchord.ui.replay.MiniReplayScreen(
+                            if (spotifyContent) com.music.bitchord.ui.screens.SpotifyWrappedScreen(
+                                contentPadding = listPadding,
+                                onOpen = { playlist ->
+                                    viewModel.openDetail(SPOTIFY_PAGE_PREFIX + playlist.id, playlist.name, playlist.owner.orEmpty(), playlist.imageUrl)
+                                },
+                            ) else com.music.bitchord.ui.replay.MiniReplayScreen(
                                 contentPadding = listPadding,
                                 listState = replayListState,
                                 onPlaySong = { song -> playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY)) },
@@ -4109,17 +4121,17 @@ private fun BitChordApp(
                                 // Neither shelf is drawn without its callback.
                                 // Audiomix: Morning picks take Top Picks' place.
                                 onTopPickClick = null,
-                                aiMixSongs = aiMixSongs,
-                                aiPicks = aiPicks,
+                                aiMixSongs = if (spotifyContent) spotifyLiked.take(30) else aiMixSongs,
+                                aiPicks = if (spotifyContent) spotifyLiked.take(30) else aiPicks,
                                 aiMixLoading = aiMixLoading,
                                 aiMixNote = aiMixNote,
-                                onAiMixPlay = { playAiQueue(aiMixSongs, it) },
-                                deckSongs = freshDeck.songs, deckYears = freshDeck.years,
+                                onAiMixPlay = { playAiQueue(if (spotifyContent) spotifyLiked.take(30) else aiMixSongs, it) },
+                                deckSongs = if (spotifyContent) emptyList() else freshDeck.songs, deckYears = freshDeck.years,
                                 onDeckPlay = { playAiQueue(freshDeck.songs, it) }, onDeckMore = freshDeck::load, onDeckWarm = freshDeck::warm,
-                                onAiPickPlay = { playAiQueue(aiPicks, it) },
+                                onAiPickPlay = { playAiQueue(if (spotifyContent) spotifyLiked.take(30) else aiPicks, it) },
                                 onPlaySongs = { list, i -> playAiQueue(list, i) },
                                 onOpenArtist = { id, name -> viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST) },
-                                yearInMusic = yearInMusic,
+                                yearInMusic = yearInMusic.takeUnless { spotifyContent },
                                 // Straight into the story of your year, as Replay opens it.
                                 onYearClick = { if (replayYear != null) yearStoryOpen = true else navigator.push(AppRoute.Replay) },
                                 onOpenPlayer = if (reducePlayerMotion) {

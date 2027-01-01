@@ -2424,6 +2424,16 @@ fun SettingsScreen(
                     onClick = { com.music.bitchord.data.SpotifySync.setAuto(!spotifyAuto) },
                 )
             }
+            if (spotifyCookie.isNotBlank()) row("Use Spotify content", "spotify", "home", "wrapped", "content") {
+                val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
+                SettingsRow(
+                    icon = Icons.Rounded.CloudSync,
+                    title = "Use Spotify content",
+                    subtitle = if (spotifyContent) "On \u00B7 Home and Replay show your Spotify, in Audiomix's layout"
+                    else "Off \u00B7 tap to fill Home and Replay from Spotify",
+                    onClick = { com.music.bitchord.data.SpotifyContent.set(!spotifyContent) },
+                )
+            }
             if (spotifyCookie.isNotBlank()) row("Sync Spotify now", "spotify", "sync", "import", "all") {
                 SettingsRow(
                     icon = Icons.Rounded.CloudSync,
@@ -2431,6 +2441,7 @@ fun SettingsScreen(
                     subtitle = spotifySyncStatus ?: "Playlists and Liked Songs",
                     onClick = { com.music.bitchord.data.SpotifySync.syncNow() },
                 )
+                SpotifySyncProgress(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
             row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {
                 SettingsRow(

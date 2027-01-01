@@ -52,7 +52,9 @@ object SpotifySync {
     private const val LIBRARY_SEEN = "library_seen"
     /** How often the app looks for changes made on Spotify, and how often at every song of every playlist. */
     private const val QUICK_MS = 20_000L
-    private const val FULL_MS = 60_000L
+    private const val FULL_MS = 10 * 60_000L
+    /** Between the full looks, this many playlists are checked at each quick one, in turn. */
+    private const val TURN = 4
 
     private lateinit var prefs: SharedPreferences
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -67,6 +69,12 @@ object SpotifySync {
 
     private val _status = MutableStateFlow<String?>(null)
     val status = _status.asStateFlow()
+
+    /** How far through a sync worth showing, 0 to 1; null when there is none. */
+    private val _progress = MutableStateFlow<Float?>(null)
+    val progress = _progress.asStateFlow()
+
+    private var turn = 0
 
     private val _auto = MutableStateFlow(true)
     val auto = _auto.asStateFlow()
@@ -113,7 +121,8 @@ object SpotifySync {
 
     /** The button: syncs everything now. */
     fun syncNow() {
-        scope.launch { step { pass(full = true) } }
+        _progress.value = _progress.value ?: 0f
+        scope.launch { step { pass(full = true, show = true) } }
     }
 
     private fun account(): Int = AppSettings.spotifySpdcToken.value.hashCode()
@@ -135,11 +144,13 @@ object SpotifySync {
             } catch (e: Exception) {
                 _status.value = "Spotify sync stopped: ${e.message ?: "try again"}"
                 false
+            } finally {
+                _progress.value = null
             }
         }
     }
 
-    private suspend fun pass(full: Boolean) {
+    private suspend fun pass(full: Boolean, show: Boolean = false) {
         sendPending()
         runOps()
         pushLocal()
@@ -149,16 +160,23 @@ object SpotifySync {
         val moved = shape != prefs.getString(LIBRARY_SEEN, null)
         val liked = likedHead != prefs.getString(LIKED_HEAD, null)
         var failed = 0
-        if (full || moved || liked) {
+        // The bar is for the first sync and for the button; later looks are quiet.
+        val visible = show || prefs.getString(LIBRARY_SEEN, null) == null
+        run {
             if (full || moved) dropGone(playlists)
             val wanted = if (full) playlists else {
                 val known = prefs.getString(LIBRARY_SEEN, null).orEmpty().lines().toHashSet()
-                playlists.filter {
+                val changed = playlists.filter {
                     if (it.id == SpotifyLibrary.LIKED_ID) liked else "${it.id} ${it.name}" !in known
                 }
+                val others = playlists.filter { it.id != SpotifyLibrary.LIKED_ID && it !in changed }
+                changed + List(minOf(TURN, others.size)) { others[Math.floorMod(turn++, others.size)] }
             }
             wanted.forEachIndexed { i, playlist ->
-                if (full) _status.value = "Syncing ${i + 1} of ${wanted.size}: ${playlist.name}\u2026"
+                if (visible) {
+                    _progress.value = i.toFloat() / wanted.size
+                    _status.value = "Syncing ${i + 1} of ${wanted.size}\u2026"
+                }
                 try {
                     pull(playlist)
                 } catch (e: CancellationException) {
@@ -511,8 +529,8 @@ object SpotifySync {
 
     /** The YouTube songs for [tracks]; only songs not met before are searched for. */
     private suspend fun match(tracks: List<SpotifyTrack>): List<Song> = coroutineScope {
-        tracks.filter { known(it.id) == null && it.id !in unfound }.distinctBy { it.id }.chunked(24).forEach { batch ->
-            batch.chunked(4).forEach { few ->
+        tracks.filter { known(it.id) == null && it.id !in unfound }.distinctBy { it.id }.chunked(40).forEach { batch ->
+            batch.chunked(8).forEach { few ->
                 few.map { track ->
                     async {
                         val song = find(track)

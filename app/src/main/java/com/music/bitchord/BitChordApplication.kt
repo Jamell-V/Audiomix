@@ -250,6 +250,7 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory, Configu
             // one to hand — see SpotifyToken's doc for why.
             SpotifyToken.init(this)
             com.music.bitchord.data.SpotifySync.init(this)
+            com.music.bitchord.data.SpotifyContent.init(this)
             // Initialize LastFM with saved settings if available
             initLastfm()
         }

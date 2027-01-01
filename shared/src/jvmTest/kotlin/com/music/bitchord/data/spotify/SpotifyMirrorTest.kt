@@ -39,6 +39,16 @@ class SpotifyMirrorTest {
     }
 
     @Test
+    fun homeRowsAreRead() {
+        val json = """{"data":{"home":{"sectionContainer":{"sections":{"items":[{"data":{"title":{"transformedLabel":"Made for you"}},
+            "sectionItems":{"items":[{"content":{"data":{"uri":"spotify:playlist:p1","name":"Mix","images":{"items":[]}}}},
+            {"content":{"data":{"uri":"spotify:artist:a1","profile":{"name":"Ayo Maff"}}}}]}}]}}}}}"""
+        val shelf = parseHomeShelves(Json.parseToJsonElement(json).jsonObject).single()
+        assertEquals("Made for you", shelf.title)
+        assertEquals(listOf("playlist", "artist"), shelf.cards.map { it.kind })
+    }
+
+    @Test
     fun searchAnswersAreRead() {
         val json = """{"data":{"searchV2":{"tracksV2":{"items":[{"item":{"data":{"uri":"spotify:track:abc",
             "name":"Dealer","artists":{"items":[{"profile":{"name":"Ayo Maff"}}]},

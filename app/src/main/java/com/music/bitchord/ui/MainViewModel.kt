@@ -130,7 +130,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val signedIn: StateFlow<Boolean> = _signedIn.asStateFlow()
 
     private val _home = MutableStateFlow<UiState<List<HomeShelf>>>(UiState.Loading)
-    val home: StateFlow<UiState<List<HomeShelf>>> = _home.asStateFlow()
+    /** Audiomix: Spotify's rows stand in for YouTube Music's while "Use Spotify content" is on. */
+    val home: StateFlow<UiState<List<HomeShelf>>> = combine(
+        _home,
+        com.music.bitchord.data.SpotifyContent.on,
+        com.music.bitchord.data.SpotifyContent.shelves,
+        com.music.bitchord.data.spotify.LocalPlaylistStore.playlists,
+    ) { own, on, spotify, _ ->
+        val content = com.music.bitchord.data.SpotifyContent
+        if (on && spotify.isNotEmpty()) UiState.Success(content.home(spotify)) else own
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, _home.value)
 
     /**
      * Token for the next page of Home shelves; null once there's nothing
@@ -3165,6 +3174,19 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 it.browseId == browseId && it.songs is UiState.Loading
             } == true
         ) return
+        // Audiomix: a Spotify album or artist opens as the same one in this app's catalogue.
+        val isAlbum = browseId.startsWith(com.music.bitchord.data.SpotifyContent.ALBUM_PREFIX)
+        if (isAlbum || browseId.startsWith(com.music.bitchord.data.SpotifyContent.ARTIST_PREFIX)) {
+            viewModelScope.launch {
+                val credit = if (isAlbum) subtitle else ""
+                val found = YtMusicRepository.search(
+                    "$title $credit".trim(),
+                    if (isAlbum) SearchFilter.ALBUMS else SearchFilter.ARTISTS,
+                ).getOrNull()?.filterIsInstance<SearchResult.Browse>()?.firstOrNull()?.item ?: return@launch
+                openDetail(found.browseId, found.title, found.subtitle, found.thumbnailUrl, found.type)
+            }
+            return
+        }
         if (browseId.startsWith(SPOTIFY_PAGE_PREFIX)) {
             openSpotifyPage(browseId, title, subtitle, thumbnailUrl)
             return

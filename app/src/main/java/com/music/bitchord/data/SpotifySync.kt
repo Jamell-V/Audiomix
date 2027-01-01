@@ -83,12 +83,15 @@ object SpotifySync {
      * in all, playback's among them, so this stays well under that: a tapped song must
      * never wait behind the syncing.
      */
-    private const val SEARCHES = 2
+    private const val SEARCHES = 1
     /**
      * The least time between two of the sync's searches. Google blocks a network that
      * searches in bulk, which stops the music as well as the syncing.
      */
     private const val SEARCH_GAP_MS = 1_200L
+
+    /** While the app is on screen the search is slower still, so that pages and songs have the network. */
+    private const val ON_SCREEN_GAP_MS = 5_000L
     private const val BLOCKED_UNTIL = "blocked_until"
     private const val BLOCKS = "blocks"
     /** The first wait after being told to stop; doubled each time it happens again. */
@@ -167,7 +170,9 @@ object SpotifySync {
     private suspend fun <T> paced(search: suspend () -> Result<T>): T {
         pace.withLock {
             if (blocked()) throw Blocked()
-            delay((searchedAt + SEARCH_GAP_MS - System.currentTimeMillis()).coerceIn(0L, SEARCH_GAP_MS))
+            val onScreen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            val gap = if (onScreen) ON_SCREEN_GAP_MS else SEARCH_GAP_MS
+            delay((searchedAt + gap - System.currentTimeMillis()).coerceIn(0L, gap))
             searchedAt = System.currentTimeMillis()
         }
         return search().getOrElse { e ->
@@ -205,6 +210,7 @@ object SpotifySync {
         prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         _auto.value = prefs.getBoolean(AUTO, true)
         runCatching { loadMatches() }
+        scope.launch { runCatching { mendCovers() } }
         scope.launch(Dispatchers.Main) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(
                 LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_START) wake.trySend(Unit) },
@@ -437,17 +443,38 @@ object SpotifySync {
         val ids = spotify.mapTo(HashSet()) { it.videoId }
         val tracks = spotify.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
         // Only songs that can play are ever listed: one still being looked for appears once found.
-        val ready = spotify.filterNot { it.isUnresolvedSpotify }
-        val rest = own.filter {
+        val known = own.associateBy { it.videoId }
+        val ready = spotify.filterNot { it.isUnresolvedSpotify }.map { known[it.videoId] ?: whole(it) }
+        val rest = own.map(::whole).filter {
             !it.isUnresolvedSpotify && it.videoId !in ids && trackOf(it.videoId).let { id -> id == null || id !in tracks }
         }
         // Until all are found, the listener's own likes keep their place at the top.
         if (spotify.any { it.isMatchPending }) {
-            val mine = own.filterNot { it.isUnresolvedSpotify }
+            val mine = own.filterNot { it.isUnresolvedSpotify }.map(::whole)
             val shown = mine.mapTo(HashSet()) { it.videoId }
             return mine + ready.filter { it.videoId !in shown }
         }
         return ready + rest
+    }
+
+    /** A song saved without its cover is given its video's picture, and its artist's plain name. */
+    private fun whole(song: Song): Song {
+        if (!song.thumbnailUrl.isNullOrBlank() || !Regex("[A-Za-z0-9_-]{11}").matches(song.videoId)) return song
+        return song.copy(
+            thumbnailUrl = "https://i.ytimg.com/vi/${song.videoId}/hqdefault.jpg",
+            artist = song.artist.removeSuffix(" - Topic"),
+        )
+    }
+
+    /** Mends the copies already saved without a cover. */
+    private fun mendCovers() {
+        LocalPlaylistStore.mirrorAll(
+            LocalPlaylistStore.playlists.value.mapNotNull { copy ->
+                if (!copy.id.startsWith(PLAYLIST_PREFIX)) return@mapNotNull null
+                val songs = copy.songs.map(::whole)
+                if (songs == copy.songs) null else copy.copy(songs = songs)
+            },
+        )
     }
 
     private fun spotifyTrack(song: Song): SpotifyTrack {
@@ -1164,7 +1191,8 @@ object SpotifySync {
         val link = links["local:$copyId"] ?: return
         val old = copy.songs.filter { trackOf(it.videoId) == id }.mapTo(HashSet()) { it.videoId }
         val rest = copy.songs.filterNot { it.videoId in old }
-        val song = if (liked) known(id) else null
+        // The app's own copy of it if there is one, so that it keeps its cover.
+        val song = if (liked) known(id)?.let(::whole) else null
         if (liked && song == null) return
         link.videos = link.videos - old + listOfNotNull(song?.videoId)
         link.tracks = if (liked) link.tracks + id else link.tracks - id
@@ -1193,7 +1221,7 @@ object SpotifySync {
         }
         val found = SpotifyLibrary.search("$title ${author.removeSuffix(" - Topic")}")
         val track = SpotifyMirror.sameSong(title, author, found) ?: return null
-        remember(track.id, song.copy(title = title, artist = author))
+        remember(track.id, whole(song.copy(title = title, artist = author)))
         saveMatches()
         return track.id
     }
@@ -1205,7 +1233,7 @@ object SpotifySync {
                 val o = array.getJSONObject(i)
                 fun text(key: String) = o.optString(key).takeIf { it.isNotBlank() }
                 tracksByVideo[o.getString("v")] = o.getString("s")
-                matches[o.getString("s")] = Song(
+                matches[o.getString("s")] = whole(Song(
                     videoId = o.getString("v"),
                     title = o.optString("t"),
                     artist = o.optString("a"),
@@ -1214,7 +1242,7 @@ object SpotifySync {
                     artistId = text("ai"),
                     albumId = text("li"),
                     albumName = text("ln"),
-                )
+                ))
             }
         }
     }

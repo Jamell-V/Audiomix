@@ -19,6 +19,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.FormatListBulleted
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.Notes
+import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.CircularProgressIndicator
@@ -32,8 +36,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.layout.ContentScale
-import coil3.compose.AsyncImage
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -224,7 +226,6 @@ internal fun highlightsAtStart(context: Context) {
  * An episode's or chapter's summary, chapters, best moments and notes under tabs. Without an
  * [episode] it is about the whole book, from what the model knows of it.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
     val context = LocalContext.current.applicationContext
@@ -242,32 +243,20 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
     val soft = ink.copy(alpha = 0.68f)
     val got = made[id]
     val doing = working[id]
-    Column(Modifier.fillMaxWidth().padding(top = 8.dp).animateContentSize()) {
-        if (episode == null) Text("About this book", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
-        else {
-            val tabs = listOf("Summary", "Chapters", "Moments", "Notes", "Read more")
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                tabs.forEachIndexed { i, name ->
-                    Column(Modifier.width(IntrinsicSize.Max).clickable { tab = i }.padding(top = 8.dp)) {
-                        Text(name, color = if (tab == i) ink else soft, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(7.dp))
-                        Box(Modifier.fillMaxWidth().height(3.dp).clip(CircleShape).background(if (tab == i) Lilac else Color.Transparent))
-                    }
-                }
-            }
-        }
+    Column(Modifier.fillMaxWidth().padding(top = 16.dp).animateContentSize()) {
+        if (episode == null) Text("About this book", color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 8.dp))
+        Sections(if (episode == null) listOf(0, 3) else listOf(0, 1, 2, 3, 4), tab, ink, soft) { tab = it }
         Column(Modifier.padding(horizontal = 16.dp).padding(top = 8.dp)) {
-            if (tab == 3 && episode != null) {
-                Text(episode.about.ifBlank { "No show notes for this episode." }, color = soft, fontSize = 14.sp, lineHeight = 21.sp)
+            if (tab == 4 && episode != null) {
+                Text(episode.about.ifBlank { "No show notes for this episode." }, color = soft, fontSize = 14.sp, lineHeight = 21.sp, modifier = Modifier.padding(top = 8.dp))
                 return@Column
             }
-            if (tab == 4 && episode != null) {
+            if (tab == 3) {
                 ReadMore(show, episode, got?.topics.orEmpty(), ink, soft)
                 return@Column
             }
             if (key.isBlank()) {
                 KeyField(ink, soft)
-                if (episode == null) ReadMore(show, null, got?.topics.orEmpty(), ink, soft)
                 return@Column
             }
             if (doing != null) Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -299,7 +288,29 @@ internal fun HighlightsCard(show: PodcastShow, episode: PodcastEpisode?) {
                 },
                 color = soft, fontSize = 11.sp, modifier = Modifier.padding(top = 14.dp, bottom = 8.dp),
             )
-            if (episode == null) ReadMore(show, null, got?.topics.orEmpty(), ink, soft)
+        }
+    }
+}
+
+private val tabNames = listOf("Summary", "Chapters", "Moments", "Articles", "Notes")
+private val tabIcons = listOf(
+    Icons.Rounded.AutoAwesome, Icons.AutoMirrored.Rounded.FormatListBulleted, Icons.Rounded.FormatQuote,
+    Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Rounded.Notes,
+)
+
+/** An even row of sections, each an icon over its name. */
+@Composable
+private fun Sections(shown: List<Int>, selected: Int, ink: Color, soft: Color, onPick: (Int) -> Unit) = Row(
+    Modifier.fillMaxWidth().padding(horizontal = 12.dp).clip(RoundedCornerShape(22.dp)).background(ink.copy(alpha = 0.06f)).padding(4.dp),
+) {
+    shown.forEach { i ->
+        val on = i == selected
+        Column(
+            Modifier.weight(1f).clip(cardShape).background(if (on) Lilac.copy(alpha = 0.30f) else Color.Transparent).clickable { onPick(i) }.padding(vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Icon(tabIcons[i], null, tint = if (on) ink else soft, modifier = Modifier.size(20.dp))
+            Text(tabNames[i], color = if (on) ink else soft, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, softWrap = false, modifier = Modifier.padding(top = 5.dp))
         }
     }
 }
@@ -650,77 +661,3 @@ private fun file(context: Context, id: String): File {
 
 private fun read(context: Context, id: String): Summary? =
     file(context, id).takeIf { it.exists() }?.let { parse(it.readText()) }
-
-/** One Wikipedia article. */
-private class Reading(val title: String, val about: String, val url: String, val art: String?)
-
-private val readings = mutableStateMapOf<String, List<Reading>>()
-
-private fun wikipedia(query: String): Reading? {
-    val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1" +
-        "&prop=pageimages%7Cdescription%7Cinfo&inprop=url&pithumbsize=200&gsrsearch=" + Uri.encode(query.take(200))
-    val request = Request.Builder().url(url).header("User-Agent", "Audiomix (https://github.com/Jamell-V/Audiomix)").build()
-    return client.newCall(request).execute().use { res ->
-        if (!res.isSuccessful) error("Wikipedia said ${res.code}")
-        val pages = JSONObject(res.body?.string().orEmpty()).optJSONObject("query")?.optJSONObject("pages") ?: return null
-        val page = pages.optJSONObject(pages.keys().next()) ?: return null
-        Reading(page.optString("title"), page.optString("description"), page.optString("fullurl"), page.optJSONObject("thumbnail")?.optString("source"))
-    }
-}
-
-/** Where to read further: Wikipedia on what is talked about, then articles, news and research. */
-@Composable
-private fun ReadMore(show: PodcastShow, episode: PodcastEpisode?, topics: List<String>, ink: Color, soft: Color) {
-    val context = LocalContext.current
-    val book = episode == null || show.genre == "Audiobook"
-    val queries = remember(show.id, episode?.audio, topics) {
-        val main = if (book) listOf(show.title, show.author) else if (topics.isEmpty()) listOf(show.title, episode!!.title) else listOf(show.title)
-        (topics.take(5) + main).filter { it.isNotBlank() }.distinct()
-    }
-    val found by produceState(readings[queries.joinToString("|")], queries) {
-        val name = queries.joinToString("|")
-        value = readings[name]
-        if (value == null) value = withContext(Dispatchers.IO) {
-            val answers = queries.map { runCatching { wikipedia(it) } }
-            // A list is kept only when Wikipedia was reached.
-            val list = answers.mapNotNull { it.getOrNull() }.distinctBy { it.url }
-            if (answers.any { it.isSuccess }) readings[name] = list
-            list
-        }
-    }
-    fun open(url: String) {
-        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-    }
-    val subject = if (book) "${show.title} ${show.author}" else topics.firstOrNull() ?: episode!!.title
-    Text("On Wikipedia", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 14.dp))
-    val list = found
-    if (list == null) Text("Finding articles", color = soft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-    else if (list.isEmpty()) Text("No Wikipedia article came up. Try the searches below.", color = soft, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
-    list?.forEach { article ->
-        Row(
-            Modifier.fillMaxWidth().padding(top = 10.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).clickable { open(article.url) }.padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(Modifier.size(56.dp).clip(RoundedCornerShape(12.dp)).background(Lilac.copy(alpha = 0.22f)), contentAlignment = Alignment.Center) {
-                Text(article.title.take(1), color = ink, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                if (article.art != null) AsyncImage(article.art, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            }
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(article.title, color = ink, fontSize = 15.sp, lineHeight = 20.sp, fontWeight = FontWeight.Bold)
-                if (article.about.isNotBlank()) Text(article.about, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-            }
-        }
-    }
-    Text("More on the web", color = ink, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 18.dp))
-    listOf(
-        "Articles" to "https://www.google.com/search?q=",
-        "News coverage" to "https://news.google.com/search?q=",
-        "Research papers" to "https://scholar.google.com/scholar?q=",
-    ).forEach { (name, search) ->
-        Column(Modifier.fillMaxWidth().padding(top = 10.dp).clip(cardShape).background(ink.copy(alpha = 0.06f)).clickable { open(search + Uri.encode(subject)) }.padding(14.dp)) {
-            Text(name, color = ink, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text(subject, color = soft, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 2.dp))
-        }
-    }
-    Spacer(Modifier.height(12.dp))
-}

@@ -6,9 +6,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        ref: ['4a5277fc4', '08e30b091']
+        ref: ['4a5277fc4', '08e30b091', 'f07f45961']
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -34,11 +34,5 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           script: bash .github/probe/phone.sh
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: phone-${{ matrix.ref }}
-          path: |
-            play.png
-            play.log

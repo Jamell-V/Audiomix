@@ -133,6 +133,27 @@ object SpotifyLibrary {
         collected
     }
 
+    /**
+     * A test: asks once for the real Wrapped, from the private address Spotify's own apps
+     * were seen using in 2021, and says what came back. No token is in the answer.
+     */
+    suspend fun wrappedProbe(): String = withContext(Dispatchers.IO) {
+        val headers = authHeaders() + ("Accept" to "*/*")
+        val request = Request.Builder()
+            .url("https://spclient.wg.spotify.com/campaigns-service/v1/campaigns/wrapped/consumer")
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .header("spotify-app-version", APP_VERSION)
+            .build()
+        Http.client.newCall(request).execute().use { response ->
+            val bytes = response.body?.bytes() ?: ByteArray(0)
+            // The answer is binary; the readable runs in it say what it holds.
+            val words = Regex("[ -~]{4,}").findAll(String(bytes, Charsets.ISO_8859_1))
+                .map { it.value }.distinct().joinToString("\n").take(3000)
+            "Answer: ${response.code}\nType: ${response.header("Content-Type") ?: "none"}\nSize: ${bytes.size} bytes" +
+                if (words.isEmpty()) "" else "\n\n$words"
+        }
+    }
+
     private fun playlistPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyPlaylist>, Int, Int> {
         val variables = libraryVariables("Playlists", offset)
         return parsePlaylistPage(gql("libraryV3", LIBRARY, variables, headers))

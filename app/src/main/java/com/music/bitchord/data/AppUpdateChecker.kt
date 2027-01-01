@@ -217,7 +217,6 @@ object AppUpdateChecker {
                 if (!response.isSuccessful) null else response.body?.string()
             } ?: return@runCatching checkWithoutApi()
             // Audiomix: the newest version, so that one update brings the app all the way up.
-            // "What's new" still tells what every version in between changed.
             val release = (json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonArray ?: return@runCatching)
                 .mapNotNull { it as? JsonObject }
                 .filter { next ->

@@ -981,13 +981,6 @@ private fun BitChordApp(
     val homeLoadingMore by viewModel.homeLoadingMore.collectAsStateWithLifecycle()
     val homeRecentlyPlayedLoading by viewModel.homeRecentlyPlayedLoading.collectAsStateWithLifecycle()
     val topPicks by viewModel.topPicks.collectAsStateWithLifecycle()
-    // Audiomix: with "Use Spotify content" on, Home's own cards are filled from Spotify too.
-    val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
-    val spotifyCopies by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
-    val spotifyLiked = remember(spotifyContent, spotifyCopies) {
-        if (spotifyContent) com.music.bitchord.data.SpotifyContent.likedSongs().shuffled(java.util.Random(java.time.LocalDate.now().toEpochDay())) else emptyList()
-    }
-    LaunchedEffect(spotifyContent) { com.music.bitchord.data.SpotifyContent.refresh() }
     val topPicksLoading by viewModel.topPicksLoading.collectAsStateWithLifecycle()
 
     val updateAvailable by viewModel.updateAvailable.collectAsStateWithLifecycle()
@@ -1831,17 +1824,7 @@ private fun BitChordApp(
     ) {
         // A Spotify page lists songs it has not found on YouTube Music yet (or
         // never will); those can't be queued, so play the rest in their order.
-        val tapped = allSongs.getOrNull(allIndex)
-        if (tapped?.isUnresolvedSpotify == true) {
-            // One still waiting on the sync is found now and then played.
-            if (tapped.videoId.startsWith(com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX)) scope.launch {
-                val found = com.music.bitchord.data.SpotifySync.playable(allSongs, allIndex)
-                if (found.getOrNull(allIndex)?.isUnresolvedSpotify == false) {
-                    playFrom(found, allIndex, source, boundedContext, continuationToken)
-                }
-            }
-            return
-        }
+        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++
@@ -3700,12 +3683,7 @@ private fun BitChordApp(
                                 contentPadding = listPadding,
                             )
                         } else if (pageRoute == AppRoute.Replay) {
-                            if (spotifyContent) com.music.bitchord.ui.screens.SpotifyWrappedScreen(
-                                contentPadding = listPadding,
-                                onOpen = { playlist ->
-                                    viewModel.openDetail(SPOTIFY_PAGE_PREFIX + playlist.id, playlist.name, playlist.owner.orEmpty(), playlist.imageUrl)
-                                },
-                            ) else com.music.bitchord.ui.replay.MiniReplayScreen(
+                            com.music.bitchord.ui.replay.MiniReplayScreen(
                                 contentPadding = listPadding,
                                 listState = replayListState,
                                 onPlaySong = { song -> playRadio(song, QueueSource(replayLabel, PlaybackSourceType.REPLAY)) },
@@ -4149,17 +4127,17 @@ private fun BitChordApp(
                                 // Neither shelf is drawn without its callback.
                                 // Audiomix: Morning picks take Top Picks' place.
                                 onTopPickClick = null,
-                                aiMixSongs = if (spotifyContent) spotifyLiked.take(30) else aiMixSongs,
-                                aiPicks = if (spotifyContent) spotifyLiked.take(30) else aiPicks,
+                                aiMixSongs = aiMixSongs,
+                                aiPicks = aiPicks,
                                 aiMixLoading = aiMixLoading,
                                 aiMixNote = aiMixNote,
-                                onAiMixPlay = { playAiQueue(if (spotifyContent) spotifyLiked.take(30) else aiMixSongs, it) },
-                                deckSongs = if (spotifyContent) emptyList() else freshDeck.songs, deckYears = freshDeck.years,
+                                onAiMixPlay = { playAiQueue(aiMixSongs, it) },
+                                deckSongs = freshDeck.songs, deckYears = freshDeck.years,
                                 onDeckPlay = { playAiQueue(freshDeck.songs, it) }, onDeckMore = freshDeck::load, onDeckWarm = freshDeck::warm,
-                                onAiPickPlay = { playAiQueue(if (spotifyContent) spotifyLiked.take(30) else aiPicks, it) },
+                                onAiPickPlay = { playAiQueue(aiPicks, it) },
                                 onPlaySongs = { list, i -> playAiQueue(list, i) },
                                 onOpenArtist = { id, name -> viewModel.openDetail(id, name, "Artist", null, BrowseType.ARTIST) },
-                                yearInMusic = yearInMusic.takeUnless { spotifyContent },
+                                yearInMusic = yearInMusic,
                                 // Straight into the story of your year, as Replay opens it.
                                 onYearClick = { if (replayYear != null) yearStoryOpen = true else navigator.push(AppRoute.Replay) },
                                 onOpenPlayer = if (reducePlayerMotion) {

@@ -4721,9 +4721,6 @@ class PlaybackService : MediaLibraryService() {
      */
     private val recoveries = mutableMapOf<String, Int>()
 
-    /** Audiomix: where each song last failed, so one that has since played on starts its count again. */
-    private val failedAt = mutableMapOf<String, Long>()
-
     /**
      * The track [recoverFrom] is about to seek-and-prepare, so that the
      * transition its own retry may fire can be told from the queue moving on or
@@ -4896,8 +4893,6 @@ class PlaybackService : MediaLibraryService() {
         val uri = item.localConfiguration?.uri
         val position = player.currentPosition.coerceAtLeast(0L)
         if (retryDroppedConnection(error, mediaId, position)) return
-        if (position - (failedAt[mediaId] ?: position) >= 30_000L) recoveries.remove(mediaId)
-        failedAt[mediaId] = position
         val attempts = recoveries.getOrDefault(mediaId, 0) + 1
         recoveries[mediaId] = attempts
         TrackLog.w(
@@ -4976,8 +4971,7 @@ class PlaybackService : MediaLibraryService() {
         // spent — see [skipReason]. Read here rather than after the delay below,
         // because the seek-and-prepare of an unrelated recovery could move the
         // player on in between.
-        // Audiomix: a song that dies in its first seconds never really started either.
-        val neverStarted = audibleMediaId != mediaId || position < 10_000L
+        val neverStarted = audibleMediaId != mediaId
         if (verdict != null) {
             TrackLog.w("BitChord", "$mediaId cannot be played: $verdict", about = mediaId)
         } else if (givingUp) {
@@ -5040,21 +5034,14 @@ class PlaybackService : MediaLibraryService() {
                 // just recovered to land on the same refusal.
                 QualityUpgrade.refuseUpgrades(videoId)
             }
-        uri?.getQueryParameter("v")?.let { videoId ->
-            StreamChoice.forget(videoId)
-            // Audiomix: never retry on the address that just failed; from the second
-            // failure, ask a different way for it.
-            StreamResolver.forget(videoId, distrust = attempts >= 2)
-        }
+        uri?.getQueryParameter("v")?.let(StreamChoice::forget)
         // Read now, not after the delay: it describes the failure, and the
         // connection may be back by then.
-        // Audiomix: whole saved copies are kept for the first retry only. One that fails
-        // twice is bad, and keeping it made the song restart from the same broken bytes.
-        val networkFault = isNetworkFault(error) && (attempts == 1 || AudioCache.isOffline())
+        val networkFault = isNetworkFault(error)
         scope.launch(TrackLog.about(mediaId)) {
             // Long enough for the released source to let go of the cache keys
             // about to be removed, short enough to read as a stutter.
-            delay(RECOVERY_DELAY_MS * attempts)
+            delay(RECOVERY_DELAY_MS)
             uri?.let { withContext(Dispatchers.IO) { AudioCache.discard(it, keepComplete = networkFault) } }
             // The bytes go even when nothing is going to be prepared after
             // them. A half-filled entry whose owner has just been forgotten is
@@ -5070,16 +5057,8 @@ class PlaybackService : MediaLibraryService() {
                 // the outside that is indistinguishable from a hung app — which
                 // is what the report describes and what "it was stuck on my
                 // phone too" means. Moving on is the only honest answer.
-                val reason = skipReason(verdict, error, neverStarted, attempts)
-                withContext(Dispatchers.Main) {
-                    if (reason != null) {
-                        skipPastUnplayable(mediaId, reason)
-                    } else {
-                        // Audiomix: stopped for good, so the button says so.
-                        this@PlaybackService.player?.takeIf { it.currentMediaItem?.mediaId == mediaId }?.pause()
-                        // The next tap on play starts with all its tries again.
-                        recoveries.remove(mediaId)
-                    }
+                skipReason(verdict, error, neverStarted, attempts)?.let { reason ->
+                    withContext(Dispatchers.Main) { skipPastUnplayable(mediaId, reason) }
                 }
                 return@launch
             }
@@ -9425,10 +9404,6 @@ class PlaybackService : MediaLibraryService() {
                 cast.play()
                 return
             }
-            // Audiomix: after a failure the player is idle, and play alone did nothing.
-            if (playbackState == Player.STATE_IDLE && mediaItemCount > 0) {
-                super.prepare()
-            }
             super.play()
         }
 
@@ -11011,7 +10986,7 @@ class PlaybackService : MediaLibraryService() {
         const val DURATION_SETTLE_MS = 8_000L
 
         /** How many times one track is picked up off the floor — see [recoverFrom]. */
-        const val MAX_RECOVERIES = 5
+        const val MAX_RECOVERIES = 2
 
         /**
          * How many tracks in a row may be skipped for a plain playback error

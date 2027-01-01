@@ -63,8 +63,25 @@ fun SpotifyLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val cookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val auto by com.music.bitchord.data.SpotifySync.auto.collectAsStateWithLifecycle()
-    val syncStatus by com.music.bitchord.data.SpotifySync.status.collectAsStateWithLifecycle()
+    var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var syncStatus by remember { mutableStateOf<String?>(null) }
+    val syncScope = androidx.compose.runtime.rememberCoroutineScope()
+
+    LaunchedEffect(cookie) {
+        if (cookie.isBlank()) {
+            playlists = emptyList()
+            error = null
+            return@LaunchedEffect
+        }
+        loading = true
+        error = null
+        runCatching { SpotifyLibrary.playlists() }
+            .onSuccess { playlists = it }
+            .onFailure { error = it.message }
+        loading = false
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -108,57 +125,98 @@ fun SpotifyLibraryScreen(
                 }
             }
         } else {
-            item {
-                Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp)) {
-                    SpotifySyncProgress()
-                    Text(
-                        text = if (!auto) "Syncing is off" else syncStatus ?: "Syncing by itself",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 20.dp),
-                    )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "Sync",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.weight(1f),
-                        )
-                        androidx.compose.material3.Switch(
-                            checked = auto,
-                            onCheckedChange = { com.music.bitchord.data.SpotifySync.setAuto(it) },
-                        )
+            if (loading) {
+                item {
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
                     }
-                    if (auto) {
-                        Spacer(Modifier.height(20.dp))
-                        Button(
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
-                            onClick = { com.music.bitchord.data.SpotifySync.refresh() },
-                        ) { Text("Refresh") }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    OutlinedButton(
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                        onClick = {
-                            com.music.bitchord.data.SpotifyContent.set(false)
-                            AppSettings.setSpotifySpdcToken("")
-                            com.music.bitchord.auth.clearSpotifyWebSession()
-                        },
-                    ) { Text("Disconnect Spotify") }
                 }
+            }
+            item {
+                // Audiomix: everything from Spotify in one tap.
+                Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
+                    Button(
+                        enabled = syncStatus?.endsWith("\u2026") != true,
+                        onClick = {
+                            syncScope.launch {
+                                syncStatus = "Starting\u2026"
+                                syncStatus = runCatching {
+                                    com.music.bitchord.data.AudiomixSync.syncSpotify { syncStatus = "$it\u2026" }
+                                }.fold(
+                                    onSuccess = { "Done \u00B7 $it playlists brought over" },
+                                    onFailure = { "Sync stopped: ${it.message ?: "try again"}" },
+                                )
+                            }
+                        },
+                    ) { Text("Sync everything to Audiomix") }
+                    Text(
+                        text = syncStatus ?: "Copies every playlist, and likes your Spotify Liked Songs here",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),
+                    )
+                }
+            }
+            error?.let { message ->
+                item {
+                    Text(
+                        text = message,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+                    )
+                }
+            }
+            items(playlists, key = { it.id }) { item ->
+                LibraryRow(
+                    title = item.name,
+                    subtitle = item.owner.orEmpty(),
+                    imageUrl = item.imageUrl,
+                    onClick = { onOpenPlaylist(item) },
+                )
             }
         }
     }
 }
 
-/** A bar that fills as Spotify syncs; nothing when it is not syncing. */
 @Composable
-internal fun SpotifySyncProgress(modifier: Modifier = Modifier) {
-    val progress by com.music.bitchord.data.SpotifySync.progress.collectAsStateWithLifecycle()
-    progress?.let { done ->
-        androidx.compose.material3.LinearProgressIndicator(
-            progress = { done },
-            modifier = modifier.fillMaxWidth().height(8.dp),
+private fun LibraryRow(
+    title: String,
+    subtitle: String,
+    imageUrl: String?,
+    onClick: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .appear()
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        AsyncImage(
+            model = imageUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(52.dp).clip(com.music.bitchord.ui.artCorner(8)).glassOver(com.music.bitchord.ui.artCorner(8)),
         )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (subtitle.isNotBlank()) {
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

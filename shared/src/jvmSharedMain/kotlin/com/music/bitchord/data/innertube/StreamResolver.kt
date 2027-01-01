@@ -77,18 +77,6 @@ object StreamResolver {
         recent.clear()
     }
 
-    /**
-     * Audiomix: forgets the address for one song. With [distrust], the client that gave it
-     * is passed over for this song, so the next address comes another way.
-     */
-    fun forget(videoId: String, distrust: Boolean = false) {
-        val url = recent.remove(videoId)?.url ?: return
-        if (distrust) {
-            PrismDirect.onRefused(url)
-            InnerTubeXResolver.onRefused(url)
-        }
-    }
-
     private const val TAG = "BitChord"
 
     /** Past this, an extractor fetch is worth flagging rather than just noting. */

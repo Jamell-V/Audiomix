@@ -420,8 +420,7 @@ fun SettingsScreen(
     val backupScope = rememberCoroutineScope()
     // Audiomix: bringing music in from Spotify and other YouTube Music apps.
     var otherAppStatus by remember { mutableStateOf<String?>(null) }
-    val spotifySyncStatus by com.music.bitchord.data.SpotifySync.status.collectAsStateWithLifecycle()
-    val spotifyAuto by com.music.bitchord.data.SpotifySync.auto.collectAsStateWithLifecycle()
+    var spotifySyncStatus by remember { mutableStateOf<String?>(null) }
     val spotifyCookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val otherAppPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -2412,21 +2411,33 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Bring your music") {
-            row("Spotify", "spotify", "sync", "playlists", "liked", "disconnect") {
+            row("Spotify", "spotify", "sync", "import", "playlists", "liked") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.Sync,
                     title = "Spotify",
-                    subtitle = when {
-                        spotifyCookie.isBlank() -> "Sign in"
-                        !spotifyAuto -> "Syncing off"
-                        else -> spotifySyncStatus ?: "Syncing"
-                    },
+                    subtitle = if (spotifyCookie.isBlank()) "Sign in to bring your playlists and Liked Songs"
+                    else "Signed in \u00B7 open your Spotify playlists",
                     onClick = { com.music.bitchord.data.AudiomixSync.openSpotify?.invoke() },
                 )
-                SpotifySyncProgress(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
-        }
-        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
+            if (spotifyCookie.isNotBlank()) row("Sync everything from Spotify", "spotify", "sync", "import", "all") {
+                SettingsRow(
+                    icon = Icons.Rounded.CloudSync,
+                    title = "Sync everything from Spotify",
+                    subtitle = spotifySyncStatus ?: "Every playlist copied over, and your Liked Songs liked here too",
+                    onClick = {
+                        if (spotifySyncStatus?.endsWith("\u2026") != true) backupScope.launch {
+                            spotifySyncStatus = "Starting\u2026"
+                            spotifySyncStatus = runCatching {
+                                com.music.bitchord.data.AudiomixSync.syncSpotify { spotifySyncStatus = "$it\u2026" }
+                            }.fold(
+                                onSuccess = { "Done \u00B7 $it playlists brought over" },
+                                onFailure = { "Spotify sync stopped: ${it.message ?: "try again"}" },
+                            )
+                        }
+                    },
+                )
+            }
             row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled,
@@ -2435,6 +2446,8 @@ fun SettingsScreen(
                     onClick = { otherAppPicker.launch(arrayOf("*/*")) },
                 )
             }
+        }
+        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
             val replayTitle = stringResource(R.string.replay)
             row(GONE, replayTitle, "stats", "history", "wrapped") {
                 SettingsRow(

@@ -4,13 +4,19 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.spotify.SpotifyLibrary
+import com.music.bitchord.data.spotify.SpotifyImporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.zip.ZipInputStream
 
 /**
- * Audiomix: bringing music in from elsewhere — the liked songs kept by other YouTube Music apps
+ * Audiomix: bringing music in from elsewhere — every Spotify playlist and the
+ * Spotify Liked Songs, and the liked songs kept by other YouTube Music apps
  * (Metrolist, InnerTune, OuterTune, ViMusic and their kin) in their backups.
  *
  * [save] and [like] are wired by the activity to the view model, so what comes
@@ -25,6 +31,33 @@ object AudiomixSync {
 
     /** Opens the Spotify page. */
     var openSpotify: (() -> Unit)? = null
+
+    /**
+     * Copies every Spotify playlist, Liked Songs first, matching each track on
+     * YouTube Music. Spotify's Liked Songs are liked on YouTube Music too.
+     */
+    suspend fun syncSpotify(onProgress: (String) -> Unit): Int = withContext(Dispatchers.IO) {
+        val playlists = SpotifyLibrary.playlists()
+        var done = 0
+        playlists.forEachIndexed { i, playlist ->
+            onProgress("Playlist ${i + 1} of ${playlists.size}: ${playlist.name}")
+            val tracks = runCatching { SpotifyLibrary.tracks(playlist.id) }.getOrDefault(emptyList())
+            if (tracks.isEmpty()) return@forEachIndexed
+            val songs = coroutineScope {
+                tracks.chunked(6).flatMap { chunk ->
+                    chunk.map { t -> async { runCatching { SpotifyImporter.matchTrack(t) }.getOrNull() } }.awaitAll()
+                }
+            }.filterNotNull().distinctBy { it.videoId }
+            if (songs.isEmpty()) return@forEachIndexed
+            val liked = playlist.id == SpotifyLibrary.LIKED_ID
+            withContext(Dispatchers.Main) {
+                save?.invoke(if (liked) "Liked Songs (Spotify)" else playlist.name, songs)
+                if (liked) songs.forEach { like?.invoke(it.videoId) }
+            }
+            done++
+        }
+        done
+    }
 
     /**
      * Reads the liked songs out of another YouTube Music app's backup (a zip

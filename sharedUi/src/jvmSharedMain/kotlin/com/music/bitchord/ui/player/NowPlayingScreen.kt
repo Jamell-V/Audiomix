@@ -2420,8 +2420,8 @@ fun NowPlayingScreen(
                     transport = {
                         TransportRow(
                             isPlaying = isPlaying || isLoading,
-                            // Audiomix: a spinner while the song is loading, as on the mini player.
-                            isLoading = isLoading,
+                            // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                             previousEnabled = !controlsLocked && (hasPrevious || pastRestartPoint),
                             nextEnabled = !controlsLocked && hasNext,
                             onPrevious = onPrevious,
@@ -2701,8 +2701,8 @@ fun NowPlayingScreen(
                             transport = {
                                 TransportRow(
                                     isPlaying = isPlaying || isLoading,
-                                    // Audiomix: a spinner while the song is loading, as on the mini player.
-                                    isLoading = isLoading,
+                                    // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                                     previousEnabled = !controlsLocked &&
                                         (hasPrevious || pastRestartPoint),
                                     nextEnabled = !controlsLocked && hasNext,
@@ -4721,8 +4721,8 @@ fun NowPlayingScreen(
                     val transport: @Composable () -> Unit = {
                         TransportRow(
                             isPlaying = isPlaying || isLoading,
-                            // Audiomix: a spinner while the song is loading, as on the mini player.
-                            isLoading = isLoading,
+                            // Audiomix: the play button never turns into a loading wheel.
+                            isLoading = false,
                             previousEnabled = !controlsLocked &&
                                 (hasPrevious || pastRestartPoint),
                             nextEnabled = !controlsLocked && hasNext,

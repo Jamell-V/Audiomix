@@ -652,11 +652,11 @@ private fun read(context: Context, id: String): Summary? =
     file(context, id).takeIf { it.exists() }?.let { parse(it.readText()) }
 
 /** One Wikipedia article. */
-private class Article(val title: String, val about: String, val url: String, val art: String?)
+private class Reading(val title: String, val about: String, val url: String, val art: String?)
 
-private val articles = mutableStateMapOf<String, List<Article>>()
+private val readings = mutableStateMapOf<String, List<Reading>>()
 
-private fun wikipedia(query: String): Article? {
+private fun wikipedia(query: String): Reading? {
     val url = "https://en.wikipedia.org/w/api.php?action=query&format=json&generator=search&gsrlimit=1" +
         "&prop=pageimages%7Cdescription%7Cinfo&inprop=url&pithumbsize=200&gsrsearch=" + Uri.encode(query.take(200))
     val request = Request.Builder().url(url).header("User-Agent", "Audiomix (https://github.com/Jamell-V/Audiomix)").build()
@@ -664,7 +664,7 @@ private fun wikipedia(query: String): Article? {
         if (!res.isSuccessful) error("Wikipedia said ${res.code}")
         val pages = JSONObject(res.body?.string().orEmpty()).optJSONObject("query")?.optJSONObject("pages") ?: return null
         val page = pages.optJSONObject(pages.keys().next()) ?: return null
-        Article(page.optString("title"), page.optString("description"), page.optString("fullurl"), page.optJSONObject("thumbnail")?.optString("source"))
+        Reading(page.optString("title"), page.optString("description"), page.optString("fullurl"), page.optJSONObject("thumbnail")?.optString("source"))
     }
 }
 
@@ -677,14 +677,14 @@ private fun ReadMore(show: PodcastShow, episode: PodcastEpisode?, topics: List<S
         val main = if (book) listOf(show.title, show.author) else if (topics.isEmpty()) listOf(show.title, episode!!.title) else listOf(show.title)
         (topics.take(5) + main).filter { it.isNotBlank() }.distinct()
     }
-    val found by produceState(articles[queries.joinToString("|")], queries) {
+    val found by produceState(readings[queries.joinToString("|")], queries) {
         val name = queries.joinToString("|")
-        value = articles[name]
+        value = readings[name]
         if (value == null) value = withContext(Dispatchers.IO) {
             val answers = queries.map { runCatching { wikipedia(it) } }
             // A list is kept only when Wikipedia was reached.
             val list = answers.mapNotNull { it.getOrNull() }.distinctBy { it.url }
-            if (answers.any { it.isSuccess }) articles[name] = list
+            if (answers.any { it.isSuccess }) readings[name] = list
             list
         }
     }

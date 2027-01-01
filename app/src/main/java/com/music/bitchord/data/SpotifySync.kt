@@ -510,10 +510,18 @@ object SpotifySync {
         extrasAt = 0L
         wake.trySend(Unit)
         scope.launch { runCatching { newLikes() } }
+        // "Refreshing" never stays up, even while a long pass already under way has to finish first.
+        val waiting = "Syncing your library"
+        val shown = scope.launch {
+            delay(10_000)
+            if (_status.value == "Refreshing") _status.value = syncText.takeIf { matching.isLocked } ?: waiting
+        }
         scope.launch {
             look(full = true)
-            // "Refreshing" never stays up: back to how far the long search is, or done.
-            if (_status.value == "Refreshing") _status.value = syncText.takeIf { matching.isLocked } ?: "Up to date"
+            shown.cancel()
+            if (_status.value == "Refreshing" || _status.value == waiting) {
+                _status.value = syncText.takeIf { matching.isLocked } ?: "Up to date"
+            }
         }
         scope.launch { matchRest() }
     }

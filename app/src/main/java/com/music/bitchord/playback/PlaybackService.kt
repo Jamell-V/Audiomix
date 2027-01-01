@@ -1213,6 +1213,8 @@ class PlaybackService : MediaLibraryService() {
             // session is currently pointed at.
             val exoPlayer = player ?: return
             if (state == Player.STATE_BUFFERING) watchStart(exoPlayer)
+            com.music.bitchord.data.SpotifySync.loadingSince =
+                if (state == Player.STATE_BUFFERING && exoPlayer.playWhenReady) System.currentTimeMillis() else 0L
             if (state == Player.STATE_ENDED) {
                 SleepTimer.cancel()
                 // The queue ran dry, so no transition will ever close the last

@@ -388,6 +388,7 @@ object SpotifySync {
                             searches.withPermit {
                                 // Many in a row failing is no connection: left for later.
                                 if (failures.get() >= GIVE_UP || !_auto.value) return@withPermit
+                                letPlaybackLoad()
                                 synchronized(tried) { tried += waitingSong.videoId }
                                 val track = spotifyTrack(waitingSong)
                                 try {
@@ -876,6 +877,30 @@ object SpotifySync {
             saveMatches()
         }
         tracks.mapNotNull { known(it.id) }
+    }
+
+    /** When the player began waiting for a song to load; 0 while it isn't. Searching holds off meanwhile. */
+    @Volatile
+    var loadingSince = 0L
+
+    private suspend fun letPlaybackLoad() {
+        // Not for ever: a player stuck loading with no connection must not stop the syncing.
+        while (loadingSince != 0L && System.currentTimeMillis() - loadingSince < 15_000L) delay(250)
+    }
+
+    /** The playable copy of a song still waiting for one, found now because it was tapped. */
+    suspend fun resolve(song: Song): Song? = withContext(Dispatchers.IO) {
+        val track = spotifyTrack(song)
+        try {
+            known(track.id) ?: find(track)?.also {
+                remember(track.id, it)
+                saveMatches()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     private fun known(trackId: String): Song? = synchronized(matches) { matches[trackId] }

@@ -156,6 +156,7 @@ import com.music.bitchord.data.model.SearchFilter
 import com.music.bitchord.data.model.SearchResult
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.isMatchPending
 import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.model.UiState
 import com.music.bitchord.data.model.withoutVideos
@@ -1831,7 +1832,18 @@ private fun BitChordApp(
     ) {
         // A Spotify page lists songs it has not found on YouTube Music yet (or
         // never will); those can't be queued, so play the rest in their order.
-        if (allSongs.getOrNull(allIndex)?.isUnresolvedSpotify == true) return
+        val tapped = allSongs.getOrNull(allIndex)
+        // One the syncing has not reached yet is found now, then played.
+        if (tapped?.isMatchPending == true) {
+            showQueueNotice("Finding this song\u2026")
+            scope.launch {
+                val found = com.music.bitchord.data.SpotifySync.resolve(tapped)
+                if (found == null) showQueueNotice("Couldn't find this song")
+                else playFrom(allSongs.toMutableList().also { it[allIndex] = found }, allIndex, source, boundedContext, continuationToken)
+            }
+            return
+        }
+        if (tapped?.isUnresolvedSpotify == true) return
         val songs = allSongs.filterNot { it.isUnresolvedSpotify }
         val index = songs.indexOf(allSongs.getOrNull(allIndex)).coerceAtLeast(0)
         playRequestGeneration++

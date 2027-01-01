@@ -232,6 +232,25 @@ object SpotifyLibrary {
         }
     }
 
+    /** Each playlist's revision, which changes with its songs or name. One request for all of them. */
+    suspend fun revisions(): Map<String, String> = withContext(Dispatchers.IO) {
+        val headers = authHeaders()
+        val path = rootlist(username ?: username(headers).also { username = it }).removeSuffix("/changes")
+        val request = Request.Builder()
+            .url("$PLAYLIST_SERVICE/$path?decorate=revision,length&from=0&length=500")
+            .apply { headers.forEach { (name, value) -> header(name, value) } }
+            .header("spotify-app-version", APP_VERSION)
+            .build()
+        Http.client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("Spotify playlist list failed (${response.code})")
+            parseRevisions(json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject)
+        }
+    }
+
+    /** Who is signed in, once asked. Forgotten when the account changes. */
+    @Volatile
+    var username: String? = null
+
     // Writing, as the web player does it and the Meld app sends it (GPL-3.0).
 
     /** The albums saved to the library. */
@@ -632,6 +651,18 @@ internal fun parseShows(items: List<kotlinx.serialization.json.JsonElement>, wra
         val name = data.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
         if (uri.startsWith("spotify:show:")) SpotifyShow(uri.substringAfterLast(":"), name) else null
     }
+
+/** The list of playlists as the playlist service writes it: entries, and beside each what is known of it. */
+internal fun parseRevisions(root: JsonObject): Map<String, String> {
+    val contents = root.obj("contents") ?: return emptyMap()
+    val items = contents.arr("items").orEmpty()
+    val about = contents.arr("metaItems").orEmpty()
+    return items.indices.mapNotNull { i ->
+        val uri = items[i].jsonObject.str("uri")?.takeIf { it.startsWith("spotify:playlist:") } ?: return@mapNotNull null
+        val revision = about.getOrNull(i)?.jsonObject?.str("revision") ?: return@mapNotNull null
+        uri.substringAfterLast(":") to revision
+    }.toMap()
+}
 
 /**
  * The widest source of an image's first entry. Spotify lists a playlist's

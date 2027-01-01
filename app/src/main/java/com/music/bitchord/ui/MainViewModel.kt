@@ -1661,6 +1661,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     init {
+        // Audiomix: an open playlist page changes as the playlist does, syncing included.
+        viewModelScope.launch {
+            com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect {
+                _detailStack.value.map { it.browseId }.filter { it.startsWith("local:playlist:") }.forEach(::reloadLocalDetail)
+            }
+        }
         // Audiomix: liked songs are quietly kept for offline.
         com.music.bitchord.download.LikedSaves.install(app)
         // Audiomix: and so is what you are likely to play next, for when there is no connection.

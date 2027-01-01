@@ -56,6 +56,13 @@ class SpotifyMirrorTest {
     }
 
     @Test
+    fun playlistRevisionsAreRead() {
+        val json = """{"contents":{"items":[{"uri":"spotify:start-group:1"},{"uri":"spotify:playlist:p1"}],
+            "metaItems":[{},{"revision":"abc","length":3}]}}"""
+        assertEquals(mapOf("p1" to "abc"), parseRevisions(Json.parseToJsonElement(json).jsonObject))
+    }
+
+    @Test
     fun searchAnswersAreRead() {
         val json = """{"data":{"searchV2":{"tracksV2":{"items":[{"item":{"data":{"uri":"spotify:track:abc",
             "name":"Dealer","artists":{"items":[{"profile":{"name":"Ayo Maff"}}]},

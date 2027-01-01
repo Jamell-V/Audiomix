@@ -49,6 +49,9 @@ data class SpotifyCard(val kind: String, val id: String, val title: String, val 
 
 data class SpotifyShelf(val title: String, val cards: List<SpotifyCard>)
 
+/** A podcast on Spotify. */
+data class SpotifyShow(val id: String, val name: String)
+
 object SpotifyLibrary {
     /** The web player's bearer, and its client token when there is one. */
     class Tokens(val bearer: String, val clientToken: String?)
@@ -198,6 +201,35 @@ object SpotifyLibrary {
             put("includeEpisodeContentRatingsV2", false)
         }
         parseHomeShelves(gql("home", HOME, variables, authHeaders()))
+    }
+
+    /** The podcasts followed. */
+    suspend fun shows(): List<SpotifyShow> = withContext(Dispatchers.IO) {
+        val headers = authHeaders()
+        val collected = mutableListOf<SpotifyShow>()
+        var offset = 0
+        while (true) {
+            val root = gql("libraryV3", LIBRARY, libraryVariables("Podcasts", offset), headers)
+            val library = root.obj("data")?.obj("me")?.obj("libraryV3")
+                ?: throw IllegalStateException("Spotify library response was empty")
+            val raw = library.arr("items").orEmpty()
+            collected += parseShows(raw, "item")
+            offset += raw.size
+            if (raw.isEmpty() || offset >= (library.int("totalCount") ?: 0)) break
+        }
+        collected
+    }
+
+    suspend fun searchShows(query: String): List<SpotifyShow> = withContext(Dispatchers.IO) {
+        val root = gql("searchDesktop", SEARCH, searchVariables(query), authHeaders())
+        parseShows(root.obj("data")?.obj("searchV2")?.obj("podcasts")?.arr("items").orEmpty(), null)
+    }
+
+    suspend fun setShowFollowed(showId: String, followed: Boolean) {
+        withContext(Dispatchers.IO) {
+            val variables = buildJsonObject { putJsonArray("libraryItemUris") { add("spotify:show:$showId") } }
+            gql(if (followed) "addToLibrary" else "removeFromLibrary", SAVE, variables, authHeaders())
+        }
     }
 
     // Writing, as the web player does it and the Meld app sends it (GPL-3.0).
@@ -590,6 +622,16 @@ private fun homeCard(content: JsonObject): SpotifyCard? {
         else -> null
     }
 }
+
+/** Shows out of library entries (wrapped under [wrapper]) or search results (not wrapped). */
+internal fun parseShows(items: List<kotlinx.serialization.json.JsonElement>, wrapper: String?): List<SpotifyShow> =
+    items.mapNotNull { element ->
+        val holder = if (wrapper == null) element.jsonObject else element.jsonObject.obj(wrapper) ?: return@mapNotNull null
+        val data = holder.obj("data") ?: return@mapNotNull null
+        val uri = holder.str("_uri") ?: data.str("uri") ?: return@mapNotNull null
+        val name = data.str("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        if (uri.startsWith("spotify:show:")) SpotifyShow(uri.substringAfterLast(":"), name) else null
+    }
 
 /**
  * The widest source of an image's first entry. Spotify lists a playlist's

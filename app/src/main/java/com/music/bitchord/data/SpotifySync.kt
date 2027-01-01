@@ -12,6 +12,7 @@ import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.spotify.SpotifyLibrary
 import com.music.bitchord.data.spotify.SpotifyMirror
 import com.music.bitchord.data.spotify.SpotifyTrack
+import com.music.bitchord.ui.home.Loved
 import kotlinx.coroutines.CancellationException
 import com.music.bitchord.data.spotify.SpotifyPlaylist
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +49,7 @@ object SpotifySync {
     private const val OPS = "ops"
     private const val ALBUMS = "albums"
     private const val BASELINE = "baseline"
+    private const val SHOWS = "shows"
     private const val LIKED_HEAD = "liked_head"
     private const val LIBRARY_SEEN = "library_seen"
     /** How often the app looks for changes made on Spotify, and how often at every song of every playlist. */
@@ -86,6 +88,9 @@ object SpotifySync {
         _auto.value = prefs.getBoolean(AUTO, true)
         runCatching { loadMatches() }
         LikeState.onRated = ::rated
+        Loved.onShow = { show, on ->
+            queue(JSONObject().put("t", "show").put("key", show.id.toString()).put("name", show.title).put("on", on))
+        }
         LocalPlaylistStore.onDeleted = { id -> queue(JSONObject().put("t", "delete").put("key", "local:$id")) }
     }
 
@@ -135,7 +140,7 @@ object SpotifySync {
                 // Another sign-in: what the last one had says nothing about this one.
                 if (prefs.getInt(ACCOUNT, 0) != account()) {
                     prefs.edit().remove(LIKED_SEEN).remove(PENDING).remove(LINKS).remove(OPS).remove(ALBUMS)
-                        .remove(BASELINE).remove(LIKED_HEAD).remove(LIBRARY_SEEN).putInt(ACCOUNT, account()).apply()
+                        .remove(BASELINE).remove(SHOWS).remove(LIKED_HEAD).remove(LIBRARY_SEEN).putInt(ACCOUNT, account()).apply()
                 }
                 work()
                 true
@@ -187,6 +192,14 @@ object SpotifySync {
             }
         }
         albumsFromSpotify()
+        // On its own: a fault here must not hold up the music.
+        try {
+            showsFromSpotify()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed++
+        }
         if (failed == 0) prefs.edit().putString(LIBRARY_SEEN, shape).putString(LIKED_HEAD, likedHead).apply()
         _status.value = if (failed == 0) "Up to date \u00B7 ${playlists.size - 1} playlists and Liked Songs"
         else "Synced, but $failed playlists could not be read. They will be tried again."
@@ -442,6 +455,7 @@ object SpotifySync {
         val type = op.getString("t")
         val key = op.getString("key")
         if (type == "album") return albumToSpotify(op)
+        if (type == "show") return showToSpotify(op)
         val links = links()
         val title = op.optString("name")
         val array = op.optJSONArray("songs") ?: JSONArray()
@@ -469,6 +483,53 @@ object SpotifySync {
             }
         }
         save(links)
+    }
+
+    // ---- Podcasts --------------------------------------------------------
+
+    /** Spotify show id to the same show here. */
+    private fun showMap() = JSONObject(prefs.getString(SHOWS, null) ?: "{}")
+
+    private suspend fun showToSpotify(op: JSONObject) {
+        val name = op.getString("name")
+        val map = showMap()
+        val here = op.getString("key")
+        val on = op.getBoolean("on")
+        val id = map.keys().asSequence().firstOrNull { map.getJSONObject(it).optString("id") == here }
+            ?: SpotifyLibrary.searchShows(name).firstOrNull { SpotifyMirror.sameName(name, it.name) }?.id
+            ?: return
+        SpotifyLibrary.setShowFollowed(id, on)
+        if (on) map.put(id, JSONObject().put("id", here)) else map.remove(id)
+        prefs.edit().putString(SHOWS, map.toString()).apply()
+    }
+
+    private suspend fun showsFromSpotify() {
+        val shows = SpotifyLibrary.shows()
+        val map = showMap()
+        fun keep() = prefs.edit().putString(SHOWS, map.toString()).apply()
+        val change = SpotifyMirror.changes(map.keys().asSequence().toSet(), shows.map { it.id })
+        change.removed.forEach { id ->
+            val here = map.getJSONObject(id).optString("id").toLongOrNull()
+            withContext(Dispatchers.Main) {
+                Loved.shows.firstOrNull { it.id == here }?.let { Loved.setShow(it, false) }
+            }
+            map.remove(id)
+            keep()
+        }
+        val byId = shows.associateBy { it.id }
+        change.added.forEach { id ->
+            val show = byId[id] ?: return@forEach
+            if (id in unfound) return@forEach
+            // The app's shows come from the open directory; one Spotify keeps to itself is not in it.
+            val found = Podcasts.search(show.name).firstOrNull { SpotifyMirror.sameName(show.name, it.title) }
+            if (found == null) {
+                unfound += id
+                return@forEach
+            }
+            withContext(Dispatchers.Main) { Loved.setShow(found, true) }
+            map.put(id, JSONObject().put("id", found.id.toString()))
+            keep()
+        }
     }
 
     // ---- Albums ----------------------------------------------------------

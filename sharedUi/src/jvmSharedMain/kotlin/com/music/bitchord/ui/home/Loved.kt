@@ -47,9 +47,19 @@ object Loved {
     fun has(show: PodcastShow) = shows.any { it.id == show.id }
     fun has(book: Song) = books.any { it.videoId == book.videoId }
 
+    /** Audiomix: told when the listener follows or unfollows a show, so that Spotify can too. */
+    var onShow: ((PodcastShow, Boolean) -> Unit)? = null
+
     fun toggle(show: PodcastShow) {
+        setShow(show, !has(show))
+        if (show.genre != "Audiobook") onShow?.invoke(show, has(show))
+    }
+
+    /** Follows or unfollows [show] without telling anyone. */
+    fun setShow(show: PodcastShow, followed: Boolean) {
         load()
-        if (!showList.removeAll { it.id == show.id }) showList.add(0, show)
+        if (showList.any { it.id == show.id } == followed) return
+        if (followed) showList.add(0, show) else showList.removeAll { it.id == show.id }
         CustomizeStore.saveText?.invoke("loved_shows", showList.joinToString("\n") {
             listOf(it.id.toString(), clean(it.title), clean(it.author), clean(it.art), clean(it.genre), clean(it.feed)).joinToString("\t")
         })

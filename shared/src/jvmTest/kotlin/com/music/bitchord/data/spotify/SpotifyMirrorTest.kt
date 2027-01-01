@@ -49,6 +49,13 @@ class SpotifyMirrorTest {
     }
 
     @Test
+    fun followedShowsAreRead() {
+        val json = """[{"item":{"_uri":"spotify:show:s1","data":{"name":"Daily"}}},{"item":{"_uri":"spotify:playlist:p","data":{"name":"x"}}}]"""
+        val items = Json.parseToJsonElement(json) as kotlinx.serialization.json.JsonArray
+        assertEquals(listOf(SpotifyShow("s1", "Daily")), parseShows(items, "item"))
+    }
+
+    @Test
     fun searchAnswersAreRead() {
         val json = """{"data":{"searchV2":{"tracksV2":{"items":[{"item":{"data":{"uri":"spotify:track:abc",
             "name":"Dealer","artists":{"items":[{"profile":{"name":"Ayo Maff"}}]},

@@ -42,6 +42,9 @@ object SpotifyMirror {
             first.isNotEmpty() && " ${plain(artists)} ".contains(" $first ")
     }
 
+    /** Whether two podcast names are one show. */
+    fun sameName(first: String, second: String): Boolean = plain(first).isNotEmpty() && plain(first) == plain(second)
+
     /** Lower case, without brackets, featured names or punctuation. */
     private fun plain(text: String): String = text.lowercase()
         .replace(Regex("\\([^)]*\\)|\\[[^\\]]*\\]"), " ")

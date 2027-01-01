@@ -66,8 +66,7 @@ fun SpotifyLibraryScreen(
     var playlists by remember { mutableStateOf<List<SpotifyPlaylist>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var syncStatus by remember { mutableStateOf<String?>(null) }
-    val syncScope = androidx.compose.runtime.rememberCoroutineScope()
+    val syncStatus by com.music.bitchord.data.SpotifySync.status.collectAsStateWithLifecycle()
 
     LaunchedEffect(cookie) {
         if (cookie.isBlank()) {
@@ -137,20 +136,10 @@ fun SpotifyLibraryScreen(
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     Button(
                         enabled = syncStatus?.endsWith("\u2026") != true,
-                        onClick = {
-                            syncScope.launch {
-                                syncStatus = "Starting\u2026"
-                                syncStatus = runCatching {
-                                    com.music.bitchord.data.AudiomixSync.syncSpotify { syncStatus = "$it\u2026" }
-                                }.fold(
-                                    onSuccess = { "Done \u00B7 $it playlists brought over" },
-                                    onFailure = { "Sync stopped: ${it.message ?: "try again"}" },
-                                )
-                            }
-                        },
-                    ) { Text("Sync everything to Audiomix") }
+                        onClick = { com.music.bitchord.data.SpotifySync.syncNow() },
+                    ) { Text("Sync now") }
                     Text(
-                        text = syncStatus ?: "Copies every playlist, and likes your Spotify Liked Songs here",
+                        text = syncStatus ?: "Playlists and Liked Songs sync by themselves",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 6.dp, bottom = 8.dp),

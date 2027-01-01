@@ -79,6 +79,17 @@ object LocalPlaylistStore {
         savePlaylist(title, (songs + old?.songs.orEmpty()).distinctBy { it.videoId })
     }
 
+    /** Audiomix: a copy of a Spotify playlist, replaced in place each time it syncs. */
+    @Synchronized
+    fun mirror(id: String, title: String, songs: List<Song>) {
+        val list = _playlists.value
+        val next = LocalPlaylist(id, title, songs)
+        val updated = if (list.any { it.id == id }) list.map { if (it.id == id) next else it } else list + next
+        if (updated == list) return
+        _playlists.value = updated
+        persist(updated)
+    }
+
     fun deletePlaylist(id: String) {
         val updated = _playlists.value.filterNot { it.id == id || it.browseId == id || it.id == id.removePrefix("local:playlist:") }
         _playlists.value = updated

@@ -419,7 +419,8 @@ fun SettingsScreen(
     val backupScope = rememberCoroutineScope()
     // Audiomix: bringing music in from Spotify and other YouTube Music apps.
     var otherAppStatus by remember { mutableStateOf<String?>(null) }
-    var spotifySyncStatus by remember { mutableStateOf<String?>(null) }
+    val spotifySyncStatus by com.music.bitchord.data.SpotifySync.status.collectAsStateWithLifecycle()
+    val spotifyAuto by com.music.bitchord.data.SpotifySync.auto.collectAsStateWithLifecycle()
     val spotifyCookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val otherAppPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -2415,22 +2416,20 @@ fun SettingsScreen(
                     onClick = { com.music.bitchord.data.AudiomixSync.openSpotify?.invoke() },
                 )
             }
-            if (spotifyCookie.isNotBlank()) row("Sync everything from Spotify", "spotify", "sync", "import", "all") {
+            if (spotifyCookie.isNotBlank()) row("Keep Spotify in step", "spotify", "sync", "import", "automatic") {
                 SettingsRow(
                     icon = Icons.Rounded.CloudSync,
-                    title = "Sync everything from Spotify",
-                    subtitle = spotifySyncStatus ?: "Every playlist copied over, and your Liked Songs liked here too",
-                    onClick = {
-                        if (spotifySyncStatus?.endsWith("\u2026") != true) backupScope.launch {
-                            spotifySyncStatus = "Starting\u2026"
-                            spotifySyncStatus = runCatching {
-                                com.music.bitchord.data.AudiomixSync.syncSpotify { spotifySyncStatus = "$it\u2026" }
-                            }.fold(
-                                onSuccess = { "Done \u00B7 $it playlists brought over" },
-                                onFailure = { "Spotify sync stopped: ${it.message ?: "try again"}" },
-                            )
-                        }
-                    },
+                    title = "Keep Spotify in step",
+                    subtitle = if (spotifyAuto) "On \u00B7 playlists and likes sync by themselves" else "Off \u00B7 tap to turn on",
+                    onClick = { com.music.bitchord.data.SpotifySync.setAuto(!spotifyAuto) },
+                )
+            }
+            if (spotifyCookie.isNotBlank()) row("Sync Spotify now", "spotify", "sync", "import", "all") {
+                SettingsRow(
+                    icon = Icons.Rounded.CloudSync,
+                    title = "Sync Spotify now",
+                    subtitle = spotifySyncStatus ?: "Playlists and Liked Songs",
+                    onClick = { com.music.bitchord.data.SpotifySync.syncNow() },
                 )
             }
             row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {

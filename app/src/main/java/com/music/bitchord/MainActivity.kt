@@ -136,6 +136,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.music.bitchord.auth.SpotifyLoginScreen
 import com.music.bitchord.auth.WebSessionMode
@@ -2092,6 +2093,19 @@ private fun BitChordApp(
             com.music.bitchord.data.AudiomixSync.save = null
             com.music.bitchord.data.AudiomixSync.like = null
             com.music.bitchord.data.AudiomixSync.openSpotify = null
+        }
+    }
+    // Audiomix: Spotify keeps itself in step while the app is in front.
+    val spotifyOwner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val spotifyAccount by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
+    LaunchedEffect(spotifyOwner, spotifyAccount) {
+        spotifyOwner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            // Not in the way of the app opening.
+            delay(8_000)
+            while (true) {
+                com.music.bitchord.data.SpotifySync.syncIfDue()
+                delay(60_000)
+            }
         }
     }
     // Audiomix: "Your year in music" on Home, from this phone's own listening.

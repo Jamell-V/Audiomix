@@ -82,7 +82,16 @@ object SpotifySync {
      * in all, playback's among them, so this stays well under that: a tapped song must
      * never wait behind the syncing.
      */
-    private const val SEARCHES = 4
+    private const val SEARCHES = 2
+    /**
+     * The least time between two of the sync's searches. Google blocks a network that
+     * searches in bulk, which stops the music as well as the syncing.
+     */
+    private const val SEARCH_GAP_MS = 1_200L
+    private const val BLOCKED_UNTIL = "blocked_until"
+    private const val BLOCKS = "blocks"
+    /** The first wait after being told to stop; doubled each time it happens again. */
+    private const val BLOCK_MS = 30 * 60_000L
     /** So many searches failing in a row is no connection. */
     private const val GIVE_UP = 12
     /** Spotify can be a few seconds behind its own changes; a list read in that time is not trusted. */
@@ -125,6 +134,64 @@ object SpotifySync {
     private var app: Context? = null
 
     private var turn = 0
+
+    private val pace = Mutex()
+    private var searchedAt = 0L
+
+    /** YouTube Music has asked for no more searches for now. */
+    private class Blocked : Exception()
+
+    private fun blockedUntil(): Long = prefs.getLong(BLOCKED_UNTIL, 0L)
+    private fun blocked(): Boolean = System.currentTimeMillis() < blockedUntil()
+
+    private fun isBlock(e: Throwable): Boolean {
+        val text = e.message.orEmpty()
+        return "youtube" in text && ("invalid: 403" in text || "invalid: 429" in text || "automated queries" in text)
+    }
+
+    @Synchronized
+    private fun noteBlock() {
+        if (blocked()) return
+        val times = prefs.getInt(BLOCKS, 0)
+        val wait = BLOCK_MS shl minOf(times, 3)
+        prefs.edit().putLong(BLOCKED_UNTIL, System.currentTimeMillis() + wait).putInt(BLOCKS, times + 1).apply()
+    }
+
+    private fun blockedText(): String {
+        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(blockedUntil()))
+        return "Paused: YouTube asked the app to slow down. What has synced is safe. It carries on at $at."
+    }
+
+    /** One search at a time in the queue, spaced out. None at all while blocked. */
+    private suspend fun <T> paced(search: suspend () -> Result<T>): T {
+        pace.withLock {
+            if (blocked()) throw Blocked()
+            delay((searchedAt + SEARCH_GAP_MS - System.currentTimeMillis()).coerceIn(0L, SEARCH_GAP_MS))
+            searchedAt = System.currentTimeMillis()
+        }
+        return search().getOrElse { e ->
+            if (!isBlock(e)) throw e
+            noteBlock()
+            throw Blocked()
+        }
+    }
+
+    /** A failure in words for the listener: never the server's own page. */
+    private fun why(e: Throwable): String {
+        val text = e.message.orEmpty()
+        return when {
+            e is Blocked || isBlock(e) -> "YouTube asked the app to slow down"
+            "(401)" in text || "invalid: 401" in text -> "sign in to Spotify again"
+            "(429)" in text || "invalid: 429" in text -> "Spotify asked the app to slow down (429)"
+            e is java.io.IOException -> "no connection"
+            else -> "it will try again"
+        }
+    }
+
+    private fun tell(e: Throwable) {
+        if (isBlock(e)) noteBlock()
+        _status.value = if (e is Blocked || isBlock(e)) blockedText() else "Spotify sync stopped: ${why(e)}"
+    }
 
     private val _auto = MutableStateFlow(true)
     val auto = _auto.asStateFlow()
@@ -218,7 +285,7 @@ object SpotifySync {
             } catch (e: Exception) {
                 if (!matching.isLocked) {
                     _progress.value = null
-                    _status.value = "Spotify sync stopped: ${e.message ?: "try again"}"
+                    tell(e)
                 }
                 false
             }
@@ -243,7 +310,7 @@ object SpotifySync {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _status.value = "Spotify sync stopped: ${e.message ?: "try again"}"
+                tell(e)
                 false
             }
         }
@@ -317,7 +384,7 @@ object SpotifySync {
         edit.apply()
         if (!matching.isLocked) {
             _progress.value = null
-            _status.value = "Up to date \u00B7 ${playlists.size - 1} playlists and Liked Songs"
+            _status.value = if (blocked()) blockedText() else "Up to date \u00B7 ${playlists.size - 1} playlists and Liked Songs"
         }
         scope.launch { matchRest() }
         if (full || started - extrasAt >= EXTRAS_MS) {
@@ -350,7 +417,7 @@ object SpotifySync {
             wanted.map { waiting ->
                 async {
                     val track = spotifyTrack(waiting)
-                    waiting.videoId to runCatching { known(track.id) ?: find(track)?.also { remember(track.id, it) } }.getOrNull()
+                    waiting.videoId to runCatching { known(track.id) ?: find(track, tapped = true)?.also { remember(track.id, it) } }.getOrNull()
                 }
             }.awaitAll()
         }.toMap()
@@ -388,11 +455,17 @@ object SpotifySync {
         copy.id.startsWith(PLAYLIST_PREFIX) && copy.songs.any { it.isMatchPending }
     }
 
-    /** Takes up a sync that stopped part way. */
-    fun resume() {
+    /** The Refresh button: takes up where the sync stopped, now. */
+    fun refresh() {
+        prefs.edit().remove(BLOCKED_UNTIL).apply()
+        _status.value = "Refreshing"
         _paused.value = false
+        extrasAt = 0L
         wake.trySend(Unit)
-        scope.launch { matchRest() }
+        scope.launch {
+            look(full = true)
+            matchRest()
+        }
     }
 
     /** For the service: returns when every song has been looked for, whoever is doing the looking. */
@@ -406,6 +479,14 @@ object SpotifySync {
 
     /** Searches for every song still waiting, Liked Songs and the tops of playlists first. */
     private suspend fun matchRest() {
+        if (blocked()) {
+            // Nothing is searched for; the message says when it carries on.
+            if (anyWaiting()) {
+                _status.value = blockedText()
+                _paused.value = true
+            }
+            return
+        }
         if (!matching.tryLock()) return
         _paused.value = false
         try {
@@ -450,7 +531,7 @@ object SpotifySync {
                         async {
                             searches.withPermit {
                                 // Many in a row failing is no connection: left for later.
-                                if (failures.get() >= GIVE_UP || !_auto.value) return@withPermit
+                                if (blocked() || failures.get() >= GIVE_UP || !_auto.value) return@withPermit
                                 synchronized(tried) { tried += waitingSong.videoId }
                                 val track = spotifyTrack(waitingSong)
                                 try {
@@ -475,10 +556,15 @@ object SpotifySync {
                     filling.cancelAndJoin()
                 }
                 put()
-                if (failures.get() >= GIVE_UP) break
+                if (blocked() || failures.get() >= GIVE_UP) break
             }
             if (signedIn) {
-                _status.value = "Up to date"
+                if (blocked()) {
+                    _status.value = blockedText()
+                } else {
+                    _status.value = "Up to date"
+                    prefs.edit().remove(BLOCKS).apply()
+                }
                 step { followLikes() }
             }
         } finally {
@@ -595,7 +681,7 @@ object SpotifySync {
                     link.videos = videos
                     link.name = playlist.title
                 }
-                _status.value = "A playlist change is waiting to reach Spotify: ${e.message ?: "no connection"}"
+                _status.value = "A playlist change is waiting to reach Spotify: ${why(e)}"
             }
             save(links)
         }
@@ -778,7 +864,7 @@ object SpotifySync {
             } catch (e: Exception) {
                 // Refused, not unreachable: dropped, so that it does not hold up the rest.
                 if (e.message?.contains(Regex("\\((400|403|404)\\)")) != true) {
-                    _status.value = "A change is waiting to reach Spotify: ${e.message ?: "no connection"}"
+                    _status.value = "A change is waiting to reach Spotify: ${why(e)}"
                     return
                 }
             }
@@ -913,7 +999,7 @@ object SpotifySync {
         change.added.forEach { id ->
             val album = byId[id] ?: return@forEach
             if (id in unfound) return@forEach
-            val found = YtMusicRepository.search("${album.name} ${album.artist}", SearchFilter.ALBUMS).getOrThrow()
+            val found = paced { YtMusicRepository.search("${album.name} ${album.artist}", SearchFilter.ALBUMS) }
                 .filterIsInstance<SearchResult.Browse>().map { it.item }
                 .firstOrNull { SpotifyMirror.sameAlbum(album.name, album.artist, it.title, it.subtitle) }
             // No state means not signed in to YouTube Music, where albums are saved.
@@ -958,10 +1044,13 @@ object SpotifySync {
     }
 
     /** Only a sure match: it may be liked on the account. */
-    private suspend fun find(track: SpotifyTrack): Song? {
+    private suspend fun find(track: SpotifyTrack, tapped: Boolean = false): Song? {
         val query = "${track.title} ${track.artist}".trim()
         // A search that fails is not a song that is missing: it ends this playlist's turn.
-        val found = YtMusicRepository.search(query, SearchFilter.SONGS).getOrThrow()
+        // A song the listener tapped does not wait in the sync's queue.
+        val answer = if (tapped) YtMusicRepository.search(query, SearchFilter.SONGS).getOrThrow()
+        else paced { YtMusicRepository.search(query, SearchFilter.SONGS) }
+        val found = answer
             .filterIsInstance<SearchResult.Track>().map { it.song }
         return TrackMatcher.best(
             found,
@@ -998,7 +1087,7 @@ object SpotifySync {
             rating.withLock {
                 // Fails quietly when signed out of YouTube: the like is still kept on the phone.
                 YtMusicRepository.rate(videoId, status)
-                delay(300)
+                delay(2_000)
             }
         }
     }
@@ -1051,7 +1140,7 @@ object SpotifySync {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _status.value = "A like is waiting to reach Spotify: ${e.message ?: "no connection"}"
+                _status.value = "A like is waiting to reach Spotify: ${why(e)}"
             }
         }
     }

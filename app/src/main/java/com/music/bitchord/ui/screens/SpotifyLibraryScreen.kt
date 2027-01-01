@@ -129,13 +129,12 @@ fun SpotifyLibraryScreen(
                             onCheckedChange = { com.music.bitchord.data.SpotifySync.setAuto(it) },
                         )
                     }
-                    val paused by com.music.bitchord.data.SpotifySync.paused.collectAsStateWithLifecycle()
-                    if (paused && auto) {
+                    if (auto) {
                         Spacer(Modifier.height(20.dp))
                         Button(
                             modifier = Modifier.align(Alignment.CenterHorizontally),
-                            onClick = { com.music.bitchord.data.SpotifySync.resume() },
-                        ) { Text("Resume sync") }
+                            onClick = { com.music.bitchord.data.SpotifySync.refresh() },
+                        ) { Text("Refresh") }
                     }
                     Spacer(Modifier.height(20.dp))
                     OutlinedButton(

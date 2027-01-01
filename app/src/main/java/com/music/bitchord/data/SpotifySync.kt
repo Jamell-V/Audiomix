@@ -623,8 +623,20 @@ object SpotifySync {
             save(links)
         }
         if (liked) {
+            val before = prefs.getString(LIKED_ORDER, null)?.split(",").orEmpty().toHashSet()
             prefs.edit().putString(LIKED_ORDER, tracks.joinToString(",") { it.id }).apply()
-            followLikes()
+            // While older likes are still being found, only brand new ones are liked here, so
+            // that the old do not land on top of them; the rest follow in order when all are found.
+            if (!matching.isLocked) followLikes()
+            else if (before.size > 1) {
+                tracks.filter { it.id !in before }.asReversed().forEach { track ->
+                    val song = known(track.id) ?: return@forEach
+                    val seen = HashSet(prefs.getStringSet(LIKED_SEEN, null).orEmpty())
+                    seen += track.id
+                    prefs.edit().putStringSet(LIKED_SEEN, seen).apply()
+                    rateHere(song.videoId, LikeStatus.LIKE)
+                }
+            }
         }
     }
 

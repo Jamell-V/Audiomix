@@ -76,8 +76,14 @@ object SpotifySync {
     private const val REVS = "revisions"
     /** Albums and podcasts change rarely; they are looked at this often. */
     private const val EXTRAS_MS = 30_000L
-    /** Songs searched for at the same time. */
-    private const val SEARCHES = 24
+    /**
+     * Songs searched for at the same time. The app has 16 connections to YouTube Music
+     * in all, playback's among them, so this stays well under that: a tapped song must
+     * never wait behind the syncing.
+     */
+    private const val SEARCHES = 4
+    /** So many searches failing in a row is no connection. */
+    private const val GIVE_UP = 12
     /** Spotify can be a few seconds behind its own changes; a list read in that time is not trusted. */
     private const val SETTLE_MS = 8_000L
     private const val AWAY_MS = 5 * 60_000L
@@ -380,8 +386,8 @@ object SpotifySync {
                     queue.map { waitingSong ->
                         async {
                             searches.withPermit {
-                                // Twenty-four in a row failing is no connection: left for later.
-                                if (failures.get() >= SEARCHES || !_auto.value) return@withPermit
+                                // Many in a row failing is no connection: left for later.
+                                if (failures.get() >= GIVE_UP || !_auto.value) return@withPermit
                                 synchronized(tried) { tried += waitingSong.videoId }
                                 val track = spotifyTrack(waitingSong)
                                 try {
@@ -406,7 +412,7 @@ object SpotifySync {
                     filling.cancelAndJoin()
                 }
                 put()
-                if (failures.get() >= SEARCHES) break
+                if (failures.get() >= GIVE_UP) break
             }
             if (signedIn) {
                 _status.value = "Up to date"
@@ -859,7 +865,7 @@ object SpotifySync {
     /** The YouTube songs for [tracks]; only songs not met before are searched for. */
     private suspend fun match(tracks: List<SpotifyTrack>): List<Song> = coroutineScope {
         tracks.filter { known(it.id) == null && it.id !in unfound }.distinctBy { it.id }.chunked(40).forEach { batch ->
-            batch.chunked(8).forEach { few ->
+            batch.chunked(SEARCHES).forEach { few ->
                 few.map { track ->
                     async {
                         val song = find(track)

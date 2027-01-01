@@ -1431,10 +1431,11 @@ private fun ChipsBar(chosen: Int, avatarUrl: String?, onProfile: () -> Unit) {
             else Icon(com.music.bitchord.ui.icons.PrismGlyphs.Person, "Profile", tint = ink, modifier = Modifier.size(20.dp))
         }
         fun filter(name: String, share: Float, i: Int) = HomeChip(name, share, chosen == i) { HomeFilter.chosen.value = if (chosen == i) 0 else i }
+        val news = com.music.bitchord.ui.Customize.showNews.collectAsState().value == 1
         // Four fill the screen; Audiobooks and News wait off the edge and scroll in.
         val chips = listOfNotNull(
             filter("All", 6f, 0), filter("Music", 8f, 1), RadioEntry.open?.let { HomeChip("Radio", 8f, false, it) }, filter("Podcasts", 10f, 2),
-            filter("Audiobooks", 13f, 3), NewsEntry.open?.let { HomeChip("News", 9f, false, it) },
+            filter("Audiobooks", 13f, 3), NewsEntry.open?.takeIf { news }?.let { HomeChip("News", 9f, false, it) },
         )
         val scroll = androidx.compose.foundation.rememberScrollState()
         // Let go halfway and it glides to the nearer end, so no chip rests cut at an edge.

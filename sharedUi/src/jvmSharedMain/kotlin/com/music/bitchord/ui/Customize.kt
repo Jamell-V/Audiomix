@@ -249,9 +249,11 @@ object Customize {
     /** The order of lyrics, video and up next on the player: one of six. */
     val playerRowOrder = MutableStateFlow(0)
     /** The player's middle button, changed by holding it: 0 video, 1 repeat, 2 shuffle, 3 autoplay. */
-    val playerMiddle = MutableStateFlow(0)
+    val playerMiddle = MutableStateFlow(1)
     /** The like button's picture, changed by holding it: 0 the flame, 1 the heart. */
-    val likeIcon = MutableStateFlow(0)
+    val likeIcon = MutableStateFlow(1)
+    /** Audiomix: News on Home and in Browse: 1 shown. */
+    val showNews = MutableStateFlow(1)
     /** True while the "Rearrange tabs" list is open. */
     val navRearranging = MutableStateFlow(false)
     /** The audio quality words under the progress bar ("Upgrading quality", "Lossless"): 1 shown. */
@@ -342,6 +344,7 @@ object Customize {
         "home_lyrics" to homeLyrics,
         "show_listen_again" to showListenAgain,
         "show_greeting" to showGreeting,
+        "show_news" to showNews,
         "picks_across" to picksAcross,
         "song_mix_size" to songMixSize,
         "discovery" to discovery,

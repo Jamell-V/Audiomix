@@ -1609,6 +1609,7 @@ fun SettingsScreen(
                 listOf(
                     Triple("home_lyrics", "Lyrics card", "The words of the playing song, on Home"),
                     Triple("show_recents", "Recents", "Songs you played lately"),
+                    Triple("show_news", "News", "News on Home and in Browse"),
                 ).forEach { (name, title, sub) ->
                     row(title, "home", "show", "hide", "section") {
                         val on = pick(name) == 1
@@ -4672,13 +4673,13 @@ private fun WidgetProgressGrid(selected: Int, onSelect: (Int) -> Unit) {
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(84.dp)
-                                .clip(com.music.bitchord.ui.appCorner(22))
-                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).glassPane(com.music.bitchord.ui.appCorner(22))
+                                .clip(SETTINGS_CARD)
+                                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.07f)).glassPane(SETTINGS_CARD)
                                 .border(
                                     if (on) 2.dp else 1.dp,
                                     if (on) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
-                                    com.music.bitchord.ui.appCorner(22),
-                                ).glassPane(com.music.bitchord.ui.appCorner(22))
+                                    SETTINGS_CARD,
+                                ).glassPane(SETTINGS_CARD)
                                 .clickable { onSelect(index) }
                                 .padding(horizontal = 16.dp),
                         ) {
@@ -4753,7 +4754,7 @@ private fun FlowBarPicker() {
         )
         com.music.bitchord.ui.components.FLOW_BAR_NAMES.forEachIndexed { style, name ->
             val on = if (where == 0) main == style && mini == style else chosen == style
-            val shape = androidx.compose.foundation.shape.RoundedCornerShape(28.dp)
+            val shape = SETTINGS_CARD
             Column(
                 Modifier
                     .padding(top = 10.dp)

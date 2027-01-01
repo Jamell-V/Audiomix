@@ -681,17 +681,8 @@ internal fun TransportRow(
             skipMotion = previousMotion,
             skipPrevious = true,
         )
-        if (isLoading) {
-            // Same footprint as the play/pause target — a smaller box here
-            // would shunt everything below it on every load.
-            Box(Modifier.size(if (compact) 60.dp else 76.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    color = PlayerInk.color,
-                    strokeWidth = 3.dp,
-                    modifier = Modifier.size(if (compact) 30.dp else 38.dp),
-                )
-            }
-        } else {
+        // The button stays as it is while loading; only its play or pause mark turns into a spinner.
+        run {
             // A ring in two shades of the chosen Material colour, over a faint disc.
             Box(
                 Modifier
@@ -710,15 +701,23 @@ internal fun TransportRow(
                     ),
                 contentAlignment = Alignment.Center,
             ) {
-                TransportGlyph(
-                    icon = if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
-                    contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
-                    size = if (compact) 30.dp else 40.dp,
-                    touchSize = if (compact) 60.dp else 76.dp,
-                    onClick = onPlayPause,
-                    haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
-                    playPauseMotion = playPauseMotion,
-                )
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        color = PlayerInk.color,
+                        strokeWidth = 3.dp,
+                        modifier = Modifier.size(if (compact) 20.dp else 26.dp),
+                    )
+                } else {
+                    TransportGlyph(
+                        icon = if (isPlaying) Res.drawable.ic_player_pause else Res.drawable.ic_player_play,
+                        contentDescription = stringResource(if (isPlaying) Res.string.pause else Res.string.play),
+                        size = if (compact) 30.dp else 40.dp,
+                        touchSize = if (compact) 60.dp else 76.dp,
+                        onClick = onPlayPause,
+                        haptic = if (isPlaying) Haptic.Pause else Haptic.Resume,
+                        playPauseMotion = playPauseMotion,
+                    )
+                }
             }
         }
         TransportGlyph(

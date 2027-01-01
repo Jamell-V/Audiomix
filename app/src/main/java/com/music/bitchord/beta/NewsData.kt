@@ -308,6 +308,7 @@ object News {
 
     /** A headline or two for Home: what is on the phone, or else only a few World sources. */
     suspend fun teaser(context: Context): List<Story> {
+        if (com.music.bitchord.ui.Customize.showNews.value == 0) return emptyList()
         val world = regions.first()
         return saved(context, world).ifEmpty { stories(context, NewsTopic("World, light", world.sources.take(8)), false) }
     }
@@ -334,6 +335,7 @@ object News {
 
     /** Wi-Fi saves every region; mobile data only the top of World, with few pictures. */
     private suspend fun prefetch(app: Context, force: Boolean) {
+        if (com.music.bitchord.ui.Customize.showNews.value == 0) return
         val net = app.getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
         if (net.activeNetwork == null) return
         val metered = net.isActiveNetworkMetered

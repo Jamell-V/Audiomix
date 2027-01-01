@@ -259,6 +259,7 @@ fun SearchScreen(
         }
 
         val listView by com.music.bitchord.ui.Customize.listView.collectAsState()
+        val news = com.music.bitchord.ui.Customize.showNews.collectAsState().value == 1
         if (spokenBooks != null) {
             com.music.bitchord.ui.podcasts.SpokenSearch(
                 query.trim(), spokenBooks, Modifier.weight(1f).fillMaxWidth(), contentPadding.calculateBottomPadding(),
@@ -325,7 +326,7 @@ fun SearchScreen(
                             onSongSwipe = onSongSwipe,
                         )
                     }
-                    browseAll { term -> onQueryChange(term); onSubmit() }
+                    browseAll(news) { term -> onQueryChange(term); onSubmit() }
                 }
                 results == null -> if (history.isEmpty()) {
                     item { MessageState(stringResource(Res.string.search_empty)) }

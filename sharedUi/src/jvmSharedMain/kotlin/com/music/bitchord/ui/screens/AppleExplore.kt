@@ -256,11 +256,14 @@ internal fun LazyListScope.appleExplore(
     refreshTick: Int,
     onCategoryClick: (MoodGenre) -> Unit,
     onSearch: ((String) -> Unit)?,
+    /** Whether News is to be shown. */
+    news: Boolean,
 ) {
     item(key = "discover") { ExploreDiscover(refreshTick) }
     // Audiomix: Podcasts, Audiobooks and the rest of Browse; no genre or year tiles.
     val open: (ExploreTile) -> Unit = { openTile(it) }
-    BrowseSections.forEach { (heading, tiles) ->
+    BrowseSections.forEach { (heading, all) ->
+        val tiles = all.filter { news || it.query != "news" }
         item(key = "explore-title-$heading") { SectionTitle(heading) }
         items(tiles.chunked(2), key = { "ex-" + it.first().title }) { row -> TileRow(row, 2, refreshTick, open) }
     }
@@ -531,10 +534,11 @@ private fun openTile(t: ExploreTile) {
     PodcastNav.open(page)
 }
 
-internal fun LazyListScope.browseAll(onPick: (String) -> Unit) {
+internal fun LazyListScope.browseAll(news: Boolean, onPick: (String) -> Unit) {
     val open: (ExploreTile) -> Unit = { openTile(it) }
     item(key = "discover-new") { DiscoverSomethingNew() }
-    BrowseSections.forEach { (heading, tiles) ->
+    BrowseSections.forEach { (heading, all) ->
+        val tiles = all.filter { news || it.query != "news" }
         item(key = "browse-title-$heading") { SectionTitle(heading) }
         items(tiles.chunked(2), key = { "ba-" + it.first().title }) { row -> TileRow(row, 2, 0, open) }
     }
@@ -711,7 +715,8 @@ private object NewCards {
 private fun DiscoverSomethingNew() {
     val refresh by com.music.bitchord.ui.discover.DiscoverEntry.refresh.collectAsState()
     LaunchedEffect(refresh) { NewCards.deal(refresh); NewCards.keepReady() }
-    val pages = NewCards.deck.chunked(3)
+    val news = com.music.bitchord.ui.Customize.showNews.collectAsState().value == 1
+    val pages = NewCards.deck.filter { news || !it.tag.startsWith("news") }.chunked(3)
     val spare by com.music.bitchord.ui.discover.DiscoverEntry.covers.collectAsState()
     Column {
         SectionTitle("Discover something new")

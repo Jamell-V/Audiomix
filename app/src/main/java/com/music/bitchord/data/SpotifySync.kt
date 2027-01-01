@@ -89,18 +89,21 @@ object SpotifySync {
      * searches in bulk, which stops the music as well as the syncing.
      */
     private const val SEARCH_GAP_MS = 1_200L
+    private const val RETRY_MS = 30_000L
+    private const val MAX_RETRY_MS = 5 * 60_000L
 
     /** While the app is on screen the search is slower still, so that pages and songs have the network. */
     private const val ON_SCREEN_GAP_MS = 5_000L
-    private const val BLOCKED_UNTIL = "blocked_until"
-    private const val BLOCKS = "blocks"
-    /** The first wait after being told to stop; doubled each time it happens again. */
-    private const val BLOCK_MS = 30 * 60_000L
     /** So many searches failing in a row is no connection. */
     private const val GIVE_UP = 12
     /** Spotify can be a few seconds behind its own changes; a list read in that time is not trusted. */
     private const val SETTLE_MS = 8_000L
-    private const val AWAY_MS = 5 * 60_000L
+    private const val AWAY_MS = 30_000L
+    /** How long Spotify is left alone after it asks. */
+    private const val BUSY_MS = 5 * 60_000L
+    /** Track ids of the likes made lately in either app, newest first. */
+    private const val FRESH_LIKES = "fresh_likes"
+    private const val CATCH_UP_MS = 60_000L
     private const val LIKED_ORDER = "liked_order"
 
     private lateinit var prefs: SharedPreferences
@@ -142,43 +145,32 @@ object SpotifySync {
     private val pace = Mutex()
     private var searchedAt = 0L
 
-    /** YouTube Music has asked for no more searches for now. */
-    private class Blocked : Exception()
 
-    private fun blockedUntil(): Long = prefs.getLong(BLOCKED_UNTIL, 0L)
-    private fun blocked(): Boolean = System.currentTimeMillis() < blockedUntil()
 
     private fun isBlock(e: Throwable): Boolean {
         val text = e.message.orEmpty()
         return "youtube" in text && ("invalid: 403" in text || "invalid: 429" in text || "automated queries" in text)
     }
 
-    @Synchronized
-    private fun noteBlock() {
-        if (blocked()) return
-        val times = prefs.getInt(BLOCKS, 0)
-        val wait = BLOCK_MS shl minOf(times, 3)
-        prefs.edit().putLong(BLOCKED_UNTIL, System.currentTimeMillis() + wait).putInt(BLOCKS, times + 1).apply()
-    }
-
-    private fun blockedText(): String {
-        val at = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(blockedUntil()))
-        return "Paused: YouTube asked the app to slow down. What has synced is safe. It carries on at $at."
-    }
-
-    /** One search at a time in the queue, spaced out. None at all while blocked. */
-    private suspend fun <T> paced(search: suspend () -> Result<T>): T {
-        pace.withLock {
-            if (blocked()) throw Blocked()
-            val onScreen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
-            val gap = if (onScreen) ON_SCREEN_GAP_MS else SEARCH_GAP_MS
-            delay((searchedAt + gap - System.currentTimeMillis()).coerceIn(0L, gap))
-            searchedAt = System.currentTimeMillis()
-        }
-        return search().getOrElse { e ->
-            if (!isBlock(e)) throw e
-            noteBlock()
-            throw Blocked()
+    /**
+     * One search at a time, spaced out. A refusal never stops the sync: with [wait] it is asked
+     * again after a little while, longer each time, and nothing is shown. Without it the refusal
+     * is handed back at once, so that nothing else queues behind it.
+     */
+    private suspend fun <T> paced(wait: Boolean = false, search: suspend () -> Result<T>): T {
+        var refused = 0
+        while (true) {
+            pace.withLock {
+                val onScreen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+                val gap = if (onScreen) ON_SCREEN_GAP_MS else SEARCH_GAP_MS
+                delay((searchedAt + gap - System.currentTimeMillis()).coerceIn(0L, gap))
+                searchedAt = System.currentTimeMillis()
+            }
+            val answer = search()
+            val failure = answer.exceptionOrNull() ?: return answer.getOrThrow()
+            if (!wait || !isBlock(failure) || !signedIn || !_auto.value) throw failure
+            refused++
+            delay(minOf(RETRY_MS * refused, MAX_RETRY_MS))
         }
     }
 
@@ -186,7 +178,7 @@ object SpotifySync {
     private fun why(e: Throwable): String {
         val text = e.message.orEmpty()
         return when {
-            e is Blocked || isBlock(e) -> "YouTube asked the app to slow down"
+            isBlock(e) -> "it will try again"
             "(401)" in text || "invalid: 401" in text -> "sign in to Spotify again"
             "(429)" in text || "invalid: 429" in text -> "Spotify asked the app to slow down (429)"
             e is java.io.IOException -> "no connection"
@@ -195,8 +187,8 @@ object SpotifySync {
     }
 
     private fun tell(e: Throwable) {
-        if (isBlock(e)) noteBlock()
-        _status.value = if (e is Blocked || isBlock(e)) blockedText() else "Spotify sync stopped: ${why(e)}"
+        // YouTube being busy is not told: the sync tries again by itself.
+        if (!isBlock(e)) _status.value = "Spotify sync stopped: ${why(e)}"
     }
 
     private val _auto = MutableStateFlow(true)
@@ -266,7 +258,7 @@ object SpotifySync {
             val onScreen = ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
             // Spotify asking to be left alone is listened to. Coming back to the app looks at once.
             val rest = when {
-                _status.value?.contains("(429)") == true -> AWAY_MS
+                _status.value?.contains("(429)") == true -> BUSY_MS
                 onScreen -> QUICK_MS
                 else -> AWAY_MS
             }
@@ -340,6 +332,7 @@ object SpotifySync {
         val seenRevisions = JSONObject(prefs.getString(REVS, null) ?: "{}")
         val liked = likedHead != prefs.getString(LIKED_HEAD, null)
         step { dropGone(playlists) }
+        step { catchUpLikes() }
         val wanted = if (full) playlists else {
             val changed = playlists.filter {
                 if (it.id == SpotifyLibrary.LIKED_ID) liked
@@ -354,7 +347,8 @@ object SpotifySync {
         // each song's playable copy carries on behind, in [matchRest].
         var done = 0
         val failed = HashSet<String>()
-        wanted.chunked(6).forEach { batch ->
+        // Liked Songs first, so that a new like is not kept waiting behind a long playlist.
+        wanted.sortedBy { it.id != SpotifyLibrary.LIKED_ID }.chunked(6).forEach { batch ->
             if (first) {
                 _progress.value = done.toFloat() / wanted.size
                 _status.value = "Bringing your playlists ${done * 100 / wanted.size}% \u00B7 $done of ${wanted.size}"
@@ -391,7 +385,7 @@ object SpotifySync {
         edit.apply()
         if (!matching.isLocked) {
             _progress.value = null
-            _status.value = if (blocked()) blockedText() else "Up to date \u00B7 ${playlists.size - 1} playlists and Liked Songs"
+            _status.value = "Up to date \u00B7 ${playlists.size - 1} playlists and Liked Songs"
         }
         scope.launch { matchRest() }
         if (full || started - extrasAt >= EXTRAS_MS) {
@@ -452,7 +446,10 @@ object SpotifySync {
         if (spotify.any { it.isMatchPending }) {
             val mine = own.filterNot { it.isUnresolvedSpotify }.map(::whole)
             val shown = mine.mapTo(HashSet()) { it.videoId }
-            return mine + ready.filter { it.videoId !in shown }
+            val byTrack = ready.associateBy { trackOf(it.videoId) }
+            val top = freshLikes().mapNotNull { byTrack[it] }
+            val topIds = top.mapTo(HashSet()) { it.videoId }
+            return top + mine.filter { it.videoId !in topIds } + ready.filter { it.videoId !in shown && it.videoId !in topIds }
         }
         return ready + rest
     }
@@ -495,7 +492,6 @@ object SpotifySync {
 
     /** The Refresh button: takes up where the sync stopped, now. */
     fun refresh() {
-        prefs.edit().remove(BLOCKED_UNTIL).apply()
         _status.value = "Refreshing"
         _paused.value = false
         extrasAt = 0L
@@ -517,14 +513,6 @@ object SpotifySync {
 
     /** Searches for every song still waiting, Liked Songs and the tops of playlists first. */
     private suspend fun matchRest() {
-        if (blocked()) {
-            // Nothing is searched for; the message says when it carries on.
-            if (anyWaiting()) {
-                _status.value = blockedText()
-                _paused.value = true
-            }
-            return
-        }
         if (!matching.tryLock()) return
         _paused.value = false
         try {
@@ -569,11 +557,11 @@ object SpotifySync {
                         async {
                             searches.withPermit {
                                 // Many in a row failing is no connection: left for later.
-                                if (blocked() || failures.get() >= GIVE_UP || !_auto.value) return@withPermit
+                                if (failures.get() >= GIVE_UP || !_auto.value) return@withPermit
                                 synchronized(tried) { tried += waitingSong.videoId }
                                 val track = spotifyTrack(waitingSong)
                                 try {
-                                    val song = known(track.id) ?: find(track)
+                                    val song = known(track.id) ?: find(track, wait = true)
                                     if (song == null) {
                                         unfound += track.id
                                         missing += track.id
@@ -594,15 +582,14 @@ object SpotifySync {
                     filling.cancelAndJoin()
                 }
                 put()
-                if (blocked() || failures.get() >= GIVE_UP) break
+                // Many in a row failing is no connection: a minute, then the same songs again.
+                if (failures.get() >= GIVE_UP) {
+                    delay(60_000)
+                    tried.clear()
+                }
             }
             if (signedIn) {
-                if (blocked()) {
-                    _status.value = blockedText()
-                } else {
-                    _status.value = "Up to date"
-                    prefs.edit().remove(BLOCKS).apply()
-                }
+                _status.value = "Up to date"
                 step { followLikes() }
             }
         } finally {
@@ -770,6 +757,16 @@ object SpotifySync {
         // A playlist of YouTube Music's can only take songs already found. A few new
         // songs are found straight away, so that they play the moment they appear.
         val fresh = tracks.filter { track -> targets.any { track.id !in it.tracks } && known(track.id) == null }
+        // A like just made there is searched for at once, ahead of everything waiting.
+        val before = if (liked) prefs.getString(LIKED_ORDER, null)?.split(",").orEmpty().toHashSet() else HashSet()
+        val newLikes = if (before.size > 1) tracks.filter { it.id !in before } else emptyList()
+        if (newLikes.isNotEmpty()) {
+            noteFresh(newLikes.map { it.id })
+            newLikes.take(15).filter { known(it.id) == null }.forEach { track ->
+                runCatching { find(track, tapped = true) }.getOrNull()?.let { remember(track.id, it) }
+            }
+            saveMatches()
+        }
         if (targets.any { it.app.startsWith("yt:") }) match(tracks)
         else if (fresh.size <= 15) runCatching { match(fresh) }
         val byId = tracks.associateBy { it.id }
@@ -818,21 +815,59 @@ object SpotifySync {
             save(links)
         }
         if (liked) {
-            val before = prefs.getString(LIKED_ORDER, null)?.split(",").orEmpty().toHashSet()
             prefs.edit().putString(LIKED_ORDER, tracks.joinToString(",") { it.id }).apply()
             // While older likes are still being found, only brand new ones are liked here, so
             // that the old do not land on top of them; the rest follow in order when all are found.
             if (!matching.isLocked) followLikes()
             else if (before.size > 1) {
-                tracks.filter { it.id !in before }.asReversed().forEach { track ->
-                    val song = known(track.id) ?: return@forEach
-                    val seen = HashSet(prefs.getStringSet(LIKED_SEEN, null).orEmpty())
-                    seen += track.id
-                    prefs.edit().putStringSet(LIKED_SEEN, seen).apply()
-                    rateHere(song.videoId, LikeStatus.LIKE)
+                newLikes.asReversed().forEach { likedThere(it.id) }
+                // And one just taken out there is taken out here.
+                val gone = before - tracks.mapTo(HashSet()) { it.id }
+                if (gone.size <= 20) gone.forEach { id ->
+                    noteFresh(listOf(id), liked = false)
+                    known(id)?.let { rateHere(it.videoId, LikeStatus.INDIFFERENT) }
                 }
             }
         }
+    }
+
+    private fun freshLikes(): List<String> =
+        prefs.getString(FRESH_LIKES, null)?.split(",")?.filter { it.isNotEmpty() }.orEmpty()
+
+    @Synchronized
+    private fun noteFresh(ids: List<String>, liked: Boolean = true) {
+        val rest = freshLikes().filterNot { it in ids }
+        prefs.edit().putString(FRESH_LIKES, (if (liked) ids + rest else rest).take(200).joinToString(",")).apply()
+    }
+
+    /** Hearts a song here that was just liked on Spotify. One not found yet is left for later. */
+    private fun likedThere(trackId: String) {
+        val song = known(trackId) ?: return
+        val seen = HashSet(prefs.getStringSet(LIKED_SEEN, null).orEmpty())
+        if (!seen.add(trackId)) return
+        prefs.edit().putStringSet(LIKED_SEEN, seen).apply()
+        rateHere(song.videoId, LikeStatus.LIKE)
+    }
+
+    private var caughtUpAt = 0L
+
+    /** New likes that could not be found the first time are tried again, a few each minute. */
+    private suspend fun catchUpLikes() {
+        if (System.currentTimeMillis() - caughtUpAt < CATCH_UP_MS) return
+        val waiting = LocalPlaylistStore.getPlaylist(PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID)?.songs.orEmpty()
+            .filter { it.isMatchPending }.associateBy { it.videoId.removePrefix(SPOTIFY_PENDING_PREFIX) }
+        val late = freshLikes().filter { it in waiting && it !in unfound }.take(5)
+        if (late.isEmpty()) return
+        caughtUpAt = System.currentTimeMillis()
+        late.forEach { id ->
+            val song = known(id)
+                ?: runCatching { find(spotifyTrack(waiting.getValue(id)), tapped = true) }.getOrNull()
+                ?: return@forEach
+            remember(id, song)
+        }
+        saveMatches()
+        putFound(emptySet())
+        late.asReversed().forEach(::likedThere)
     }
 
     /** Playlists deleted or unfollowed on Spotify. Copies go; playlists made here stay. */
@@ -1082,12 +1117,12 @@ object SpotifySync {
     }
 
     /** Only a sure match: it may be liked on the account. */
-    private suspend fun find(track: SpotifyTrack, tapped: Boolean = false): Song? {
+    private suspend fun find(track: SpotifyTrack, tapped: Boolean = false, wait: Boolean = false): Song? {
         val query = "${track.title} ${track.artist}".trim()
         // A search that fails is not a song that is missing: it ends this playlist's turn.
         // A song the listener tapped does not wait in the sync's queue.
         val answer = if (tapped) YtMusicRepository.search(query, SearchFilter.SONGS).getOrThrow()
-        else paced { YtMusicRepository.search(query, SearchFilter.SONGS) }
+        else paced(wait) { YtMusicRepository.search(query, SearchFilter.SONGS) }
         val found = answer
             .filterIsInstance<SearchResult.Track>().map { it.song }
         return TrackMatcher.best(
@@ -1194,6 +1229,7 @@ object SpotifySync {
         // The app's own copy of it if there is one, so that it keeps its cover.
         val song = if (liked) known(id)?.let(::whole) else null
         if (liked && song == null) return
+        noteFresh(listOf(id), liked)
         link.videos = link.videos - old + listOfNotNull(song?.videoId)
         link.tracks = if (liked) link.tracks + id else link.tracks - id
         save(links)

@@ -91,6 +91,7 @@ fun ExploreScreen(
             com.music.bitchord.ui.HomeDesigns.rememberActive()
             val exploreStyle = com.music.bitchord.ui.HomeDesigns.exploreStyle()
             val columns = exploreColumnsFor(exploreStyle, moodColumns(maxWidth))
+            val news = com.music.bitchord.ui.Customize.showNews.collectAsState().value == 1
             LazyColumn(
                 state = listState,
                 contentPadding = contentPadding,
@@ -118,7 +119,7 @@ fun ExploreScreen(
                 // Music's own moods are no longer listed; a tile opens its page when
                 // there is one, and searches otherwise.
                 val categories = (state as? UiState.Success)?.data?.flatMap(MoodGenreSection::items).orEmpty()
-                appleExplore(categories, tick, onCategoryClick, onSearch)
+                appleExplore(categories, tick, onCategoryClick, onSearch, news)
             }
         }
     }

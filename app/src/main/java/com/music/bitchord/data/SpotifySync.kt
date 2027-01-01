@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collectLatest
 import com.music.bitchord.data.spotify.LocalPlaylist
 import com.music.bitchord.data.model.isMatchPending
+import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX
 import com.music.bitchord.data.model.SPOTIFY_MISSING_PREFIX
 import androidx.lifecycle.ProcessLifecycleOwner
@@ -435,8 +436,18 @@ object SpotifySync {
         if (spotify.isNullOrEmpty()) return null
         val ids = spotify.mapTo(HashSet()) { it.videoId }
         val tracks = spotify.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
-        return spotify.filterNot { it.isMatchMissing } +
-            own.filter { it.videoId !in ids && trackOf(it.videoId).let { id -> id == null || id !in tracks } }
+        // Only songs that can play are ever listed: one still being looked for appears once found.
+        val ready = spotify.filterNot { it.isUnresolvedSpotify }
+        val rest = own.filter {
+            !it.isUnresolvedSpotify && it.videoId !in ids && trackOf(it.videoId).let { id -> id == null || id !in tracks }
+        }
+        // Until all are found, the listener's own likes keep their place at the top.
+        if (spotify.any { it.isMatchPending }) {
+            val mine = own.filterNot { it.isUnresolvedSpotify }
+            val shown = mine.mapTo(HashSet()) { it.videoId }
+            return mine + ready.filter { it.videoId !in shown }
+        }
+        return ready + rest
     }
 
     private fun spotifyTrack(song: Song): SpotifyTrack {

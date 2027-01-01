@@ -1260,7 +1260,7 @@ private fun BitChordApp(
     val localPlaylistItems = localPlaylists.map { playlist ->
         ShelfItem(
             title = playlist.title,
-            subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.size),
+            subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.count { !it.videoId.startsWith(com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX) }),
             thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
             videoId = null,
             browseId = playlist.browseId,

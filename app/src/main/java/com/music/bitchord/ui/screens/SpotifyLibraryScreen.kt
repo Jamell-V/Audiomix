@@ -63,7 +63,7 @@ fun SpotifyLibraryScreen(
     modifier: Modifier = Modifier,
 ) {
     val cookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
-    val progress by com.music.bitchord.data.SpotifySync.progress.collectAsStateWithLifecycle()
+    val auto by com.music.bitchord.data.SpotifySync.auto.collectAsStateWithLifecycle()
     val syncStatus by com.music.bitchord.data.SpotifySync.status.collectAsStateWithLifecycle()
 
     LazyColumn(
@@ -112,15 +112,31 @@ fun SpotifyLibraryScreen(
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) {
                     SpotifySyncProgress()
                     Text(
-                        text = syncStatus ?: "Playlists, albums and Liked Songs sync by themselves",
+                        text = if (!auto) "Syncing is off" else syncStatus ?: "Syncing by itself",
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 10.dp, bottom = 16.dp),
+                        modifier = Modifier.padding(top = 10.dp, bottom = 20.dp),
                     )
-                    Button(
-                        enabled = progress == null,
-                        onClick = { com.music.bitchord.data.SpotifySync.syncNow() },
-                    ) { Text("Sync now") }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Sync",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.weight(1f),
+                        )
+                        androidx.compose.material3.Switch(
+                            checked = auto,
+                            onCheckedChange = { com.music.bitchord.data.SpotifySync.setAuto(it) },
+                        )
+                    }
+                    Spacer(Modifier.height(20.dp))
+                    OutlinedButton(
+                        onClick = {
+                            com.music.bitchord.data.SpotifyContent.set(false)
+                            AppSettings.setSpotifySpdcToken("")
+                            com.music.bitchord.auth.clearSpotifyWebSession()
+                        },
+                    ) { Text("Disconnect Spotify") }
                 }
             }
         }

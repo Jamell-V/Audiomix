@@ -91,6 +91,16 @@ object LocalPlaylistStore {
         persist(updated)
     }
 
+    /** [mirror] for many at once, written to storage once. */
+    @Synchronized
+    fun mirrorAll(playlists: List<LocalPlaylist>) {
+        if (playlists.isEmpty()) return
+        val next = playlists.associateBy { it.id }
+        val updated = _playlists.value.map { next[it.id] ?: it }
+        _playlists.value = updated
+        persist(updated)
+    }
+
     /** Told when the listener deletes a playlist, so that Spotify can follow. */
     @Volatile
     var onDeleted: ((id: String) -> Unit)? = null

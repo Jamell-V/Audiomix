@@ -2407,42 +2407,33 @@ fun SettingsScreen(
         }
 
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Bring your music") {
-            row("Spotify", "spotify", "sync", "import", "playlists", "liked") {
+            row("Spotify", "spotify", "sync", "playlists", "liked", "disconnect") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.Sync,
                     title = "Spotify",
-                    subtitle = if (spotifyCookie.isBlank()) "Sign in to bring your playlists and Liked Songs"
-                    else "Signed in \u00B7 open your Spotify playlists",
+                    subtitle = when {
+                        spotifyCookie.isBlank() -> "Sign in"
+                        !spotifyAuto -> "Syncing off"
+                        else -> spotifySyncStatus ?: "Syncing"
+                    },
                     onClick = { com.music.bitchord.data.AudiomixSync.openSpotify?.invoke() },
-                )
-            }
-            if (spotifyCookie.isNotBlank()) row("Keep Spotify in step", "spotify", "sync", "import", "automatic") {
-                SettingsRow(
-                    icon = Icons.Rounded.CloudSync,
-                    title = "Keep Spotify in step",
-                    subtitle = if (spotifyAuto) "On \u00B7 playlists and likes sync by themselves" else "Off \u00B7 tap to turn on",
-                    onClick = { com.music.bitchord.data.SpotifySync.setAuto(!spotifyAuto) },
-                )
-            }
-            if (spotifyCookie.isNotBlank()) row("Use Spotify content", "spotify", "home", "wrapped", "content") {
-                val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
-                SettingsRow(
-                    icon = Icons.Rounded.CloudSync,
-                    title = "Use Spotify content",
-                    subtitle = if (spotifyContent) "On \u00B7 Home and Replay show your Spotify, in Audiomix's layout"
-                    else "Off \u00B7 tap to fill Home and Replay from Spotify",
-                    onClick = { com.music.bitchord.data.SpotifyContent.set(!spotifyContent) },
-                )
-            }
-            if (spotifyCookie.isNotBlank()) row("Sync Spotify now", "spotify", "sync", "import", "all") {
-                SettingsRow(
-                    icon = Icons.Rounded.CloudSync,
-                    title = "Sync Spotify now",
-                    subtitle = spotifySyncStatus ?: "Playlists and Liked Songs",
-                    onClick = { com.music.bitchord.data.SpotifySync.syncNow() },
                 )
                 SpotifySyncProgress(Modifier.padding(horizontal = 20.dp, vertical = 6.dp))
             }
+            row("Spotify content", "spotify", "home", "wrapped") {
+                val spotifyContent by com.music.bitchord.data.SpotifyContent.on.collectAsStateWithLifecycle()
+                SettingsRow(
+                    icon = Icons.Rounded.CloudSync,
+                    title = "Spotify content",
+                    subtitle = if (spotifyContent) "On" else "Off",
+                    onClick = {
+                        if (spotifyCookie.isBlank()) com.music.bitchord.data.AudiomixSync.openSpotify?.invoke()
+                        else com.music.bitchord.data.SpotifyContent.set(!spotifyContent)
+                    },
+                )
+            }
+        }
+        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
             row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled,
@@ -2451,8 +2442,6 @@ fun SettingsScreen(
                     onClick = { otherAppPicker.launch(arrayOf("*/*")) },
                 )
             }
-        }
-        if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
             val replayTitle = stringResource(R.string.replay)
             row(GONE, replayTitle, "stats", "history", "wrapped") {
                 SettingsRow(

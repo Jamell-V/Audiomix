@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import com.music.bitchord.data.model.HomeShelf
 import com.music.bitchord.data.model.ShelfItem
+import com.music.bitchord.data.model.isUnresolvedSpotify
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.spotify.LocalPlaylistStore
 import com.music.bitchord.data.spotify.SPOTIFY_PAGE_PREFIX
@@ -111,6 +112,7 @@ object SpotifyContent {
 
     /** The Spotify Liked Songs, as the songs they play as here. */
     fun likedSongs() = LocalPlaylistStore.playlists.value.firstOrNull { it.id == "spotify_liked" }?.songs.orEmpty()
+        .filterNot { it.isUnresolvedSpotify }
 
     private fun write(shelves: List<HomeShelf>): String {
         val array = JSONArray()

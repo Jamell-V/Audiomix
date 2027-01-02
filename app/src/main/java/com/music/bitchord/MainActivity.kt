@@ -494,10 +494,13 @@ class MainActivity : AppCompatActivity() {
                 val windowBackground = MaterialTheme.colorScheme.background
                 // Audiomix: read live, so a theme change reaches the glass too.
                 val liveBackground = androidx.compose.runtime.rememberUpdatedState(windowBackground)
+                // This layer is also what reaches the screen, so it wears the chosen background.
+                val floorChoice = com.music.bitchord.ui.Customize.pageBackground.collectAsState()
+                val liveAccent = androidx.compose.runtime.rememberUpdatedState(MaterialTheme.colorScheme.primary)
+                val liveScreen = androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalWindowInfo.current.containerSize)
                 val paintBackdrop: ContentDrawScope.() -> Unit = remember {
                     {
-                        drawRect(liveBackground.value)
-                        glassGlows()
+                        com.music.bitchord.ui.pageFloor(liveBackground.value, floorChoice.value, liveAccent.value, Offset.Zero, liveScreen.value)
                         drawContent()
                     }
                 }

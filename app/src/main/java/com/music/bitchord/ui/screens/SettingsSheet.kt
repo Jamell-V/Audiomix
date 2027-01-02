@@ -1204,9 +1204,9 @@ fun SettingsScreen(
                     val choice = pick("page_background")
                     SettingsRow(icon = Icons.Rounded.Brightness4, title = "Background", subtitle = "What lies behind the pages")
                     SegmentedControl(
-                        options = listOf("Default", "Plain", "Soft glow", "Grainy"),
-                        selectedIndex = choice.coerceIn(0, 3),
-                        onSelect = { AppSettings.setCustom("page_background", it) },
+                        options = listOf("Plain", "Soft glow", "Grainy"),
+                        selectedIndex = com.music.bitchord.ui.pageChoice(choice) - 1,
+                        onSelect = { AppSettings.setCustom("page_background", it + 1) },
                         modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                     )
                 }

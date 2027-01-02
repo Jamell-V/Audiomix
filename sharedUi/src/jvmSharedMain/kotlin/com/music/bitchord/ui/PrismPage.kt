@@ -18,34 +18,41 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.unit.IntSize
 
 /** Audiomix: the screen-sized picture of Prism's background, made by the app. */
 object PrismPage {
     var picture by mutableStateOf<ImageBitmap?>(null)
 }
 
+/** Settings → Appearance → Background: 1 plain, 2 soft glow, 3 grainy. 0 is an install that never chose. */
+fun pageChoice(stored: Int): Int =
+    if (stored > 0) stored.coerceAtMost(3) else if (GlassLook.plain || GlassLook.level == 0) 1 else 2
+
 /**
- * A page's floor: Prism's background where there is one, else [fallback]. It is always painted as
- * part of the whole screen, so a strip pinned at the top carries on the page behind it with no edge.
+ * The chosen background, laid out over the whole screen. [at] is where the caller sits on it, so
+ * every page, bar and layer paints the same picture and no edge shows between them.
  */
+fun DrawScope.pageFloor(fallback: Color, stored: Int, accent: Color, at: Offset, screen: IntSize) {
+    drawRect(fallback)
+    val choice = pageChoice(stored)
+    if (choice < 2) return
+    val wide = if (screen.width > 0) screen.width.toFloat() else size.width
+    val tall = if (screen.height > 0) screen.height.toFloat() else size.height
+    inset(-at.x, -at.y, size.width + at.x - wide, size.height + at.y - tall) {
+        softPools(accent)
+        if (choice == 3) drawRect(grainBrush(0.08f, speck = 1, seed = 7))
+    }
+}
+
+/** A page's floor: the chosen background over [fallback]. */
 fun Modifier.prismPage(fallback: Color): Modifier = composed {
-    // Audiomix: Settings → Appearance → Background, the same choices News has.
     val choice by Customize.pageBackground.collectAsState()
     val accent = androidx.compose.material3.MaterialTheme.colorScheme.primary
     val screen = LocalWindowInfo.current.containerSize
     var at by remember { mutableStateOf(Offset.Zero) }
     onGloballyPositioned { at = it.positionInWindow() }.clipToBounds().drawBehind {
-        drawRect(fallback)
-        val wide = if (screen.width > 0) screen.width.toFloat() else size.width
-        val tall = if (screen.height > 0) screen.height.toFloat() else size.height
-        inset(-at.x, -at.y, size.width + at.x - wide, size.height + at.y - tall) {
-            if (choice == 0) {
-                if (!GlassLook.plain) PrismPage.picture?.let { drawImage(it) }
-                glassGlows()
-            }
-            if (choice >= 2) softPools(accent)
-            if (choice == 3) drawRect(grainBrush(0.13f, speck = 1, seed = 7))
-        }
+        pageFloor(fallback, choice, accent, at, screen)
     }
 }
 

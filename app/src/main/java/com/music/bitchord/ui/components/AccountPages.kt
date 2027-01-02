@@ -1,5 +1,6 @@
 package com.music.bitchord.ui.components
 
+import com.music.bitchord.ui.prismPage
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,7 +73,7 @@ fun AccountPagesHost(viewModel: MainViewModel, onAddAccount: () -> Unit) {
 
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         // Taps stop here, not on what is underneath.
-        Box(Modifier.fillMaxSize().clickable(interactionSource = null, indication = null) {}) {
+        Box(Modifier.fillMaxSize().prismPage(MaterialTheme.colorScheme.background).clickable(interactionSource = null, indication = null) {}) {
             Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                 IconButton(onClick = ::close, modifier = Modifier.padding(8.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, "Back")

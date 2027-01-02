@@ -1082,6 +1082,14 @@ private fun BitChordApp(
             "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
             "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)
         }
+        com.music.bitchord.data.ShotMode.request?.takeIf { it.startsWith("bg3") }?.let { mode ->
+            delay(1_000)
+            com.music.bitchord.data.settings.AppSettings.setCustom("page_background", 3)
+            com.music.bitchord.data.settings.AppSettings.setThemeMode(com.music.bitchord.data.settings.ThemeMode.LIGHT)
+            if (mode == "bg3main") navigator.push(AppRoute.Settings)
+            if (mode == "bg3aq") navigator.pushAll(AppRoute.Settings, AppRoute.SettingsChoice(com.music.bitchord.ui.screens.SettingsChoiceKind.AUDIO_QUALITY))
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "settings") {
             navigator.push(AppRoute.Settings)
             return@LaunchedEffect

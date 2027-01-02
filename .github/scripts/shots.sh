@@ -15,6 +15,8 @@
 #   scroll            move the page up by half a screen
 #   shot              take a picture now (one is always taken at the end)
 set -uo pipefail
+python3 .github/testserver.py &
+sleep 20
 LIST=${1:-.github/shots.txt}
 PKG=com.audiomix.app.dev
 APK=$(ls app/build/outputs/apk/dev/debug/*x86_64*.apk | head -n1)
@@ -104,6 +106,8 @@ while IFS= read -r -u 3 line; do
       pull) adb shell input swipe $(( W / 2 )) $(( H * 25 / 100 )) $(( W / 2 )) $(( H * 80 / 100 )) 500; sleep 3 ;;
       scroll) adb shell input swipe $(( W / 2 )) $(( H * 74 / 100 )) $(( W / 2 )) $(( H * 24 / 100 )) 1200; sleep 3 ;;
       shot) snap "$line" ;;
+      type) adb shell input text "'$arg'" </dev/null; sleep 2 ;;
+      enter) adb shell input keyevent 66 </dev/null; sleep 3 ;;
       log)
         # What the player is doing, kept beside the pictures.
         n=$((n + 1))
@@ -118,6 +122,7 @@ while IFS= read -r -u 3 line; do
   done
   snap "$line (end)"
 done 3< "$LIST"
+echo "== addon log"; adb logcat -d -v time </dev/null | grep -iE "addon|flac|webdav|smb" | grep -v "^$" | tail -n 120
 echo "== crashes"; adb logcat -d -b crash </dev/null | tail -n 60
 rm -f shots/raw.png shots/ui.xml
 ls -la shots

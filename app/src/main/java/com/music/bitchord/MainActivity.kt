@@ -1065,6 +1065,36 @@ private fun BitChordApp(
     val lyrics by viewModel.lyrics.collectAsStateWithLifecycle()
     // Audiomix: the picture runs open an artist or a playlist straight away (.github/shots.txt).
     LaunchedEffect(Unit) {
+        val amx = com.music.bitchord.data.ShotMode.request.orEmpty()
+        if (amx.isNotEmpty()) {
+            com.music.bitchord.ui.CustomizeStore.set("page_background", if (amx.startsWith("bg")) amx[2] - '0' else 0)
+        }
+        if (amx.endsWith("appearance") && amx != "appearance") {
+            navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
+            delay(3_000)
+            com.music.bitchord.ui.theme.CoverColour.url = "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg"
+            return@LaunchedEffect
+        }
+        if (amx.endsWith("radio") && amx != "snippetsradio") {
+            delay(2_000)
+            com.music.bitchord.beta.RadioNav.open = true
+            return@LaunchedEffect
+        }
+        if (amx.endsWith("library")) {
+            val some = listOf(com.music.bitchord.data.model.Song("kJQP7kiw5Fk", "Despacito", "Luis Fonsi", "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg"))
+            listOf("Made first", "Made second", "My playlist #44 (newest)").forEach {
+                com.music.bitchord.data.spotify.LocalPlaylistStore.savePlaylist(it, some)
+                delay(30)
+            }
+            delay(1_500)
+            selectedTab = TAB_LIBRARY
+            return@LaunchedEffect
+        }
+        if (amx.endsWith("downloads")) {
+            delay(2_000)
+            viewModel.openDetail("local:downloads", "Downloaded", "", null)
+            return@LaunchedEffect
+        }
         // For the picture runs: straight to the Search page.
         if (com.music.bitchord.data.ShotMode.request == "search" || com.music.bitchord.data.ShotMode.request == "blacksearch") {
             delay(1_500)

@@ -100,6 +100,7 @@ while IFS= read -r -u 3 line; do
         done
         if [ -z "$xy" ]; then echo "  could not find '$arg'"; snap "missing $arg"; continue; fi
         snap "found $arg"; adb shell input tap $xy </dev/null; sleep 2 ;;
+      swipe) read -r a b c d <<< "$arg"; adb shell input swipe $(( W*a/100 )) $(( H*b/100 )) $(( W*c/100 )) $(( H*d/100 )) 500; sleep 2 ;;
       back) adb shell input keyevent 4; sleep 2 ;;
       pull) adb shell input swipe $(( W / 2 )) $(( H * 25 / 100 )) $(( W / 2 )) $(( H * 80 / 100 )) 500; sleep 3 ;;
       scroll) adb shell input swipe $(( W / 2 )) $(( H * 74 / 100 )) $(( W / 2 )) $(( H * 24 / 100 )) 1200; sleep 3 ;;

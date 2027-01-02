@@ -109,7 +109,7 @@ internal fun SpotifyReleaseHeader(
             page.subtitle.startsWith("Audiobook") -> "audiobook"
             else -> "song"
         }
-        val top = if (own) hero else officialArt(page.thumbnailUrl, page.title, "", kind)
+        val top = if (own) hero ?: "https://i.ytimg.com/vi/kJQP7kiw5Fk/hqdefault.jpg" else officialArt(page.thumbnailUrl, page.title, "", kind)
         if (top != null) CollectionHero(top, lift = if (own) 44.dp else 0.dp) else Spacer(Modifier.windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).padding(top = 56.dp))
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(if (liked) "Liked Songs" else page.title, color = ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp)

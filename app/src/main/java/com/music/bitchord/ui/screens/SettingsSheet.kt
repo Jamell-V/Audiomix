@@ -601,7 +601,7 @@ fun SettingsScreen(
             if (shows(SettingsCategory.PLAYBACK)) SearchableSettingsGroup(search, header = stringResource(R.string.audio_quality)) {
                 val sourceTitle = stringResource(R.string.source)
                 val sourceSubtitle = stringResource(R.string.sources_subtitle)
-                row(GONE, sourceTitle, sourceSubtitle, "addon", "lossless") {
+                row(sourceTitle, sourceSubtitle, "addon", "lossless", "flac", "hi-res") {
                     SettingsRow(
                         icon = androidx.compose.material.icons.Icons.Filled.FilledExtension,
                         title = sourceTitle,
@@ -4273,6 +4273,7 @@ fun SettingsChoicePage(
     onConfirmBitPerfect: (BitPerfectMode) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
+    onSources: () -> Unit = {},
 ) {
     Column(
         modifier
@@ -4286,16 +4287,10 @@ fun SettingsChoicePage(
                 val wifi = choice == SettingsChoiceKind.AUDIO_QUALITY_WIFI
                 val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
                 val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
-                ChoiceGroup(
-                    // Best first — the option most people want shouldn't be last.
-                    options = AudioQuality.entries.reversed(),
+                QualityPicker(
                     selected = if (wifi) wifiQuality else cellularQuality,
-                    label = { it.localizedLabel() },
-                    detail = { stringResource(R.string.quality_hourly, it.detail, it.hourly) },
-                    footer = stringResource(
-                        R.string.audio_quality_connection,
-                        stringResource(if (wifi) R.string.wifi else R.string.mobile_data).lowercase(Locale.getDefault()),
-                    ),
+                    connection = stringResource(if (wifi) R.string.wifi else R.string.mobile_data),
+                    onSources = onSources,
                 ) { quality ->
                     // Writes the one ceiling being edited and nothing else —
                     // which sources a rung consults is read per stream off the

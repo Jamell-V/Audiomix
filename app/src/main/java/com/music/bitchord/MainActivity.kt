@@ -3805,6 +3805,7 @@ private fun BitChordApp(
                                 onChosen = { navigator.pop() },
                                 onConfirmBitPerfect = { confirmBitPerfect = it },
                                 contentPadding = listPadding,
+                                onSources = { navigator.push(AppRoute.Sources) },
                             )
                             }
                         } else if (pageRoute == AppRoute.Settings || pageRoute is AppRoute.SettingsSection) {

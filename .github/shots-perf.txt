@@ -1,6 +1,3 @@
-xappearance; wait 8; swipe 85 57 10 57; shot; tap 88 57; wait 4
-bg0library; wait 12; scroll; scroll
-xdownloads; wait 12
-xradio; wait 30
-bg3radio; wait 30
-story; wait 8; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3
+story; wait 6; log; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; log
+xappearance; wait 8; swipe 75 57 25 57; shot; tap 88 57; wait 4; log
+story; wait 6; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; log

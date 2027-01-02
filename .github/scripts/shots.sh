@@ -118,6 +118,7 @@ while IFS= read -r -u 3 line; do
     esac
   done
   snap "$line (end)"
+  echo "ANRCOUNT $shot: $(adb logcat -d </dev/null | grep -c "ANR in com.audiomix") skipped: $(adb logcat -d </dev/null | grep -o "Skipped [0-9]* frames" | tail -n 3 | tr "\n" " ")"; adb logcat -c </dev/null || true
 done 3< "$LIST"
 echo "== crashes"; adb logcat -d -b crash </dev/null | tail -n 60
 rm -f shots/raw.png shots/ui.xml

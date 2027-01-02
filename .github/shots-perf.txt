@@ -1,3 +1,7 @@
-story; wait 6; log; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; log
-xappearance; wait 8; swipe 75 57 25 57; shot; tap 88 57; wait 4; log
-story; wait 6; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; shot; tap 50 50; wait 3; log
+xappearance; wait 20; swipe 75 57 25 57; shot; tap 88 57; wait 4
+appearance; wait 5
+story; wait 5
+appearance; wait 5
+story; wait 5
+appearance; wait 5
+story; wait 5

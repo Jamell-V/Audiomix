@@ -3,7 +3,10 @@ package com.music.bitchord.ui
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.composed
 import androidx.compose.runtime.remember
@@ -39,10 +42,24 @@ fun DrawScope.pageFloor(fallback: Color, stored: Int, accent: Color, at: Offset,
     if (choice < 2) return
     val wide = if (screen.width > 0) screen.width.toFloat() else size.width
     val tall = if (screen.height > 0) screen.height.toFloat() else size.height
-    inset(-at.x, -at.y, size.width + at.x - wide, size.height + at.y - tall) {
+    // Drawn once and then only copied: several layers wear it, on every frame of a scroll.
+    clipRect { drawImage(floorPicture(choice, accent, wide.toInt(), tall.toInt()), topLeft = Offset(-at.x, -at.y)) }
+}
+
+private var floorKey: List<Any>? = null
+private var floorImage: ImageBitmap? = null
+
+private fun DrawScope.floorPicture(choice: Int, accent: Color, wide: Int, tall: Int): ImageBitmap {
+    val key = listOf(choice, accent, wide, tall)
+    floorImage?.let { if (key == floorKey) return it }
+    val picture = ImageBitmap(wide.coerceAtLeast(1), tall.coerceAtLeast(1))
+    CanvasDrawScope().draw(this, layoutDirection, Canvas(picture), Size(wide.toFloat(), tall.toFloat())) {
         softPools(accent)
         if (choice == 3) drawRect(grainBrush(0.08f, speck = 1, seed = 7))
     }
+    floorKey = key
+    floorImage = picture
+    return picture
 }
 
 /** A page's floor: the chosen background over [fallback]. */

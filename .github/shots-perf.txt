@@ -1,0 +1,10 @@
+xappearance; wait 8; shot; scroll; shot
+bg2appearance; wait 8; shot; scroll; shot
+bg3appearance; wait 8; shot
+bg0library; wait 12; shot
+xdownloads; wait 8; shot
+bg2downloads; wait 8; shot
+xradio; wait 30; shot; scroll; shot
+bg3radio; wait 30
+news; wait 30; shot; tap 50 40; wait 15; shot; scroll
+story; wait 8; shot; scroll; wait 3; shot; scroll; wait 3; shot; scroll; wait 3; shot; scroll; wait 3; shot; scroll; wait 3; shot; scroll; wait 3

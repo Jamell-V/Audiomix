@@ -510,6 +510,7 @@ fun DetailScreen(
                                 palette = palette,
                                 type = page.type,
                                 inRow = place,
+                                tinted = page.isCollectionPage(),
                             )
                         },
                     )
@@ -526,6 +527,7 @@ fun DetailScreen(
                         onFocused = { focusSearch = false },
                         palette = palette,
                         type = page.type,
+                        tinted = page.isCollectionPage(),
                     )
                 }
             }
@@ -1085,6 +1087,8 @@ private fun DetailSearchField(
     onFilter: (() -> Unit)? = null,
     /** In the header's row of buttons, beside Shuffle. */
     inRow: Modifier? = null,
+    /** Liked and Downloaded: a mild wash of the Material colour, so the field shows on a pale page. */
+    tinted: Boolean = false,
 ) {
     // Opened by a tap on a button, which is as clear a statement of intent as
     // the keyboard is going to get — so it comes up with the field rather than
@@ -1106,8 +1110,8 @@ private fun DetailSearchField(
             .weight(1f)
             .height(48.dp)
             .clip(CircleShape)
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).glassPane(CircleShape)
-            .border(0.5.dp, Color.White.copy(alpha = 0.10f), CircleShape)
+            .background(if (tinted) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)).glassPane(CircleShape)
+            .border(if (tinted) 1.dp else 0.5.dp, if (tinted) MaterialTheme.colorScheme.primary.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.10f), CircleShape)
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

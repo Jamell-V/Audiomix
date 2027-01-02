@@ -124,6 +124,7 @@ private val SETTINGS_PAGES_BASE: List<SettingsPageInfo> by lazy {
         SettingsPageInfo(SettingsCategory.PLAYBACK, "Pausing and queue", Color(0xFF6FA9B4), AmxIcons.Sound),
         SettingsPageInfo(SettingsCategory.DOWNLOADS, "Quality and storage", Color(0xFFA98BC0), AmxIcons.Download),
         SettingsPageInfo(SettingsCategory.YOUR_DATA, "Spotify, backup, save and share settings", Color(0xFFC28099), AmxIcons.Library),
+        SettingsPageInfo(SettingsCategory.AUDIO_QUALITY, "FLAC, High and add-ons", Color(0xFF6FA9B4), AmxIcons.Sound),
         SettingsPageInfo(SettingsCategory.APP_ICON, "Choose the icon on your phone", Color(0xFFCF8793), AmxIcons.Look),
         SettingsPageInfo(SettingsCategory.MISCELLANEOUS, "Updates and licence", Color(0xFF8FA0AD), AmxIcons.About),
     )
@@ -180,7 +181,7 @@ internal fun SettingsMainList(onOpen: (SettingsCategory) -> Unit) {
 /** The root's groups. */
 private val ROOT_GROUPS = listOf(
     "Look" to listOf(SettingsCategory.HOME_SCREEN, SettingsCategory.THEMES, SettingsCategory.PLAYER),
-    "Music" to listOf(SettingsCategory.PLAYBACK, SettingsCategory.DOWNLOADS, SettingsCategory.YOUR_DATA),
+    "Music" to listOf(SettingsCategory.PLAYBACK, SettingsCategory.DOWNLOADS, SettingsCategory.YOUR_DATA, SettingsCategory.AUDIO_QUALITY),
     "App" to listOf(SettingsCategory.APP_ICON, SettingsCategory.MISCELLANEOUS),
 )
 

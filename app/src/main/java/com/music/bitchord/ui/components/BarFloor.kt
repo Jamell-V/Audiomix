@@ -38,7 +38,7 @@ internal fun Modifier.barFloor(fade: Dp): Modifier {
         .graphicsLayer { if (fade > 0.dp) compositingStrategy = CompositingStrategy.Offscreen }
         .drawWithContent {
             clipRect {
-                com.music.bitchord.ui.pageFloor(page, choice, accent, at, screen)
+                pageFloor(page, choice, accent, at, screen)
             }
             if (fade > 0.dp) {
                 val to = fade.toPx()

@@ -1,5 +1,6 @@
 package com.music.bitchord
 
+import com.music.bitchord.ui.pageFloor
 import com.music.bitchord.ui.glassGlows
 import com.music.bitchord.ui.components.tabSwipe
 import androidx.compose.foundation.layout.asPaddingValues
@@ -495,12 +496,12 @@ class MainActivity : AppCompatActivity() {
                 // Audiomix: read live, so a theme change reaches the glass too.
                 val liveBackground = androidx.compose.runtime.rememberUpdatedState(windowBackground)
                 // This layer is also what reaches the screen, so it wears the chosen background.
-                val floorChoice = com.music.bitchord.ui.Customize.pageBackground.collectAsState()
+                val floorChoice = com.music.bitchord.ui.Customize.pageBackground.collectAsStateWithLifecycle()
                 val liveAccent = androidx.compose.runtime.rememberUpdatedState(MaterialTheme.colorScheme.primary)
                 val liveScreen = androidx.compose.runtime.rememberUpdatedState(androidx.compose.ui.platform.LocalWindowInfo.current.containerSize)
                 val paintBackdrop: ContentDrawScope.() -> Unit = remember {
                     {
-                        com.music.bitchord.ui.pageFloor(liveBackground.value, floorChoice.value, liveAccent.value, Offset.Zero, liveScreen.value)
+                        pageFloor(liveBackground.value, floorChoice.value, liveAccent.value, Offset.Zero, liveScreen.value)
                         drawContent()
                     }
                 }

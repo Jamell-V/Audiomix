@@ -1,9 +1,8 @@
-bg3
-bg3; scroll
-bg2
-bg1
-bg3set
-bg3quality
-bg3sources
-bg3; tap 38 96
-bg3; tap 88 96
+bg3; log
+bg3; log; scroll; scroll; log
+bg3; log; tap 38 96
+bg3quality; log
+bg3set; log
+bg2; log
+bg3; log
+bg3; log

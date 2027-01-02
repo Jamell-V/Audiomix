@@ -42,7 +42,9 @@ internal object ArticlePage {
             ?.let { runCatching { java.net.URLDecoder.decode(it, "UTF-8") }.getOrNull() }
         val path = (inner ?: url).substringBefore('?')
         val file = path.trimEnd('/').substringAfterLast('/').replace(Regex("-\\d+x\\d+(?=\\.)"), "")
-        return if (file.contains('.')) file else inner ?: url
+        // Some newsrooms (ABC) name a picture by a long number alone and ask for each crop of it after the "?".
+        val named = file.contains('.') || (file.length >= 16 && file.any { it.isDigit() } && file.all { it.isLetterOrDigit() })
+        return if (named) file else inner ?: url
     }
 
     private val emoji = Regex("[\\x{1F000}-\\x{1FAFF}\\x{2600}-\\x{27BF}\\x{2B00}-\\x{2BFF}\\x{FE0F}\\x{200D}\u2022\u25AA\u25CF]")

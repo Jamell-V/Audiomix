@@ -116,13 +116,14 @@ fun ReplayYearStories(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val slides = year.slides
+    // Audiomix: seven cards at most, a different five in the middle each time it is opened.
+    val slides = remember(year) { sevenOf(year.slides, com.music.bitchord.ui.YearStoryStart.slide) }
     val reduceMotion by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
 
     var index by remember {
         val want = com.music.bitchord.ui.YearStoryStart.slide
         com.music.bitchord.ui.YearStoryStart.slide = null
-        mutableIntStateOf(if (want == null) 0 else year.slides.indexOfFirst { it.name == want }.coerceAtLeast(0))
+        mutableIntStateOf(if (want == null) 0 else slides.indexOfFirst { it.name == want }.coerceAtLeast(0))
     }
     var forward by remember { mutableStateOf(true) }
     var held by remember { mutableStateOf(false) }
@@ -321,6 +322,20 @@ fun ReplayYearStories(
  * zooming through, rising up and sweeping across, so turning a card feels like
  * a cut rather than a page.
  */
+/** The cards the last opening told, so the next tells the others first. */
+private var lastCards: Set<YearSlide> = emptySet()
+
+/** The opener, five of the rest (those left out last time first) and the summary, in the year's order. */
+private fun sevenOf(all: List<YearSlide>, wanted: String?): List<YearSlide> {
+    if (all.size <= 7) return all
+    val ends = listOf(YearSlide.OPENER, YearSlide.SUMMARY)
+    val middle = (all - ends.toSet()).shuffled()
+        .sortedBy { if (it.name == wanted) 0 else if (it in lastCards) 2 else 1 }
+        .take(5)
+    lastCards = middle.toSet()
+    return all.filter { it in ends || it in middle }
+}
+
 private fun transitionInto(slide: YearSlide, forward: Boolean, reduceMotion: Boolean): ContentTransform {
     if (reduceMotion) return fadeIn(tween(220)) togetherWith fadeOut(tween(180))
     val enterMs = 420

@@ -149,8 +149,17 @@ object LocalPlaylistStore {
         return _playlists.value.firstOrNull { it.id == cleanId || it.id == id || it.browseId == id }
     }
 
+    /** One writer, so that a long list is never turned into text on the screen's own thread. */
+    private val writer = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private val waiting = java.util.concurrent.atomic.AtomicReference<List<LocalPlaylist>?>(null)
+
     private fun persist(list: List<LocalPlaylist>) {
         if (!this::prefs.isInitialized) return
+        // Several changes in a row are written once, as they stand at the end.
+        if (waiting.getAndSet(list) == null) writer.execute { waiting.getAndSet(null)?.let(::write) }
+    }
+
+    private fun write(list: List<LocalPlaylist>) {
         runCatching {
             val jsonArray = JSONArray()
             for (playlist in list) {
@@ -174,7 +183,7 @@ object LocalPlaylistStore {
                 pObj.put("songs", songsArray)
                 jsonArray.put(pObj)
             }
-            prefs.edit().putString(KEY_PLAYLISTS, jsonArray.toString()).apply()
+            prefs.edit().putString(KEY_PLAYLISTS, jsonArray.toString()).commit()
         }
     }
 }

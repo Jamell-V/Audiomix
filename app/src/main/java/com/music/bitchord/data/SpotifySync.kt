@@ -71,7 +71,7 @@ object SpotifySync {
     private const val LIKED_HEAD = "liked_head"
     private const val LIBRARY_SEEN = "library_seen"
     /** How often the app looks for changes made on Spotify, and how often at every song of every playlist. */
-    private const val QUICK_MS = 4_000L
+    private const val QUICK_MS = 20_000L
     private const val FULL_MS = 10 * 60_000L
     /** Between the full looks, this many playlists are checked at each quick one, in turn. */
     private const val TURN = 4
@@ -356,6 +356,7 @@ object SpotifySync {
             changed + List(minOf(TURN, others.size)) { others[Math.floorMod(turn++, others.size)] }
         }
         val first = known.size <= 1
+        noteAdded(playlists.map { it.id }, known, first)
         // The track lists are fetched side by side and put up at once; finding
         // each song's playable copy carries on behind, in [matchRest].
         var done = 0
@@ -407,6 +408,41 @@ object SpotifySync {
             step { albumsFromSpotify() }
             step { showsFromSpotify() }
         }
+    }
+
+    // ---- The order on the Library page ------------------------------------
+
+    private const val ADDED = "added"
+
+    private fun added(): JSONObject = JSONObject(prefs.getString(ADDED, null) ?: "{}")
+
+    /** Keeps when each Spotify playlist was made or saved, so that the newest can be listed first. */
+    private fun noteAdded(ids: List<String>, known: Set<String>, first: Boolean) {
+        val times = added()
+        val seen = known.mapTo(HashSet()) { it.substringBefore(' ') }
+        ids.forEach { id ->
+            val at = SpotifyLibrary.addedTimes[id]
+                // Not told: one that was not there last time is new now.
+                ?: if (!first && id !in seen && !times.has(id)) System.currentTimeMillis() else null
+            if (at != null) times.put(id, at)
+        }
+        prefs.edit().putString(ADDED, times.toString()).apply()
+    }
+
+    /**
+     * The phone's playlists as the Library lists them: newest first. A copy of a Spotify playlist
+     * is left out until at least one of its songs can play.
+     */
+    fun forLibrary(playlists: List<LocalPlaylist>): List<LocalPlaylist> {
+        val times = if (::prefs.isInitialized) added() else JSONObject()
+        fun made(playlist: LocalPlaylist): Long = when {
+            playlist.id == PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID -> Long.MAX_VALUE
+            playlist.id.startsWith(PLAYLIST_PREFIX) -> times.optLong(playlist.id.removePrefix(PLAYLIST_PREFIX))
+            else -> playlist.id.removePrefix("sp_local_").toLongOrNull() ?: 0L
+        }
+        return playlists
+            .filter { list -> !list.id.startsWith(PLAYLIST_PREFIX) || list.songs.any { !it.isUnresolvedSpotify } }
+            .sortedByDescending(::made)
     }
 
     // ---- Finding the playable songs ---------------------------------------
@@ -545,7 +581,9 @@ object SpotifySync {
                 val copies = LocalPlaylistStore.playlists.value.filter { it.id.startsWith(PLAYLIST_PREFIX) }
                 fun waiting(songs: List<Song>) = songs.filter { it.isMatchPending }
                 val liked = copies.filter { it.id == PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID }.flatMap { waiting(it.songs) }
-                val pending = (liked + copies.flatMap { waiting(it.songs.take(30)) } + copies.flatMap { waiting(it.songs) })
+                // Then one song for each playlist with none yet, so that it can be listed.
+                val openers = forOpening(copies).mapNotNull { copy -> waiting(copy.songs).firstOrNull() }
+                val pending = (liked.take(30) + openers + liked + copies.flatMap { waiting(it.songs.take(30)) } + copies.flatMap { waiting(it.songs) })
                     .distinctBy { it.videoId }
                 val queue = pending.filter { it.videoId !in tried }
                 if (queue.isEmpty()) break
@@ -570,11 +608,18 @@ object SpotifySync {
                     step { putFound(synchronized(missing) { HashSet(missing) }) }
                 }
                 coroutineScope {
-                    // What has been found goes into the playlists as it comes.
+                    // What has been found goes into the playlists as it comes: soon at first, then
+                    // in larger, rarer lots, as each rewrite redraws the app and costs memory.
                     val filling = launch {
+                        var wait = 3_000L
+                        var put = 0
                         while (true) {
-                            delay(2_500)
-                            put()
+                            delay(wait)
+                            wait = 15_000L
+                            if (done.get() != put) {
+                                put = done.get()
+                                put()
+                            }
                         }
                     }
                     val searches = Semaphore(SEARCHES)
@@ -623,6 +668,13 @@ object SpotifySync {
             _paused.value = signedIn && _auto.value && anyWaiting()
             matching.unlock()
         }
+    }
+
+    /** The copies with nothing to play yet, newest first. */
+    private fun forOpening(copies: List<LocalPlaylist>): List<LocalPlaylist> {
+        val times = added()
+        return copies.filter { list -> list.songs.all { it.isUnresolvedSpotify } }
+            .sortedByDescending { times.optLong(it.id.removePrefix(PLAYLIST_PREFIX)) }
     }
 
     /** Puts the songs found in the places that were waiting for them. */
@@ -681,7 +733,7 @@ object SpotifySync {
         links.values.forEach {
             array.put(
                 JSONObject().put("app", it.app).put("sp", it.sp.orEmpty()).put("name", it.name)
-                    .put("videos", JSONArray(it.videos)).put("tracks", JSONArray(it.tracks)).put("made", it.made),
+                    .put("videos", JSONArray(it.videos.sorted())).put("tracks", JSONArray(it.tracks.sorted())).put("made", it.made),
             )
         }
         prefs.edit().putString(LINKS, array.toString()).apply()
@@ -910,7 +962,7 @@ object SpotifySync {
         if (!signedIn || !_auto.value) return@withLock
         // A new sign-in is cleared for first by the main sync.
         if (prefs.getInt(ACCOUNT, 0) != account()) return@withLock
-        val newest = SpotifyLibrary.newestLikes().take(NEWEST)
+        val newest = SpotifyLibrary.newestLikes(NEWEST)
         val copy = LocalPlaylistStore.getPlaylist(PLAYLIST_PREFIX + SpotifyLibrary.LIKED_ID) ?: return@withLock
         val here = copy.songs.filterNot { it.isUnresolvedSpotify }.mapNotNullTo(HashSet()) { trackOf(it.videoId) }
         var searched = 0
@@ -1363,7 +1415,7 @@ object SpotifySync {
     }
 
     private fun loadMatches() {
-        val array = JSONArray(prefs.getString(MATCHES, null) ?: return)
+        val array = JSONArray(matchPrefs().getString(MATCHES, null) ?: prefs.getString(MATCHES, null) ?: return)
         synchronized(matches) {
             for (i in 0 until array.length()) {
                 val o = array.getJSONObject(i)
@@ -1386,7 +1438,8 @@ object SpotifySync {
     private fun saveMatches() {
         val array = JSONArray()
         synchronized(matches) {
-            matches.forEach { (id, song) ->
+            matches.keys.sorted().forEach { id ->
+                val song = matches.getValue(id)
                 array.put(
                     JSONObject()
                         .put("s", id).put("v", song.videoId).put("t", song.title).put("a", song.artist)
@@ -1395,6 +1448,10 @@ object SpotifySync {
                 )
             }
         }
-        prefs.edit().putString(MATCHES, array.toString()).apply()
+        // A file of their own: they are large, and everything else kept here changes far more often.
+        matchPrefs().edit().putString(MATCHES, array.toString()).apply()
+        if (prefs.contains(MATCHES)) prefs.edit().remove(MATCHES).apply()
     }
+
+    private fun matchPrefs() = appContext.getSharedPreferences(PREFS + "_matches", Context.MODE_PRIVATE)
 }

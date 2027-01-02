@@ -169,10 +169,10 @@ object SpotifyLibrary {
         largestSource(root.obj("data")?.obj("playlistV2")?.obj("images"))
     }
 
-    private fun likedPage(headers: Map<String, String>, offset: Int): Triple<List<SpotifyTrack>, Int, Int> {
+    private fun likedPage(headers: Map<String, String>, offset: Int, limit: Int = 100): Triple<List<SpotifyTrack>, Int, Int> {
         val variables = buildJsonObject {
             put("offset", offset)
-            put("limit", 100)
+            put("limit", limit)
         }
         return parseLikedPage(gql("fetchLibraryTracks", LIKED, variables, headers))
     }
@@ -243,9 +243,15 @@ object SpotifyLibrary {
             .build()
         Http.client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IllegalStateException("Spotify playlist list failed (${response.code})")
-            parseRevisions(json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject)
+            val root = json.parseToJsonElement(response.body?.string().orEmpty()).jsonObject
+            addedTimes = parseAddedTimes(root)
+            parseRevisions(root)
         }
     }
+
+    /** From the last [revisions] call: playlist id to when it was put in the library. */
+    @Volatile
+    var addedTimes: Map<String, Long> = emptyMap()
 
     /** Who is signed in, once asked. Forgotten when the account changes. */
     @Volatile
@@ -269,8 +275,8 @@ object SpotifyLibrary {
     }
 
     /** The latest likes, newest first: one request. */
-    suspend fun newestLikes(): List<SpotifyTrack> = withContext(Dispatchers.IO) {
-        likedPage(authHeaders(), 0).first
+    suspend fun newestLikes(count: Int): List<SpotifyTrack> = withContext(Dispatchers.IO) {
+        likedPage(authHeaders(), 0, count).first
     }
 
     /** The newest Liked Songs and how many there are: one request, to see whether anything moved. */
@@ -511,6 +517,15 @@ internal fun parsePlaylistPage(root: JsonObject): Triple<List<SpotifyPlaylist>, 
     }
     return Triple(items, library.int("totalCount") ?: rawItems.size, rawItems.size)
 }
+
+/** When each playlist was put in the library, where the list says. */
+internal fun parseAddedTimes(root: JsonObject): Map<String, Long> =
+    root.obj("contents")?.arr("items").orEmpty().mapNotNull { element ->
+        val item = element.jsonObject
+        val uri = item.str("uri")?.takeIf { it.startsWith("spotify:playlist:") } ?: return@mapNotNull null
+        val at = item.obj("attributes")?.str("timestamp")?.toLongOrNull() ?: return@mapNotNull null
+        uri.substringAfterLast(":") to at
+    }.toMap()
 
 /** The tracks kept, the playlist's total, and how many entries the page held before filtering. */
 internal fun parseTrackPage(root: JsonObject): Triple<List<SpotifyTrack>, Int, Int> {

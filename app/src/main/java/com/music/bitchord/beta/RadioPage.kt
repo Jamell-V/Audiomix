@@ -253,12 +253,15 @@ private fun LayoutSwitch(onClick: () -> Unit) {
     }
 }
 
-/** The background the cards under Replay have. */
+/** The soft shape behind the stations. */
 @Composable
 private fun Modifier.face(): Modifier {
     val cs = MaterialTheme.colorScheme
     val shape = appCorner(48)
-    return clip(shape).background(Brush.linearGradient(listOf(glassFill(cs.primaryContainer), glassFill(lerp(cs.primaryContainer, cs.surfaceContainer, 0.65f))))).glassPane(shape)
+    // Audiomix: only a breath of the colour, so the shape shows without shouting.
+    val top = lerp(cs.surfaceContainerHigh, cs.primaryContainer, 0.18f)
+    val foot = lerp(cs.surfaceContainer, cs.primaryContainer, 0.05f)
+    return clip(shape).background(Brush.linearGradient(listOf(glassFill(top), glassFill(foot)))).glassPane(shape)
 }
 
 /** One unbroken background behind everything scrolling inside it. */

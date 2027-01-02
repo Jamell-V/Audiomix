@@ -1,5 +1,8 @@
 package com.music.bitchord.ui.theme
 
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -375,7 +378,10 @@ fun BitChordTheme(
     val materialOff = tone == MATERIAL_OFF
     if (appLook == 4 && !materialOff && backdropPick == 0 && design == null) scheme = scheme.material(darkTheme)
     // Audiomix: the chosen Material colour, over the whole app, blue like the others.
-    val picked = MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
+    // Audiomix: "Cover" takes its colour from the song that is playing.
+    val cover = rememberArtPalette(CoverColour.url.takeIf { tone == MATERIAL_COVER })
+    val picked = cover?.takeIf { tone == MATERIAL_COVER }?.let { remember(it.vibrant) { coverTone(it.vibrant) } }
+        ?: MATERIAL_TONES.getOrNull(tone) ?: MATERIAL_TONES[0]
     if (materialOff) {
         scheme = scheme.plain(darkTheme)
     } else if ((tone > 0 || appLook == 4) && backdropPick == 0 && design == null) {
@@ -514,6 +520,26 @@ fun designColorScheme(p: com.music.bitchord.ui.DesignPalette): androidx.compose.
 
 /** The "Off" choice beside the Material colours. */
 const val MATERIAL_OFF = 4
+
+/** The choice whose colour follows the playing song's cover. */
+const val MATERIAL_COVER = 5
+
+/** The cover of the playing song, for [MATERIAL_COVER]. */
+object CoverColour {
+    var url by androidx.compose.runtime.mutableStateOf<String?>(null)
+}
+
+/** A cover's colour made into soft page tints and a button colour, light and dark. */
+private fun coverTone(seed: Color): MaterialTone {
+    val hsv = FloatArray(3)
+    android.graphics.Color.colorToHSV(seed.toArgb(), hsv)
+    fun at(s: Float, v: Float) = android.graphics.Color.HSVToColor(floatArrayOf(hsv[0], minOf(s, hsv[1]), v)).toLong() and 0xFFFFFFFFL
+    return MaterialTone(
+        "Cover", Color(at(0.62f, 0.55f)),
+        listOf(at(0.035f, 0.985f), at(0.07f, 0.955f), at(0.11f, 0.93f), at(0.65f, 0.45f), 0xFFFFFFFF, at(0.22f, 0.98f), at(0.80f, 0.20f)),
+        listOf(at(0.25f, 0.085f), at(0.25f, 0.13f), at(0.25f, 0.19f), at(0.32f, 0.95f), at(0.70f, 0.24f), at(0.55f, 0.38f), at(0.18f, 0.98f)),
+    )
+}
 
 /** Audiomix: Material off. Plain white or black pages, grey cards and black or white buttons. */
 private fun androidx.compose.material3.ColorScheme.plain(dark: Boolean): androidx.compose.material3.ColorScheme {

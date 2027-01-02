@@ -31,38 +31,47 @@ object AudiomixSync {
      * holding its song.db, or the .db itself), and likes each one here.
      * Returns the songs found.
      */
-    suspend fun importLikedFromBackup(context: Context, uri: Uri): List<Song> = withContext(Dispatchers.IO) {
+    suspend fun importLikedFromBackup(context: Context, uri: Uri): Brought = withContext(Dispatchers.IO) {
         val dir = File(context.cacheDir, "audiomix-import").apply { deleteRecursively(); mkdirs() }
         val db = File(dir, "import.db")
+        var json: String? = null
         context.contentResolver.openInputStream(uri)?.use { raw ->
             val buffered = raw.buffered()
             buffered.mark(4)
             val head = ByteArray(2)
             buffered.read(head)
             buffered.reset()
-            if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
-                // A zip: take the largest .db inside it (song.db, or the like).
-                var best: File? = null
+            if (head[0] == '{'.code.toByte()) {
+                // An Audiomix or BitChord backup: its months are merged in.
+                json = buffered.readBytes().decodeToString()
+            } else if (head[0] == 'P'.code.toByte() && head[1] == 'K'.code.toByte()) {
+                // A zip: the databases inside it, each with the log beside it where there is one.
                 ZipInputStream(buffered).use { zip ->
-                    var n = 0
                     while (true) {
                         val entry = zip.nextEntry ?: break
                         val name = entry.name.substringAfterLast('/')
-                        if (!entry.isDirectory && (name.endsWith(".db") || name == "song.db" || !name.contains('.'))) {
-                            val out = File(dir, "e${n++}.db")
-                            out.outputStream().use { zip.copyTo(it) }
-                            if (best == null || out.length() > best!!.length()) best = out
-                        }
+                        val wanted = name.endsWith(".db") || name.endsWith(".db-wal") || (name.isNotEmpty() && !name.contains('.'))
+                        if (!entry.isDirectory && wanted) File(dir, name).outputStream().use { zip.copyTo(it) }
                     }
                 }
-                best?.renameTo(db)
+                dir.listFiles()?.filterNot { it.name.endsWith("-wal") }?.maxByOrNull { it.length() }?.let { best ->
+                    File(dir, best.name + "-wal").renameTo(File(dir, "import.db-wal"))
+                    best.renameTo(db)
+                }
             } else {
                 db.outputStream().use { buffered.copyTo(it) }
             }
         }
-        if (!db.exists()) return@withContext emptyList()
+        json?.let { text ->
+            val months = com.music.bitchord.data.stats.OtherApps.months(text) ?: error("Not a backup")
+            dir.deleteRecursively()
+            return@withContext Brought(emptyList(), 0, com.music.bitchord.data.stats.ListeningStats.mergeAll(months))
+        }
+        if (!db.exists()) return@withContext Brought(emptyList(), 0, 0)
+        var heard = 0
         val songs = ArrayList<Song>()
-        SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READONLY).use { sql ->
+        SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READWRITE).use { sql ->
+            heard = com.music.bitchord.data.stats.ListeningStats.addPlays(com.music.bitchord.data.stats.OtherApps.plays(sql))
             val tables = sql.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { c ->
                 buildList { while (c.moveToNext()) add(c.getString(0)) }
             }
@@ -101,6 +110,9 @@ object AudiomixSync {
             save?.invoke("Liked from other apps", found)
             found.forEach { like?.invoke(it.videoId) }
         }
-        found
+        Brought(found, heard, 0)
     }
+
+    /** What a file from another app brought in. */
+    class Brought(val songs: List<Song>, val plays: Int, val months: Int)
 }

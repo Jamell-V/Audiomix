@@ -129,7 +129,9 @@ fun WrappedStories(
     val mix = remember { StoryMix.deal() }
     val calm by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val reduceMotion = calm || still
-    val pages = remember(summary, holder) { buildPages(summary, holder, mix) }
+    // What the last opening told, so this one tells other things.
+    val before = remember { lastTold }
+    val pages = remember(summary, holder) { buildPages(summary, holder, mix, before, start, surpriseFirst) }
     val first = remember(pages) {
         when {
             surpriseFirst -> pages.indexOfFirst { it.surprise }
@@ -325,6 +327,9 @@ private suspend fun snapshot(view: android.view.View): android.graphics.Bitmap? 
 
 // ── Pages ───────────────────────────────────────────────────────────────────
 
+/** The chapters the last opening told. */
+private var lastTold: Set<Int> = emptySet()
+
 private val Ink: Color get() = lerp(StoryMix.current.accent, Color.Black, 0.88f)
 
 /** Lighter and darker steps of the chosen colour: white mixed in above 0, black below. */
@@ -358,7 +363,7 @@ private class Page(
     val song: Song?,
     val share: ReplayStoryPage,
     val shareable: Boolean = false,
-    val sprinkle: Int = 0,
+    var sprinkle: Int = 0,
     val surprise: Boolean = false,
     val draw: @Composable BoxScope.(t: Float) -> Unit,
 )
@@ -368,7 +373,14 @@ private class Page(
  * it is open and is dealt afresh the next time: its words, the order of its chapters, how each
  * chapter is told, and which surprises are slipped in where.
  */
-private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Page> {
+private fun buildPages(
+    s: ReplaySummary,
+    holder: String,
+    mix: StoryMix,
+    before: Set<Int>,
+    start: ReplayStoryPage,
+    wantSurprise: Boolean,
+): List<Page> {
     val dice = kotlin.random.Random(mix.seed + 7)
     val songs = s.songs
     val top = songs.firstOrNull()?.song
@@ -545,7 +557,7 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
         )
     }
 
-    // ── The surprises: three or four of these, never the same set in the same places. ──
+    // ── The surprises: one of these, some openings. ──
     val surprises = buildList<() -> Page> {
         if (songs.size >= 3) add {
             val order = listOf(0, 1, 2).shuffled(dice)
@@ -614,15 +626,28 @@ private fun buildPages(s: ReplaySummary, holder: String, mix: StoryMix): List<Pa
             val pick = options.getOrNull(if (options.isEmpty()) 0 else dice.nextInt(options.size)) ?: Triple("In other words", m, "minutes of good company")
             Page(8_000f, any(), ReplayStoryPage.MINUTES, surprise = true) { t -> Picture(pick.first, pick.second, pick.third, t) }
         }
-    }.shuffled(dice).take(3 + dice.nextInt(2)).map { it() }
+    }.shuffled(dice).take(1).map { it() }
 
-    // Chapters in a new order, the surprises dropped between them.
-    val middle = chapters.shuffled(dice).toMutableList()
-    surprises.forEach { middle.add(dice.nextInt(middle.size + 1), listOf(it)) }
+    // Seven slides and no more: the opening, five things told, and the send-off. Each chapter
+    // tells one of its slides, and chapters left out last time come first.
+    val told = chapters.map { chapter ->
+        val pick = chapter.filter { it.shareable }.ifEmpty { chapter }
+        pick[dice.nextInt(pick.size)]
+    }
+    val asked = told.indexOfFirst { it.share == start }
+    val extra = surprises.firstOrNull()?.takeIf { wantSurprise || dice.nextInt(3) == 0 }
+    val order = told.indices.shuffled(dice).sortedBy { if (it in before) 1 else 0 }
+    val chosen = (listOfNotNull(asked.takeIf { it >= 0 }) + order).distinct().take(if (extra == null) 5 else 4)
+    lastTold = chosen.toSet()
+    val middle = (chosen.map { told[it] } + listOfNotNull(extra)).shuffled(dice)
 
     val poster = dice.nextBoolean()
     val last = Page(9_000f, top, ReplayStoryPage.SUMMARY, true, 1) { t -> if (poster) SummaryPoster(s, name, t) else Summary(s, name, t) }
-    return listOf(intro) + middle.flatten() + last
+    val slides = listOf(intro) + middle + last
+    // Something different drifting over every slide.
+    val drift = (1..5).shuffled(dice)
+    slides.forEachIndexed { i, page -> page.sprinkle = drift[i % drift.size] }
+    return slides
 }
 
 private fun ReplaySummary.periodWord(): String = when (period.name) {

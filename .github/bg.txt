@@ -1,0 +1,9 @@
+bg3
+bg3; scroll
+bg2
+bg1
+bg3set
+bg3quality
+bg3sources
+bg3; tap 38 96
+bg3; tap 88 96

@@ -1082,6 +1082,15 @@ private fun BitChordApp(
             "snippetsradio" -> com.music.bitchord.ui.screens.RadioEntry.snips?.invoke()?.firstOrNull()?.open?.invoke()
             "snippetspod" -> com.music.bitchord.ui.podcasts.openPodcastSnippets("podcasts", null)
         }
+        com.music.bitchord.data.ShotMode.request?.takeIf { it.startsWith("bg") }?.let { mode ->
+            delay(1_000)
+            com.music.bitchord.data.settings.AppSettings.setCustom("page_background", mode[2].digitToInt())
+            val rest = mode.drop(3)
+            if (rest.startsWith("set")) navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
+            if (rest.startsWith("quality")) navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYBACK), AppRoute.SettingsChoice(com.music.bitchord.ui.screens.SettingsChoiceKind.AUDIO_QUALITY_WIFI))
+            if (rest.startsWith("sources")) navigator.pushAll(AppRoute.Settings, AppRoute.Sources)
+            return@LaunchedEffect
+        }
         if (com.music.bitchord.data.ShotMode.request == "settings") {
             navigator.push(AppRoute.Settings)
             return@LaunchedEffect

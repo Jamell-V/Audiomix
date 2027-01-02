@@ -1673,11 +1673,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collect {
                 _detailStack.value.map { it.browseId }.filter { it.startsWith("local:playlist:") }.forEach(::reloadLocalDetail)
                 // And an open Liked Songs, as likes come and go on Spotify.
-                _detailStack.value = _detailStack.value.map { page ->
+                // Sorted away from the screen's thread: a long list would stall scrolling.
+                _detailStack.value.forEach { page ->
                     val shown = (page.songs as? UiState.Success)?.data
-                    if (page.browseId.removePrefix("VL") != "LM" || shown == null) page
-                    else com.music.bitchord.data.SpotifySync.likedInOrder(shown)
-                        ?.let { page.copy(songs = UiState.Success(it)) } ?: page
+                    if (page.browseId.removePrefix("VL") != "LM" || shown == null) return@forEach
+                    val next = withContext(Dispatchers.Default) { com.music.bitchord.data.SpotifySync.likedInOrder(shown) }
+                    if (next == null || next == shown) return@forEach
+                    _detailStack.value = _detailStack.value.map { now ->
+                        if (now === page) now.copy(songs = UiState.Success(next)) else now
+                    }
                 }
             }
         }

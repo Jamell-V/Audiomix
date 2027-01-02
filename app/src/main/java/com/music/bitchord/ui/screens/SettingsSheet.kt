@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package com.music.bitchord.ui.screens
 
+import androidx.compose.ui.graphics.Brush
 import com.music.bitchord.ui.appear
 import com.music.bitchord.ui.components.PageAlert
 import com.music.bitchord.ui.glassPane
@@ -425,12 +426,19 @@ fun SettingsScreen(
     val spotifyCookie by AppSettings.spotifySpdcToken.collectAsStateWithLifecycle()
     val otherAppPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
-        otherAppStatus = "Reading your liked songs\u2026"
+        otherAppStatus = "Reading your likes and listening\u2026"
         backupScope.launch {
             otherAppStatus = runCatching {
                 com.music.bitchord.data.AudiomixSync.importLikedFromBackup(context, uri)
             }.fold(
-                onSuccess = { if (it.isEmpty()) "No liked songs found in that file" else "Added ${it.size} liked songs" },
+                onSuccess = {
+                    val parts = listOfNotNull(
+                        "${it.songs.size} liked songs".takeIf { _ -> it.songs.isNotEmpty() },
+                        "${it.plays} plays".takeIf { _ -> it.plays > 0 },
+                        "${it.months} months of listening".takeIf { _ -> it.months > 0 },
+                    )
+                    if (parts.isEmpty()) "Nothing new found in that file" else "Added " + parts.joinToString(", ")
+                },
                 onFailure = { "Couldn\u2019t read that file" },
             )
         }
@@ -1192,19 +1200,29 @@ fun SettingsScreen(
                         modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
                     )
                 }
+                row("Background", "background", "plain", "soft glow", "grain", "grainy") {
+                    val choice = pick("page_background")
+                    SettingsRow(icon = Icons.Rounded.Brightness4, title = "Background", subtitle = "What lies behind the pages")
+                    SegmentedControl(
+                        options = listOf("Default", "Plain", "Soft glow", "Grainy"),
+                        selectedIndex = choice.coerceIn(0, 3),
+                        onSelect = { AppSettings.setCustom("page_background", it) },
+                        modifier = Modifier.padding(start = ROW_INSET, end = ROW_INSET, bottom = 14.dp),
+                    )
+                }
                 row("Material colour", "colour", "color", "palette", "green", "blue", "material", "off") {
                     val tone = pick("material_colour")
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Material colour", subtitle = "The background and buttons")
-                    Row(
-                        Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                    ) {
+                    // Five fill the width; "Cover" comes with a swipe, so nothing shows cut off.
+                    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp)) {
+                    val cell = maxWidth / 5
+                    Row(Modifier.horizontalScroll(rememberScrollState())) {
                         // Audiomix: no Material look at all.
                         val off = tone == com.music.bitchord.ui.theme.MATERIAL_OFF
                         val edge = MaterialTheme.colorScheme.onSurface
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier.clickable { AppSettings.setCustom("material_colour", com.music.bitchord.ui.theme.MATERIAL_OFF) },
+                            modifier = Modifier.width(cell).clickable { AppSettings.setCustom("material_colour", com.music.bitchord.ui.theme.MATERIAL_OFF) },
                         ) {
                             Box(
                                 Modifier.size(56.dp)
@@ -1222,7 +1240,7 @@ fun SettingsScreen(
                             val on = tone == i
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.clickable { AppSettings.setCustom("material_colour", i) },
+                                modifier = Modifier.width(cell).clickable { AppSettings.setCustom("material_colour", i) },
                             ) {
                                 Box(
                                     Modifier.size(56.dp)
@@ -1237,6 +1255,24 @@ fun SettingsScreen(
                                 Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
+                        val following = tone == com.music.bitchord.ui.theme.MATERIAL_COVER
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier = Modifier.width(cell).clickable { AppSettings.setCustom("material_colour", com.music.bitchord.ui.theme.MATERIAL_COVER) },
+                        ) {
+                            Box(
+                                Modifier.size(56.dp)
+                                    .border(2.dp, if (following) edge else Color.Transparent, CircleShape)
+                                    .padding(5.dp)
+                                    .clip(CircleShape)
+                                    .background(Brush.sweepGradient(listOf(Color(0xFFD98C7A), Color(0xFFD9B872), Color(0xFF86A693), Color(0xFF7C9CC4), Color(0xFFB48AB8), Color(0xFFD98C7A)))),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (following) Text("✓", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                            }
+                            Text("Cover", fontSize = 13.sp, color = edge, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                     }
                 }
             }
@@ -2428,11 +2464,11 @@ fun SettingsScreen(
             }
         }
         if (shows(SettingsCategory.YOUR_DATA)) SearchableSettingsGroup(search, header = "Backup") {
-            row("Liked songs from other apps", "liked", "import", "metrolist", "innertune", "vimusic", "other apps", "backup") {
+            row("Music from other apps", "liked", "stats", "import", "prism", "bitchord", "metrolist", "innertune", "other apps", "backup") {
                 SettingsRow(
                     icon = com.music.bitchord.ui.icons.PrismGlyphs.HeartFilled,
-                    title = "Liked songs from other apps",
-                    subtitle = otherAppStatus ?: "Pick a backup from Metrolist, InnerTune, OuterTune or ViMusic",
+                    title = "Music from other apps",
+                    subtitle = otherAppStatus ?: "Likes and listening stats from Prism, BitChord, Metrolist, InnerTune or OuterTune",
                     onClick = { otherAppPicker.launch(arrayOf("*/*")) },
                 )
             }
@@ -2465,7 +2501,7 @@ fun SettingsScreen(
                 )
             }
             val exportDataTitle = stringResource(R.string.export_data)
-            row(GONE, exportDataTitle, "backup") {
+            row(exportDataTitle, "backup", "stats") {
                 SettingsRow(
                     icon = SfIcons.FileUpload,
                     title = exportDataTitle,

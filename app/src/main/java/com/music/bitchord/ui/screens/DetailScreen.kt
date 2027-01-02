@@ -460,7 +460,7 @@ fun DetailScreen(
     ) { targetShelf ->
         if (targetShelf == null) {
             val pageColor = palette.background
-            val floor = if (com.music.bitchord.ui.Customize.appLook.value == 4) Modifier.prismPage(pageColor) else Modifier.background(pageColor)
+            val floor = if (com.music.bitchord.ui.Customize.appLook.value == 4 || com.music.bitchord.ui.Customize.pageBackground.collectAsStateWithLifecycle().value > 0) Modifier.prismPage(pageColor) else Modifier.background(pageColor)
             BoxWithConstraints(Modifier.fillMaxSize().then(floor)) {
                 // Measured rather than read off the window. The player runs
                 // full-screen at every window size, so this page's own width in

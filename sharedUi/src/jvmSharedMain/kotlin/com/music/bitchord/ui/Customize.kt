@@ -136,6 +136,8 @@ object Customize {
 
     /** Audiomix: the Material colour of the whole app: 0 blue, 1 green, 2 rose, 3 sand. */
     val materialColour = MutableStateFlow(0)
+    /** What lies behind the pages: 0 the app's own, 1 plain, 2 soft glow, 3 grainy. */
+    val pageBackground = MutableStateFlow(0)
 
     /** 1: the bottom bar slides away while scrolling down; 0 keeps it in place. */
     val navAutoHide = MutableStateFlow(1)
@@ -380,6 +382,7 @@ object Customize {
         "widget_style" to widgetStyle,
         "app_look" to appLook,
         "material_colour" to materialColour,
+        "page_background" to pageBackground,
         "dj_host_show" to djHostShow,
         "dj_voice" to djVoice,
         "dj_listen" to djListen,

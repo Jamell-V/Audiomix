@@ -110,7 +110,7 @@ internal fun SpotifyReleaseHeader(
             else -> "song"
         }
         val top = if (own) hero else officialArt(page.thumbnailUrl, page.title, "", kind)
-        if (top != null) CollectionHero(top) else Spacer(Modifier.windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).padding(top = 56.dp))
+        if (top != null) CollectionHero(top, lift = if (own) 44.dp else 0.dp) else Spacer(Modifier.windowInsetsPadding(com.music.bitchord.ui.theme.stableStatusBarInsets()).padding(top = 56.dp))
         Column(Modifier.padding(horizontal = 16.dp)) {
             Text(if (liked) "Liked Songs" else page.title, color = ink, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 28.sp)
             if (credit.isNotBlank()) {
@@ -207,14 +207,16 @@ private fun rememberCollectionCover(page: DetailPage, songs: List<Song>): String
  * foot. It is laid out shorter than it draws, so the name and the songs ride up into the fade.
  */
 @Composable
-private fun CollectionHero(url: String) {
+private fun CollectionHero(url: String, lift: androidx.compose.ui.unit.Dp) {
     MeltingCover(
         url,
         Modifier.fillMaxWidth()
             .layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
-                val height = (placeable.height - 72.dp.roundToPx()).coerceAtLeast(0)
-                layout(placeable.width, height) { placeable.place(0, 0) }
+                // [lift] moves the whole picture higher, and the name and songs with it.
+                val up = lift.roundToPx()
+                val height = (placeable.height - 72.dp.roundToPx() - up).coerceAtLeast(0)
+                layout(placeable.width, height) { placeable.place(0, -up) }
             }
             .aspectRatio(1f),
     )

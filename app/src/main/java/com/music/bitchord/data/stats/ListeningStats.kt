@@ -147,7 +147,11 @@ object ListeningStats {
         if (playedMs <= 0 && !countsAsPlay) return
         if (song.videoId.isBlank()) return
         if (playedMs > 0) com.music.bitchord.ui.home.RecentPlays.played(song)
-        val now = System.currentTimeMillis()
+        add(song, playedMs, countsAsPlay, System.currentTimeMillis(), live = true)
+    }
+
+    /** One stretch of listening heard at [now]; [live] when it is being heard, not brought in. */
+    private fun add(song: Song, playedMs: Long, countsAsPlay: Boolean, now: Long, live: Boolean) {
         val at = Instant.ofEpochMilli(now).atZone(ZoneId.systemDefault())
         val dayKey = "${at.year}-${"%02d".format(at.monthValue)}-${"%02d".format(at.dayOfMonth)}"
         synchronized(lock) {
@@ -164,7 +168,7 @@ object ListeningStats {
                 )
             }
             track.ms += playedMs
-            track.last = now
+            track.last = maxOf(track.last, now)
             // Filled in as it becomes known: a track queued from search reaches
             // the player with no album, and the lookup that finds one lands
             // while it is already playing. The entry was created without it.
@@ -201,7 +205,7 @@ object ListeningStats {
                 // the credit has already been reduced to a person: asking about
                 // "Cheema Y & Gur Sidhu" gets a picture of nobody and a genre of
                 // nothing.
-                ArtistFacts.noticed(name)
+                if (live) ArtistFacts.noticed(name)
                 val artist = bucket.artists.getOrPut(name.lowercase(Locale.ROOT)) {
                     NameEntry(name = name, art = song.thumbnailUrl)
                 }
@@ -601,6 +605,91 @@ object ListeningStats {
         entries.sortedBy { weight(it.value) }
             .take(size - limit)
             .forEach { remove(it.key) }
+    }
+
+    // ── Bringing listening in ───────────────────────────────────────────────
+
+    /** One listen from another app. */
+    class Played(val song: Song, val at: Long, val ms: Long)
+
+    /**
+     * Adds another app's listens to what is here. Each listen is noted, so that bringing the same
+     * file in twice counts nothing twice. Returns how many were new.
+     */
+    fun addPlays(plays: List<Played>): Int {
+        if (!ready) return 0
+        val notes = File(directory.parentFile, "brought_plays.txt")
+        val seen = if (notes.exists()) notes.readLines().toHashSet() else HashSet()
+        val fresh = plays.filter { it.ms > 0 && seen.add("${it.song.videoId}@${it.at}") }
+        val zone = ZoneId.systemDefault()
+        fresh.groupBy { YearMonth.from(Instant.ofEpochMilli(it.at).atZone(zone)) }.toSortedMap().forEach { (_, month) ->
+            synchronized(lock) {
+                month.forEach { add(it.song, it.ms, it.ms >= 30_000L, it.at, live = false) }
+                writeNow()
+            }
+        }
+        notes.appendText(fresh.joinToString("") { "${it.song.videoId}@${it.at}\n" })
+        cached = null
+        return fresh.size
+    }
+
+    /**
+     * Adds the months of an Audiomix or BitChord backup. Where both know a figure the larger is
+     * kept, so the same listening is not counted twice. Returns how many months had something.
+     */
+    fun mergeAll(buckets: List<StoredBucket>): Int {
+        if (!ready) return 0
+        var merged = 0
+        buckets.forEach { other ->
+            val month = runCatching { YearMonth.parse(other.month) }.getOrNull() ?: return@forEach
+            synchronized(lock) {
+                val mine = bucketFor(month)
+                fun larger(into: MutableMap<String, DayStats>, from: Map<String, DayStats>?) = from?.forEach { (day, d) ->
+                    val have = into.getOrPut(day) { DayStats() }
+                    have.ms = maxOf(have.ms, d.ms)
+                    have.plays = maxOf(have.plays, d.plays)
+                }
+                other.tracks.forEach { t ->
+                    val have = mine.tracks.getOrPut(t.id) { t.copy(ms = 0, plays = 0, days = mutableMapOf()) }
+                    have.ms = maxOf(have.ms, t.ms)
+                    have.plays = maxOf(have.plays, t.plays)
+                    have.last = maxOf(have.last, t.last)
+                    if (have.art == null) have.art = t.art
+                    larger(have.days, t.days)
+                }
+                fun names(into: MutableMap<String, NameEntry>, from: List<NameEntry>, key: (NameEntry) -> String) = from.forEach { n ->
+                    val have = into.getOrPut(key(n)) { n.copy(ms = 0, plays = 0, days = mutableMapOf()) }
+                    have.ms = maxOf(have.ms, n.ms)
+                    have.plays = maxOf(have.plays, n.plays)
+                    if (have.art == null) have.art = n.art
+                    larger(have.days, n.days)
+                }
+                names(mine.artists, other.artists) { it.name.lowercase(Locale.ROOT) }
+                names(mine.albums, other.albums) { albumKey(it.id, it.name, it.sub.orEmpty()) }
+                repeat(24) { mine.hours[it] = maxOf(mine.hours[it], other.hours.getOrElse(it) { 0L }) }
+                other.days.forEach { (day, ms) -> mine.days[day] = maxOf(mine.days[day] ?: 0L, ms) }
+                larger(mine.trackDays, other.trackDays)
+                larger(mine.artistDays, other.artistDays)
+                larger(mine.albumDays, other.albumDays)
+                dirty = true
+                writeNow()
+                merged++
+            }
+        }
+        cached = null
+        return merged
+    }
+
+    /** Writes the open month at once; only for bringing listening in, never on the screen's thread. */
+    private fun writeNow() {
+        val bucket = open ?: return
+        directory.mkdirs()
+        val temporary = File(directory, "${bucket.key}.json.new")
+        temporary.writeText(json.encodeToString(StoredBucket.serializer(), bucket.snapshot()))
+        val file = File(directory, "${bucket.key}.json")
+        if (!temporary.renameTo(file) && file.delete()) temporary.renameTo(file)
+        dirty = false
+        version++
     }
 
     // ── Backup ──────────────────────────────────────────────────────────────

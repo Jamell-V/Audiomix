@@ -175,12 +175,23 @@ private fun ReaderPage(story: Story, list: LazyListState, onOpen: (Story) -> Uni
             article.writer.takeIf { name -> name.isNotBlank() && article.blocks.none { ArticlePage.signature.matches(it.text) && name in it.text } }?.let {
                 item { Text("By $it", color = cs.onBackground, fontSize = 13.sp, fontWeight = FontWeight.Bold, style = slant) }
             }
-            (story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead)?.let {
+            val head = story.image?.takeIf { !ArticlePage.isAdvert(it) } ?: article.lead
+            // The same picture further down is not shown again: the copy with the words under it goes on top.
+            val again = head?.let { url ->
+                article.blocks.firstOrNull { b ->
+                    b.picture != null && (ArticlePage.key(b.picture) == ArticlePage.key(url) || (article.caption.isNotBlank() && b.caption == article.caption))
+                }
+            }
+            val words = again?.caption?.takeIf { it.isNotBlank() } ?: article.caption
+            val rest = if (head == null) article.blocks else article.blocks.filter { b ->
+                b.picture == null || (ArticlePage.key(b.picture) != ArticlePage.key(head) && (again?.picture == null || ArticlePage.key(b.picture) != ArticlePage.key(again.picture)) && (words.isBlank() || b.caption != words))
+            }
+            (again?.picture ?: head)?.let {
                 item { Picture(it, Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.FillWidth) }
-                if (article.caption.isNotBlank()) item { Text(article.caption, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant) }
+                if (words.isNotBlank()) item { Text(words, color = cs.onSurfaceVariant, fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Normal, style = slant) }
                 if ("tass.com" in story.link && "wikimedia" in it) item { Text("File photo \u00B7 Wikimedia Commons", fontSize = 11.sp, color = cs.onSurfaceVariant) }
             }
-            items(article.blocks) { block ->
+            items(rest) { block ->
                 Box(Modifier.appear()) {
                     if (block.picture != null) {
                         Column {

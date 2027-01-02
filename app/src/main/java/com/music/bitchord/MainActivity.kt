@@ -1257,14 +1257,18 @@ private fun BitChordApp(
     // Playlists imported without (or instead of) a YouTube Music account live
     // in the app's own store, and sit on the same shelf as the downloaded ones.
     val localPlaylists by com.music.bitchord.data.spotify.LocalPlaylistStore.playlists.collectAsStateWithLifecycle()
-    val localPlaylistItems = localPlaylists.map { playlist ->
-        ShelfItem(
-            title = playlist.title,
-            subtitle = stringResource(R.string.local_playlist_subtitle, playlist.songs.count { !it.videoId.startsWith(com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX) }),
-            thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
-            videoId = null,
-            browseId = playlist.browseId,
-        )
+    // Made once per change of the playlists, not on every redraw: they can hold thousands of songs.
+    val playlistResources = LocalContext.current.resources
+    val localPlaylistItems = remember(localPlaylists, playlistResources) {
+        com.music.bitchord.data.SpotifySync.forLibrary(localPlaylists).map { playlist ->
+            ShelfItem(
+                title = playlist.title,
+                subtitle = playlistResources.getString(R.string.local_playlist_subtitle, playlist.songs.count { !it.videoId.startsWith(com.music.bitchord.data.model.SPOTIFY_PENDING_PREFIX) }),
+                thumbnailUrl = playlist.songs.firstOrNull { !it.thumbnailUrl.isNullOrBlank() }?.thumbnailUrl,
+                videoId = null,
+                browseId = playlist.browseId,
+            )
+        }
     }
     // What a browse id is recorded under in Downloads.collections, when it names
     // a release downloaded whole — see BrowseTarget.downloadId. A downloaded
@@ -1319,6 +1323,8 @@ private fun BitChordApp(
     // Audiomix: a song tapped before the player is connected waits for it.
     val latestController = androidx.compose.runtime.rememberUpdatedState(controller)
     val player = rememberPlayerState(controller)
+    // Audiomix: for the Material colour that follows the playing cover.
+    LaunchedEffect(player.song?.thumbnailUrl) { com.music.bitchord.ui.theme.CoverColour.url = player.song?.thumbnailUrl }
     val queueUndo by QueueScreenUndo.notice.collectAsStateWithLifecycle()
     // A music video's picture follows this controller's clock — see [MusicVideoEngine].
     DisposableEffect(controller) {

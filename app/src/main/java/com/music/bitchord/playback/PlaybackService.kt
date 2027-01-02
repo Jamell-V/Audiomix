@@ -10830,7 +10830,7 @@ class PlaybackService : MediaLibraryService() {
         const val START_PLAYBACK_MS = 300
 
         /** More room after a stall than at the start — see the load control. */
-        const val RESUME_PLAYBACK_MS = 2_000
+        const val RESUME_PLAYBACK_MS = 5_000
 
         /**
          * Outer cap on stream resolution. Individual client calls and probes

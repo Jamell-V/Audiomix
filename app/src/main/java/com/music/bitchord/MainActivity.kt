@@ -1086,6 +1086,7 @@ private fun BitChordApp(
             delay(1_000)
             com.music.bitchord.data.settings.AppSettings.setCustom("page_background", mode[2].digitToInt())
             val rest = mode.drop(3)
+            com.music.bitchord.data.settings.AppSettings.setThemeMode(com.music.bitchord.data.settings.ThemeMode.LIGHT)
             if (rest.startsWith("set")) navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.THEMES))
             if (rest.startsWith("quality")) navigator.pushAll(AppRoute.Settings, AppRoute.SettingsSection(com.music.bitchord.ui.screens.SettingsCategory.PLAYBACK), AppRoute.SettingsChoice(com.music.bitchord.ui.screens.SettingsChoiceKind.AUDIO_QUALITY_WIFI))
             if (rest.startsWith("sources")) navigator.pushAll(AppRoute.Settings, AppRoute.Sources)

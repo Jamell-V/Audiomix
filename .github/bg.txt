@@ -1,6 +1,10 @@
-bg3main; scroll; shot; taptext Audio quality; shot; taptext Medium; shot; taptext Hi-Res FLAC; taptext Add an addon; shot; taptext my-addon; type http://10.0.2.2:8000; shot; taptext =Test; wait 6; shot; taptext =Save; wait 6
-bg3aq; taptext =WebDAV; taptext cloud.example; type http://10.0.2.2:8081/; taptext =Test; wait 8; shot; taptext =Save; wait 4
-bg3aq; taptext =SMB; taptext 4445; type 10.0.2.2:4445; taptext Share name; type Music; taptext =Test; wait 10; shot; taptext =Save; wait 4
-bg3aq
-search; tap 45 9; type coldplay%syellow; enter; wait 8; shot; tap 45 30; wait 30; shot; log
-bg3
+bg3aq; wait 5
+bg3main; scroll; scroll; shot; taptext Audio quality; wait 2
+bg3aq; taptext Add an add-on; wait 2; field 1; type http://10.0.2.2:8000; shot; taptext =Test; wait 8; shot; taptext =Save; wait 8
+bg3aq; scroll; taptext =WebDAV; wait 2; field 1; type http://10.0.2.2:8081/; taptext =Test; wait 10; shot; taptext =Save; wait 4
+bg3aq; scroll; taptext =SMB; wait 2; field 1; type 10.0.2.2:4445; field 2; type Music; taptext =Test; wait 12; shot; taptext =Save; wait 4
+bg3aq; shot; scroll
+bg3; wait 8; tap 26 40; wait 35; shot; log; tap 40 88; wait 4
+bg3main; taptext Appearance; wait 2; shot; swipex 85 57 15; shot
+bg3; taptext Liked Songs; wait 5
+bg3; taptext Downloaded; wait 5

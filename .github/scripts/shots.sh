@@ -15,6 +15,8 @@
 #   scroll            move the page up by half a screen
 #   shot              take a picture now (one is always taken at the end)
 set -uo pipefail
+python3 -m pip install -q --break-system-packages soundfile numpy wsgidav cheroot impacket
+export PATH="$PATH:$HOME/.local/bin"
 python3 .github/testserver.py &
 sleep 20
 LIST=${1:-.github/shots.txt}
@@ -108,6 +110,18 @@ while IFS= read -r -u 3 line; do
       shot) snap "$line" ;;
       type) adb shell input text "'$arg'" </dev/null; sleep 2 ;;
       enter) adb shell input keyevent 66 </dev/null; sleep 3 ;;
+      field)
+        adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb pull /sdcard/ui.xml shots/ui.xml >/dev/null 2>&1
+        xy=$(python3 -c "
+import re,sys
+n=[m for m in re.findall(r'<node [^>]*>',open('shots/ui.xml',encoding='utf-8').read()) if 'android.widget.EditText' in m]
+i=int(sys.argv[1])-1
+if i < len(n):
+    x1,y1,x2,y2=map(int,re.search(r'bounds=\"\[(\d+),(\d+)\]\[(\d+),(\d+)\]',n[i]).groups()); print((x1+x2)//2,(y1+y2)//2)
+" "$arg")
+        if [ -z "$xy" ]; then echo "  no field $arg"; snap "missing field"; continue; fi
+        adb shell input tap $xy </dev/null; sleep 2 ;;
+      swipex) set -- $arg; adb shell input swipe $(( W * $1 / 100 )) $(( H * $2 / 100 )) $(( W * $3 / 100 )) $(( H * $2 / 100 )) 600 </dev/null; sleep 3 ;;
       log)
         # What the player is doing, kept beside the pictures.
         n=$((n + 1))

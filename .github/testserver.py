@@ -1,7 +1,6 @@
 # A stand-in add-on, WebDAV folder and SMB share for the emulator (10.0.2.2), to prove they connect and play.
 import json, os, subprocess, sys, urllib.parse
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
-subprocess.run([sys.executable, '-m', 'pip', 'install', '-q', 'soundfile', 'numpy', 'wsgidav', 'cheroot', 'impacket'])
 import numpy as np, soundfile as sf
 os.makedirs('/tmp/music', exist_ok=True)
 t = np.arange(96000 * 200) / 96000

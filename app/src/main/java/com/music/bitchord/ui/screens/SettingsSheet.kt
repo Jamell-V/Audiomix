@@ -1213,7 +1213,7 @@ fun SettingsScreen(
                 row("Material colour", "colour", "color", "palette", "green", "blue", "material", "off") {
                     val tone = pick("material_colour")
                     SettingsRow(icon = com.music.bitchord.ui.icons.PrismGlyphs.Palette, title = "Material colour", subtitle = "The background and buttons")
-                    // Five fill the width; "Cover" comes with a swipe, so nothing shows cut off.
+                    // Five fill the width; Rose comes with a swipe, so nothing shows cut off.
                     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxWidth().padding(start = ROW_INSET, end = ROW_INSET, bottom = 16.dp)) {
                     val cell = maxWidth / 5
                     Row(Modifier.horizontalScroll(rememberScrollState())) {
@@ -1236,7 +1236,10 @@ fun SettingsScreen(
                             }
                             Text("Off", fontSize = 13.sp, color = edge, modifier = Modifier.padding(top = 4.dp))
                         }
-                        com.music.bitchord.ui.theme.MATERIAL_TONES.forEachIndexed { i, t ->
+                        // Rose goes last, so it is the one a swipe brings up. Its saved number stays 2.
+                        @Composable
+                        fun tint(i: Int) {
+                            val t = com.music.bitchord.ui.theme.MATERIAL_TONES[i]
                             val on = tone == i
                             Column(
                                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -1255,6 +1258,9 @@ fun SettingsScreen(
                                 Text(t.name, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(top = 4.dp))
                             }
                         }
+                        tint(0)
+                        tint(1)
+                        tint(3)
                         val following = tone == com.music.bitchord.ui.theme.MATERIAL_COVER
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -1272,6 +1278,7 @@ fun SettingsScreen(
                             }
                             Text("Cover", fontSize = 13.sp, color = edge, modifier = Modifier.padding(top = 4.dp))
                         }
+                        tint(2)
                     }
                     }
                 }

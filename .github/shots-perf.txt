@@ -1,0 +1,7 @@
+xappearance; wait 20; swipe 75 57 25 57; shot; tap 88 57; wait 4
+appearance; wait 5
+story; wait 5
+appearance; wait 5
+story; wait 5
+appearance; wait 5
+story; wait 5

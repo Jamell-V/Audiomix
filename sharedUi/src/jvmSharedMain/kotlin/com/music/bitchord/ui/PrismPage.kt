@@ -55,7 +55,7 @@ private fun DrawScope.floorPicture(choice: Int, accent: Color, wide: Int, tall: 
     val picture = ImageBitmap(wide.coerceAtLeast(1), tall.coerceAtLeast(1))
     CanvasDrawScope().draw(this, layoutDirection, Canvas(picture), Size(wide.toFloat(), tall.toFloat())) {
         softPools(accent)
-        if (choice == 3) drawRect(grainBrush(0.08f, speck = 1, seed = 7))
+        if (choice == 3) drawRect(grainBrush(0.04f, speck = 1, seed = 7))
     }
     floorKey = key
     floorImage = picture
@@ -80,7 +80,7 @@ private fun DrawScope.softPools(colour: Color) {
         val radius = size.width * r
         drawCircle(Brush.radialGradient(listOf(colour.copy(alpha = a), colour.copy(alpha = 0f)), center = at, radius = radius), radius, at)
     }
-    pool(0.05f, 0.08f, 0.95f, 0.22f)
-    pool(1.0f, 0.44f, 0.85f, 0.15f)
-    pool(0.15f, 0.88f, 1.0f, 0.18f)
+    pool(0.05f, 0.08f, 0.95f, 0.12f)
+    pool(1.0f, 0.44f, 0.85f, 0.08f)
+    pool(0.15f, 0.88f, 1.0f, 0.10f)
 }

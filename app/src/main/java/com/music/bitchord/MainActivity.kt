@@ -3806,7 +3806,12 @@ private fun BitChordApp(
                                 onChosen = { navigator.pop() },
                                 onConfirmBitPerfect = { confirmBitPerfect = it },
                                 contentPadding = listPadding,
-                                onSources = { navigator.push(AppRoute.Sources) },
+                                doors = com.music.bitchord.ui.screens.QualityDoors(
+                                    editSource = { editingSource = it },
+                                    allSources = { navigator.push(AppRoute.Sources) },
+                                    webDav = { showWebDavEditor = true },
+                                    smb = { showSmbEditor = true },
+                                ),
                             )
                             }
                         } else if (pageRoute == AppRoute.Settings || pageRoute is AppRoute.SettingsSection) {
@@ -3815,7 +3820,16 @@ private fun BitChordApp(
                             com.music.bitchord.ui.screens.SettingsInk {
                             SettingsScreen(
                                 section = (pageRoute as? AppRoute.SettingsSection)?.category,
-                                onOpenSection = { navigator.push(AppRoute.SettingsSection(it)) },
+                                onOpenSection = {
+                                    // Audio quality is a page of its own rather than a list of rows.
+                                    navigator.push(
+                                        if (it == com.music.bitchord.ui.screens.SettingsCategory.AUDIO_QUALITY) {
+                                            AppRoute.SettingsChoice(com.music.bitchord.ui.screens.SettingsChoiceKind.AUDIO_QUALITY)
+                                        } else {
+                                            AppRoute.SettingsSection(it)
+                                        },
+                                    )
+                                },
                                 onOpenChoice = { navigator.push(AppRoute.SettingsChoice(it)) },
                                 windowWidth = windowWidth,
                                 signedIn = signedIn,

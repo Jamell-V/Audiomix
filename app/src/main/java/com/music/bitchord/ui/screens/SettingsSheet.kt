@@ -4011,6 +4011,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
     LOCAL_MUSIC(R.string.local_music),
     STORAGE(R.string.storage),
     YOUR_DATA(R.string.your_data),
+    AUDIO_QUALITY(R.string.audio_quality),
     MISCELLANEOUS(R.string.miscellaneous),
     LANGUAGE(R.string.language),
     VPN(R.string.miscellaneous),
@@ -4040,6 +4041,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             LOCAL_MUSIC -> androidx.compose.material.icons.Icons.Outlined.OutlinedLibraryMusic
             STORAGE -> androidx.compose.material.icons.Icons.Filled.FilledStorage
             YOUR_DATA -> androidx.compose.material.icons.Icons.Filled.FilledCloud
+            AUDIO_QUALITY -> androidx.compose.material.icons.Icons.Rounded.GraphicEq
             MISCELLANEOUS -> androidx.compose.material.icons.Icons.Rounded.Widgets
             LANGUAGE -> androidx.compose.material.icons.Icons.Rounded.Translate
             VPN -> androidx.compose.material.icons.Icons.Rounded.Public
@@ -4073,6 +4075,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
             PLAYBACK -> "Playback"
             DOWNLOADS -> "Downloads"
             YOUR_DATA -> "Import"
+            AUDIO_QUALITY -> "Audio quality"
             CONTENT_PREFERENCES -> "Content & language"
             PERFORMANCE -> "Speed & battery"
             MISCELLANEOUS -> "About"
@@ -4092,6 +4095,7 @@ enum class SettingsCategory(@param:StringRes val title: Int) {
 
 /** The settings whose options are a page of their own — see [SettingsChoicePage]. */
 enum class SettingsChoiceKind(@param:StringRes val title: Int) {
+    AUDIO_QUALITY(R.string.audio_quality),
     AUDIO_QUALITY_WIFI(R.string.on_wifi),
     AUDIO_QUALITY_CELLULAR(R.string.on_mobile_data),
     DOWNLOAD_QUALITY(R.string.download_quality),
@@ -4273,7 +4277,7 @@ fun SettingsChoicePage(
     onConfirmBitPerfect: (BitPerfectMode) -> Unit,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
-    onSources: () -> Unit = {},
+    doors: QualityDoors = QualityDoors(),
 ) {
     Column(
         modifier
@@ -4283,20 +4287,14 @@ fun SettingsChoicePage(
     ) {
         SettingsPageTitle(stringResource(choice.title))
         when (choice) {
-            SettingsChoiceKind.AUDIO_QUALITY_WIFI, SettingsChoiceKind.AUDIO_QUALITY_CELLULAR -> {
-                val wifi = choice == SettingsChoiceKind.AUDIO_QUALITY_WIFI
+            SettingsChoiceKind.AUDIO_QUALITY, SettingsChoiceKind.AUDIO_QUALITY_WIFI, SettingsChoiceKind.AUDIO_QUALITY_CELLULAR -> {
                 val wifiQuality by AppSettings.audioQualityWifi.collectAsStateWithLifecycle()
                 val cellularQuality by AppSettings.audioQualityCellular.collectAsStateWithLifecycle()
-                QualityPicker(
-                    selected = if (wifi) wifiQuality else cellularQuality,
-                    connection = stringResource(if (wifi) R.string.wifi else R.string.mobile_data),
-                    onSources = onSources,
-                ) { quality ->
-                    // Writes the one ceiling being edited and nothing else —
-                    // which sources a rung consults is read per stream off the
-                    // connection in force; see [AudioQuality.permits].
-                    if (wifi) AppSettings.setAudioQualityWifi(quality) else AppSettings.setAudioQualityCellular(quality)
-                    onChosen()
+                val mobile = choice == SettingsChoiceKind.AUDIO_QUALITY_CELLULAR
+                QualityPicker(selected = if (mobile) cellularQuality else wifiQuality, doors = doors) { quality ->
+                    // One choice for both connections, unless one of them was asked for by name.
+                    if (choice != SettingsChoiceKind.AUDIO_QUALITY_CELLULAR) AppSettings.setAudioQualityWifi(quality)
+                    if (choice != SettingsChoiceKind.AUDIO_QUALITY_WIFI) AppSettings.setAudioQualityCellular(quality)
                 }
             }
 
